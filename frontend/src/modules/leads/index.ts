@@ -15,7 +15,11 @@ export {
   legacyForensicsCheckOpinionLabels,
   legacyForensicsCheckResultLabels,
   legacyLawyerSettlementLabels,
+  legacyNotarizationPlatformLabels,
+  legacyNotarizationTypeLabels,
+  legacyEnumOptions,
   translateLegacy,
+  type LegacyEnumOption,
 } from './legacy-enums';
 export { default as RoutineBusinessEditor } from './RoutineBusinessEditor.vue';
 export { default as LeadProductsEditor } from './LeadProductsEditor.vue';

@@ -97,3 +97,24 @@ export function translateLegacy(
   if (value === null || value === undefined || value === '') return null;
   return map[value] ?? value;
 }
+
+export type LegacyEnumOption = { value: string; label: string };
+
+/**
+ * 旧库枚举下拉选项。
+ * 值为空时给出「未登记」；当前值不在字典内（历史自由文本或非常规码值）时，
+ * 把原值作为首个兜底项保留，避免打开编辑后被清空或误改。
+ */
+export function legacyEnumOptions(
+  labels: Record<string, string>,
+  currentValue?: string | null,
+): LegacyEnumOption[] {
+  const options = Object.entries(labels).map(([value, label]) => ({
+    value,
+    label,
+  }));
+  const current = currentValue?.trim() ?? '';
+  if (current && !options.some((option) => option.value === current))
+    options.unshift({ value: current, label: current });
+  return [{ value: '', label: '未登记' }, ...options];
+}

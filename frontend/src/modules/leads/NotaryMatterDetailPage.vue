@@ -600,12 +600,13 @@ watch(
   },
   { flush: 'post' },
 );
-import { updateNotaryLegacyFields } from '../../api/notary';
+import { listNotaryOffices, updateNotaryLegacyFields } from '../../api/notary';
 import {
   legacyNotarizationTypeLabels,
   legacyNotarizationPlatformLabels,
   legacyForensicsCheckOpinionLabels,
   legacyForensicsCheckResultLabels,
+  legacyEnumOptions,
   translateLegacy,
 } from './legacy-enums';
 import ElDialog from 'element-plus/es/components/dialog/index';
@@ -660,7 +661,55 @@ const legacyForm = ref({
   checkInfo: '',
 });
 
+const notaryOffices = ref<{ id: string; name: string }[]>([]);
+async function loadNotaryOffices(): Promise<void> {
+  try {
+    const list = await listNotaryOffices();
+    notaryOffices.value = list.items;
+  } catch {
+    // 主数据不可用时保留原值选项，不阻断历史字段更正
+    notaryOffices.value = [];
+  }
+}
+
+const legacyNotarizationTypeOptions = computed(() =>
+  legacyEnumOptions(legacyNotarizationTypeLabels, legacyForm.value.notarizationType),
+);
+const legacyNotarizationPlatformOptions = computed(() =>
+  legacyEnumOptions(
+    legacyNotarizationPlatformLabels,
+    legacyForm.value.notarizationPlatform,
+  ),
+);
+const legacyCheckOpinionOptions = computed(() =>
+  legacyEnumOptions(
+    legacyForensicsCheckOpinionLabels,
+    legacyForm.value.checkOpinion,
+  ),
+);
+const legacyCheckResultOptions = computed(() =>
+  legacyEnumOptions(
+    legacyForensicsCheckResultLabels,
+    legacyForm.value.checkResult,
+  ),
+);
+/** 公证处主数据；加载失败时退回为仅保留原值，不阻塞编辑。 */
+const notaryOfficeOptions = computed(() => {
+  const options = [
+    { value: '', label: '未登记' },
+    ...notaryOffices.value.map((office) => ({
+      value: office.name,
+      label: office.name,
+    })),
+  ];
+  const current = legacyForm.value.notaryOffice.trim();
+  if (current && !options.some((option) => option.value === current))
+    options.unshift({ value: current, label: current });
+  return options;
+});
+
 function openLegacyEditor() {
+  void loadNotaryOffices();
   const d = matter.value?.legacyNotarization;
   legacyForm.value = {
     notarizationType: d?.type ?? '',
@@ -1793,10 +1842,46 @@ async function saveLegacyFields() {
   </div>
   <ElDialog v-model="legacyDialog" title="编辑公证与寄件信息" width="600px">
     <div class="legacy-edit-grid">
-      <label>公证类型<input v-model="legacyForm.notarizationType" maxlength="200" /></label>
-      <label>公证平台<input v-model="legacyForm.notarizationPlatform" maxlength="100" /></label>
+      <label
+        >公证类型
+        <select v-model="legacyForm.notarizationType" data-test="legacy-notarization-type">
+          <option
+            v-for="option in legacyNotarizationTypeOptions"
+            :key="option.value"
+            :value="option.value"
+          >
+            {{ option.label }}
+          </option>
+        </select></label
+      >
+      <label
+        >公证平台
+        <select
+          v-model="legacyForm.notarizationPlatform"
+          data-test="legacy-notarization-platform"
+        >
+          <option
+            v-for="option in legacyNotarizationPlatformOptions"
+            :key="option.value"
+            :value="option.value"
+          >
+            {{ option.label }}
+          </option>
+        </select></label
+      >
       <label>公证书号<input v-model="legacyForm.notarizationNumber" maxlength="200" /></label>
-      <label>公证处<input v-model="legacyForm.notaryOffice" maxlength="200" /></label>
+      <label
+        >公证处
+        <select v-model="legacyForm.notaryOffice" data-test="legacy-notary-office">
+          <option
+            v-for="option in notaryOfficeOptions"
+            :key="option.value"
+            :value="option.value"
+          >
+            {{ option.label }}
+          </option>
+        </select></label
+      >
       <label>材料上传日<input v-model="legacyForm.uploadOn" type="date" /></label>
       <label>取证开箱日<input v-model="legacyForm.forensicsOpenOn" type="date" /></label>
       <label>取证确认日<input v-model="legacyForm.forensicsConfirmOn" type="date" /></label>
@@ -1806,9 +1891,31 @@ async function saveLegacyFields() {
       <label>寄件电话<input v-model="legacyForm.senderPhone" maxlength="100" /></label>
       <label>寄件单号<input v-model="legacyForm.senderTracking" maxlength="200" /></label>
       <label>寄件地址<input v-model="legacyForm.senderAddress" maxlength="500" /></label>
-      <label>取证审核意见<input v-model="legacyForm.checkOpinion" maxlength="1000" /></label>
+      <label
+        >取证审核意见
+        <select v-model="legacyForm.checkOpinion" data-test="legacy-check-opinion">
+          <option
+            v-for="option in legacyCheckOpinionOptions"
+            :key="option.value"
+            :value="option.value"
+          >
+            {{ option.label }}
+          </option>
+        </select></label
+      >
       <label>审核备注<input v-model="legacyForm.checkNote" maxlength="1000" /></label>
-      <label>取证审核结论<input v-model="legacyForm.checkResult" maxlength="500" /></label>
+      <label
+        >取证审核结论
+        <select v-model="legacyForm.checkResult" data-test="legacy-check-result">
+          <option
+            v-for="option in legacyCheckResultOptions"
+            :key="option.value"
+            :value="option.value"
+          >
+            {{ option.label }}
+          </option>
+        </select></label
+      >
       <label>取证审核说明<input v-model="legacyForm.checkInfo" maxlength="1000" /></label>
     </div>
     <p v-if="legacyError" class="submit-error" role="alert">{{ legacyError }}</p>
