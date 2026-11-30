@@ -1,4 +1,19 @@
-# 2026-11-28 深夜收口：外部门户修复（律师端/公证处端）、全仓库工程门禁清零与主干合入（`eb2196ac`）
+# 2026-11-30：案件详情/公证/结算/日历六项改进落地（WS1–WS6，本地已过门禁，未部署）
+
+本轮对应《案件详情、公证、结算与日历体验与功能改进技术方案》，基线 `94f0309b`，分支 `codex/case-cards-20261110`。
+
+- **WS1 标的额单位（`def75f06`）**：`case-workspace-read-model.ts` 的 `money()` 增加单位参数，标的额三处来源（已确认诉请／原诉请／立案确认）统一输出 `万元`；单测同步断言 `100.00 万元`。
+- **WS2 文件管理 16 分类卡片接入历史附件（`495921dd`）**：`case-file-catalog.service.ts` 新增 `legacyCategoryToCaseGroup` 映射与 `legacyFiles`/`otherLegacyFiles`/`summary`，`sizeBytes` 由 BigInt 安全转 number；前端 `CaseWorkspaceFiles.vue` 卡片内直接列出历史附件并支持预览/下载/留痕删除，顶部统计区分系统材料与迁移附件；案件页 `#files` 重复的 `LegacyAttachmentsSection` 已移除。
+- **WS4 结算面板（`8c9c0aef`）**：空公式不再抛解析错误（`settlement-preview.ts` 空 `formula`/空 `splitPercent` 返回 `{amount:null,error:null}`），`CaseSettlementPanel.vue` 新增 `formatYuan()`，未登记金额统一显示「待定」而非「待定 元」。
+- **WS5 日历个人事项删除（`bdf96549`）**：新增 `DELETE /calendar/personal/:id`（仅本人／本部门，外部身份拒绝），前端编辑区与列表均提供二次确认删除并即时刷新。
+- **WS6 枚举下拉（`b8f03446`）**：`legacy-enums.ts` 新增 `legacyEnumOptions()`，公证详情「编辑公证与寄件信息」的公证类型、公证平台、公证处（主数据）、取证审核意见、取证审核结论改为下拉，历史自由文本作为首个兜底选项保留。
+- **WS3 补充字段留痕与卡片内联编辑（`f3aa854c`）**：
+  - 后端 `CaseLegacyFactsService` 改为表驱动写入，`update()`/`updateLegacyProducts()` 在同一事务内比对改前快照，写入 `case.legacy_facts.edited` / `case.legacy_products.edited` 审计事件（逐字段 before/after，无变更不写空日志）。
+  - 全系统下线「编辑补充信息」独立弹窗：38 个 `legacy_*` 字段按归属拆入四张卡片的原位编辑区（案件信息：立案/诉状/预交费/诉讼费/双方结算；线索信息：线索沿革/公证收寄/取证审核；一审：诉调号与开庭日；执行：执行案号与日期），保存时只提交本卡片字段，避免跨卡片清空。
+  - 修复多被告内联编辑缺陷：`CaseDetailsSections.vue` 的 `update-field` 键补 `@被告ID`，两名被告的联系方式不再互相覆盖。
+- **验证**：`pnpm check:fast:prepared`（23 模块 / 224 模型 + 双端 typecheck + eslint 0 warning）、Backend `case-legacy-facts.service.spec.ts`（9/9）、Frontend cases/leads/settlements/calendar（112 文件 / 1868 passed）。
+- **未完成／待决策**：二审、判决、结案三张卡仍只走既有版本化更正入口（无 `legacy_*` 列，需先定是否新增通用章节写接口）；公证详情「编辑公证与寄件信息」仍是独立弹窗（已改下拉，未并入卡片）；尚未部署 UAT 实库复验。
+
 
 - **外部门户验证与修复（UAT `https://111.231.164.248`，`eb2196ac`）**：
   - **测试账号创建**：使用运营账号创建并绑定律师端测试账号 `uat_lawyer_20261128`（绑定至 `UAT测试律师-20261128-A` / `00120261128001`）与公证处端测试账号 `uat_notary_20261128`（`明川公证处`）；客户端账号因当前运营账号无 `CUSTOMER_ACCOUNT_CREATE`（`canCreate: false`）未创建，待有权限账号创建后复测。
