@@ -23,6 +23,7 @@ const columnLabels: Record<CaseListColumn | 'owner', string> = {
   shopName: '店铺',
   shopExternalId: '店铺ID',
   defendants: '被告',
+  disclosureLegalPerson: '披露法人单位名称',
   lawyers: '律师',
   court: '法院',
   courtCaseNo: '案号',

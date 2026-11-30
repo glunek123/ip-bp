@@ -1,7 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
-  ArrayMaxSize,
-  ArrayMinSize,
   ArrayUnique,
   IsArray,
   IsIn,
@@ -17,6 +15,7 @@ export const caseListColumns = [
   'shopName',
   'shopExternalId',
   'defendants',
+  'disclosureLegalPerson',
   'lawyers',
   'court',
   'courtCaseNo',
@@ -65,20 +64,28 @@ const fixedColumnsFirst = ValidateBy({
       Array.isArray(value) && value[0] === 'businessNo' && value[1] === 'stage',
   },
 });
+const completeColumnOrder = ValidateBy({
+  name: 'completeColumnOrder',
+  validator: {
+    validate: (value: unknown) =>
+      Array.isArray(value) &&
+      (value.length === caseListColumns.length ||
+        (value.length === caseListColumns.length - 1 &&
+          !value.includes('disclosureLegalPerson'))),
+  },
+});
 
 export class SaveCaseListPreferenceDto {
   @ApiProperty({ enum: caseListColumns, isArray: true })
   @IsArray()
-  @ArrayMinSize(14)
-  @ArrayMaxSize(14)
   @ArrayUnique()
   @IsIn(caseListColumns, { each: true })
   @fixedColumnsFirst
+  @completeColumnOrder
   order!: CaseListColumn[];
 
   @ApiProperty({ enum: caseListHiddenColumns, isArray: true })
   @IsArray()
-  @ArrayMaxSize(13)
   @ArrayUnique()
   @IsIn(caseListHiddenColumns, { each: true })
   hidden!: CaseListHiddenColumn[];

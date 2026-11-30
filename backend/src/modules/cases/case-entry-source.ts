@@ -30,9 +30,24 @@ const invalid = () =>
     message: 'Case source is inconsistent',
   });
 
-function parseKnown(value: Prisma.JsonValue): CaseExternalKnown {
+function parseKnown(
+  value: Prisma.JsonValue,
+  isNocoBaseImport: boolean,
+): CaseExternalKnown {
   if (value === null || typeof value !== 'object' || Array.isArray(value))
     throw invalid();
+
+  let known = value;
+  if (isNocoBaseImport) {
+    const { courtName, hearingOn, mediationNo, ...standardFields } = value;
+    if (
+      [courtName, hearingOn, mediationNo].some(
+        (field) => field != null && typeof field !== 'string',
+      )
+    )
+      throw invalid();
+    known = standardFields;
+  }
   const keys = [
     'courtId',
     'courtCaseNo',
@@ -45,12 +60,12 @@ function parseKnown(value: Prisma.JsonValue): CaseExternalKnown {
     'infringementTypes',
   ] as const;
   if (
-    Object.keys(value).length !== keys.length ||
-    keys.some((key) => !(key in value))
+    Object.keys(known).length !== keys.length ||
+    keys.some((key) => !(key in known))
   )
     throw invalid();
   for (const key of keys) {
-    const field = value[key];
+    const field = known[key];
     if (key === 'infringementTypes') {
       if (
         field !== null &&
@@ -60,7 +75,7 @@ function parseKnown(value: Prisma.JsonValue): CaseExternalKnown {
         throw invalid();
     } else if (field !== null && typeof field !== 'string') throw invalid();
   }
-  return value as CaseExternalKnown;
+  return known as CaseExternalKnown;
 }
 
 export async function readCaseSourceAnchor(
@@ -79,6 +94,8 @@ export async function readCaseSourceAnchor(
           id: true,
           caseId: true,
           departmentId: true,
+          entryKind: true,
+          source: true,
           initialStage: true,
           stageReachedOn: true,
           known: true,
@@ -103,7 +120,11 @@ export async function readCaseSourceAnchor(
     entryId: entry.id,
     initialStage: entry.initialStage,
     stageReachedOn: entry.stageReachedOn.toISOString().slice(0, 10),
-    known: parseKnown(entry.known),
+    known: parseKnown(
+      entry.known,
+      entry.entryKind === 'HISTORICAL_BACKFILL' &&
+        entry.source === '旧系统 (NocoBase) 数据迁移',
+    ),
   };
 }
 

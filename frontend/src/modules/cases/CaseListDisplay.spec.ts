@@ -146,6 +146,7 @@ function summary(): CaseSummary {
         { id: 'defendant-1', name: '合成被告甲有限公司' },
         { id: 'defendant-2', name: '合成被告乙' },
       ],
+      disclosureLegalPerson: '披露法人单位名称甲',
       lawyers: [
         { id: 'lawyer-1', fullName: '合成律师甲' },
         { id: 'lawyer-2', fullName: '合成律师乙' },
@@ -265,6 +266,7 @@ beforeEach(() => {
       'shopName',
       'shopExternalId',
       'defendants',
+      'disclosureLegalPerson',
       'lawyers',
       'court',
       'courtCaseNo',
@@ -922,7 +924,7 @@ describe('authorized internal case list display', () => {
     const url = new URL(String(caseRequest?.[0]), 'http://localhost');
     expect(url.searchParams.get('stage')).toBe('ARCHIVED');
     expect(url.searchParams.get('view')).toBe('department');
-    expect(wrapper.findAll('thead th')).toHaveLength(17);
+    expect(wrapper.findAll('thead th')).toHaveLength(18);
     expect(wrapper.get('tbody').text()).toContain('已归档');
     expect(wrapper.get('tbody').text()).not.toContain(sourceIds.closure);
     expect(wrapper.get('tbody').text()).toContain('0.00');
@@ -1052,6 +1054,7 @@ describe('authorized internal case list display', () => {
       '店铺',
       '店铺ID',
       '被告',
+      '披露法人单位名称',
       '律师',
       '法院',
       '案号',
@@ -1070,8 +1073,8 @@ describe('authorized internal case list display', () => {
       summary().displaySummary.source.shopName,
     );
     expect(cells[9]!.text()).toBe('TB-0000123456789');
-    expect(cells[12]!.get('span').text()).toBe('合成人民法院');
-    expect(cells[13]!.text()).toBe('（2026）合成民初000123号');
+    expect(cells[13]!.get('span').text()).toBe('合成人民法院');
+    expect(cells[14]!.text()).toBe('（2026）合成民初000123号');
     expect(cells[2]!.get('a').attributes('href')).toBe(
       '/cases/case-1?view=department&stage=WAITING_ARCHIVE',
     );
@@ -1092,6 +1095,7 @@ describe('authorized internal case list display', () => {
       'shopName',
       'shopExternalId',
       'defendants',
+      'disclosureLegalPerson',
       'lawyers',
       'court',
       'courtCaseNo',
@@ -1117,7 +1121,7 @@ describe('authorized internal case list display', () => {
         .map((cell) => cell.text())
         .slice(0, 5),
     ).toEqual(['', '操作', '案件编号', '负责人', '案件进展']);
-    expect(wrapper.findAll('thead th')).toHaveLength(16);
+    expect(wrapper.findAll('thead th')).toHaveLength(17);
     expect(
       wrapper.findAll('thead th').some((cell) => cell.text() === '客户'),
     ).toBe(false);
@@ -1134,6 +1138,7 @@ describe('authorized internal case list display', () => {
         'shopName',
         'shopExternalId',
         'defendants',
+        'disclosureLegalPerson',
         'lawyers',
         'court',
         'courtCaseNo',
@@ -1153,6 +1158,7 @@ describe('authorized internal case list display', () => {
         'shopName',
         'shopExternalId',
         'defendants',
+        'disclosureLegalPerson',
         'lawyers',
         'court',
         'courtCaseNo',
@@ -1227,6 +1233,7 @@ describe('authorized internal case list display', () => {
         'shopName',
         'shopExternalId',
         'defendants',
+        'disclosureLegalPerson',
         'lawyers',
         'court',
         'courtCaseNo',
@@ -1254,7 +1261,7 @@ describe('authorized internal case list display', () => {
       { signal: expect.any(AbortSignal) },
       'department',
     );
-    expect(wrapper.findAll('thead th')).toHaveLength(16);
+    expect(wrapper.findAll('thead th')).toHaveLength(17);
     expect(
       wrapper.findAll('thead th').some((cell) => cell.text() === '客户'),
     ).toBe(false);
@@ -1267,8 +1274,9 @@ describe('authorized internal case list display', () => {
     expect(cells[10]!.get('span').text()).toBe(
       '合成被告甲有限公司、合成被告乙',
     );
-    expect(cells[11]!.get('span').text()).toBe('合成律师甲、合成律师乙');
-    for (const index of [5, 6, 8, 10, 11, 12]) {
+    expect(cells[11]!.get('span').text()).toBe('披露法人单位名称甲');
+    expect(cells[12]!.get('span').text()).toBe('合成律师甲、合成律师乙');
+    for (const index of [5, 6, 8, 10, 11, 12, 13]) {
       expect(cells[index]!.get('span').attributes('title')).toBe(
         cells[index]!.text(),
       );
@@ -1278,24 +1286,24 @@ describe('authorized internal case list display', () => {
       tabindex: '0',
       'aria-label': '案件列表，可横向滚动',
     });
-    for (const index of [0, 2, 4, 9, 13])
+    for (const index of [0, 2, 4, 9, 14])
       expect(cells[index]!.classes()).toContain('business-list-cell--nowrap');
-    for (const index of [14, 15, 16])
+    for (const index of [15, 16, 17])
       expect(cells[index]!.classes()).toContain('business-list-cell--number');
   });
 
   it('keeps high precision, pending and real zero separate with their exact sources', async () => {
     const { wrapper } = await mountList();
     const cells = wrapper.findAll('tbody td');
-    expect(cells[14]!.get('span').text()).toBe('99999999999999.99');
-    expect(cells[14]!.get('.case-list-amount-source').text()).toBe('诉状确认');
-    expect(cells[14]!.text()).not.toContain(sourceIds.confirmation);
-    expect(cells[15]!.get('span').text()).toBe('待定');
-    expect(cells[15]!.get('.case-list-amount-source').text()).toBe('一审判决');
-    expect(cells[15]!.text()).not.toContain(sourceIds.judgment);
-    expect(cells[16]!.get('span').text()).toBe('0.00');
-    expect(cells[16]!.get('.case-list-amount-source').text()).toBe('结案登记');
-    expect(cells[16]!.text()).not.toContain(sourceIds.closure);
+    expect(cells[15]!.get('span').text()).toBe('99999999999999.99');
+    expect(cells[15]!.get('.case-list-amount-source').text()).toBe('诉状确认');
+    expect(cells[15]!.text()).not.toContain(sourceIds.confirmation);
+    expect(cells[16]!.get('span').text()).toBe('待定');
+    expect(cells[16]!.get('.case-list-amount-source').text()).toBe('一审判决');
+    expect(cells[16]!.text()).not.toContain(sourceIds.judgment);
+    expect(cells[17]!.get('span').text()).toBe('0.00');
+    expect(cells[17]!.get('.case-list-amount-source').text()).toBe('结案登记');
+    expect(cells[17]!.text()).not.toContain(sourceIds.closure);
   });
 
   it('shows unrecorded optional fields and amounts without inventing identifiers or money', async () => {
@@ -1303,6 +1311,7 @@ describe('authorized internal case list display', () => {
     item.displaySummary = {
       ...item.displaySummary,
       defendants: [],
+      disclosureLegalPerson: null,
       lawyers: [],
       court: null,
       courtCaseNo: null,
@@ -1330,7 +1339,9 @@ describe('authorized internal case list display', () => {
     const { wrapper } = await mountList();
     const cells = wrapper.findAll('tbody td');
     expect(cells[9]!.text()).toBe('');
-    for (const index of [10, 11, 12, 13, 14, 15, 16])
+    expect(cells[10]!.text()).toBe('—');
+    expect(cells[11]!.text()).toBe('—');
+    for (const index of [12, 13, 14, 15, 16, 17])
       expect(cells[index]!.text()).toBe('未登记');
     expect(wrapper.find('.case-list-amount-source').exists()).toBe(false);
     expect(wrapper.text()).not.toContain('0.00');
@@ -1381,12 +1392,12 @@ describe('authorized internal case list display', () => {
     api.listCases.mockResolvedValue(result([item]));
     const { wrapper } = await mountList();
     const cells = wrapper.findAll('tbody td');
-    expect(cells[14]!.text()).toContain('已提交诉状');
-    expect(cells[15]!.get('span').text()).toBe('80.00');
-    expect(cells[15]!.get('.case-list-amount-source').text()).toBe('二审结果');
-    expect(cells[15]!.text()).not.toContain(sourceIds.changed);
-    expect(cells[16]!.get('span').text()).toBe('待定');
-    expect(cells[16]!.text()).not.toContain(sourceIds.correction);
+    expect(cells[15]!.text()).toContain('已提交诉状');
+    expect(cells[16]!.get('span').text()).toBe('80.00');
+    expect(cells[16]!.get('.case-list-amount-source').text()).toBe('二审结果');
+    expect(cells[16]!.text()).not.toContain(sourceIds.changed);
+    expect(cells[17]!.get('span').text()).toBe('待定');
+    expect(cells[17]!.text()).not.toContain(sourceIds.correction);
   });
 
   it('renders equal customer and rights-holder names in two distinct columns', async () => {
@@ -1394,7 +1405,7 @@ describe('authorized internal case list display', () => {
     item.displaySummary.rightsHolderName = item.displaySummary.customerName;
     api.listCases.mockResolvedValue(result([item]));
     const { wrapper } = await mountList();
-    expect(wrapper.findAll('tbody td')).toHaveLength(17);
+    expect(wrapper.findAll('tbody td')).toHaveLength(18);
     expect(wrapper.findAll('tbody td')[5]!.get('span').text()).toBe(
       item.displaySummary.customerName,
     );

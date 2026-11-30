@@ -37,9 +37,10 @@ function fixture(): CaseListDisplayRecord {
       sourceLeadId: 'lead',
     },
     defendants: [
-      { id: 'defendant-1', name: '被告一' },
-      { id: 'defendant-2', name: '被告二' },
+      { id: 'defendant-1', name: '被告一', contactRevision: 0, idNo: null },
+      { id: 'defendant-2', name: '被告二', contactRevision: 0, idNo: null },
     ],
+    disclosure: { entityName: null, legalPerson: '甲公司' },
     lawyers: [
       { lawyer: { id: 'lawyer-1', fullName: '律师一' } },
       { lawyer: { id: 'lawyer-2', fullName: '律师二' } },
@@ -59,6 +60,56 @@ function fixture(): CaseListDisplayRecord {
   };
 }
 describe('authorized case list display', () => {
+  it('projects disclosure legal entity name independently of defendants', () => {
+    const record = fixture();
+    record.disclosure = { entityName: null, legalPerson: '披露单位' };
+    expect(caseListDisplay(record)).toMatchObject({
+      disclosureLegalPerson: '披露单位',
+    });
+    expect(caseListDisplay(record).defendants.map(({ name }) => name)).toEqual([
+      '被告一',
+      '被告二',
+    ]);
+    record.disclosure = null;
+    expect(caseListDisplay(record).disclosureLegalPerson).toBeNull();
+  });
+  it('omits the unedited NocoBase shop placeholder when the operator is missing', () => {
+    const record = fixture();
+    record.sourceLeadId = null;
+    record.sourceNotaryMatterId = null;
+    record.certificateId = null;
+    record.sourceLead = null;
+    record.sourceNotaryMatter = null;
+    record.externalEntry = {
+      id: 'entry',
+      caseId: record.id,
+      departmentId: record.departmentId,
+      initialStage: 'WAITING_FORMAL_ACCEPTANCE',
+      source: '旧系统 (NocoBase) 数据迁移',
+      entryKind: 'HISTORICAL_BACKFILL',
+      known: { shopName: '历史店铺' },
+    };
+    const placeholder = {
+      id: 'placeholder',
+      name: '历史店铺经营主体',
+      contactRevision: 0,
+      idNo: null,
+    };
+    record.defendants = [placeholder];
+    expect(caseListDisplay(record)).toMatchObject({
+      defendants: [],
+      disclosureLegalPerson: '甲公司',
+    });
+
+    record.defendants = [{ ...placeholder, contactRevision: 1 }];
+    expect(caseListDisplay(record).defendants).toEqual([
+      { id: 'placeholder', name: '历史店铺经营主体' },
+    ]);
+
+    record.defendants = [placeholder];
+    record.externalEntry.source = '其他来源';
+    expect(caseListDisplay(record).defendants).toHaveLength(1);
+  });
   it('uses the case-specific current shop without changing the source lead', () => {
     const record = fixture();
     record.routineProfile = { shopName: '案件独立店铺', shopExternalId: null };
@@ -262,6 +313,8 @@ describe('authorized case list display', () => {
       caseId: record.id,
       departmentId: record.departmentId,
       initialStage: 'SECOND_INSTANCE',
+      source: '其他来源',
+      entryKind: 'EXTERNAL_TRANSFER',
       known: { courtId: 'known-court' },
     };
     record.currentJudgmentNextStepId = null;

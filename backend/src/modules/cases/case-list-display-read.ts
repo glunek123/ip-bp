@@ -18,6 +18,8 @@ export const caseListDisplaySelect = {
       caseId: true,
       departmentId: true,
       initialStage: true,
+      entryKind: true,
+      source: true,
       known: true,
     },
   },
@@ -45,9 +47,10 @@ export const caseListDisplaySelect = {
   },
   defendants: {
     where: { disabledAt: null },
-    select: { id: true, name: true },
+    select: { id: true, name: true, contactRevision: true, idNo: true },
     orderBy: { id: 'asc' },
   },
+  disclosure: { select: { entityName: true, legalPerson: true } },
   lawyers: {
     where: { role: 'PRIMARY', endedAt: null },
     select: { lawyer: { select: { id: true, fullName: true } } },
@@ -300,6 +303,25 @@ export function caseListDisplay(
       message: '结案资料更正来源不一致',
     });
   }
+  const known = external?.known;
+  const migrationShop =
+    isExternal &&
+    external?.entryKind === 'HISTORICAL_BACKFILL' &&
+    external.source === '旧系统 (NocoBase) 数据迁移' &&
+    !record.disclosure?.entityName?.trim() &&
+    known !== null &&
+    typeof known === 'object' &&
+    !Array.isArray(known) &&
+    typeof known.shopName === 'string'
+      ? known.shopName
+      : null;
+  const defendants = record.defendants.filter(
+    (defendant) =>
+      migrationShop === null ||
+      defendant.name !== migrationShop + '经营主体' ||
+      defendant.contactRevision !== 0 ||
+      defendant.idNo !== null,
+  );
   return {
     customerName: customer.name,
     rightsHolderName: rightsHolder.name,
@@ -339,7 +361,8 @@ export function caseListDisplay(
                 ? external.known.shopExternalId
                 : null,
           },
-    defendants: record.defendants.map(({ id, name }) => ({ id, name })),
+    defendants: defendants.map(({ id, name }) => ({ id, name })),
+    disclosureLegalPerson: record.disclosure?.legalPerson?.trim() || null,
     lawyers: record.lawyers.map(({ lawyer }) => ({
       id: lawyer.id,
       fullName: lawyer.fullName,

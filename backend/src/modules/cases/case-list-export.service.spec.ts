@@ -61,9 +61,10 @@ function row(id = 'case-1'): CaseListDisplayRecord & {
       sourceLeadId: 'lead',
     },
     defendants: [
-      { id: 'defendant-1', name: '被告一' },
-      { id: 'defendant-2', name: '被告二' },
+      { id: 'defendant-1', name: '被告一', contactRevision: 0, idNo: null },
+      { id: 'defendant-2', name: '被告二', contactRevision: 0, idNo: null },
     ],
+    disclosure: null,
     lawyers: [],
     filingSubmission: {
       id: 'submission-id',

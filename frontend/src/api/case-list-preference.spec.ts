@@ -161,4 +161,18 @@ describe('case list preference API', () => {
       saveCaseListPreference('all', defaultCaseListPreference),
     ).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN' });
   });
+
+  it('adds newly supported columns to an older saved preference without changing its visible state', async () => {
+    const oldPreference = {
+      order: defaultCaseListPreference.order.filter(
+        (column) => column !== 'disclosureLegalPerson',
+      ),
+      hidden: [],
+    };
+    mockJson(oldPreference);
+    await expect(getCaseListPreference('all')).resolves.toEqual({
+      order: [...oldPreference.order, 'disclosureLegalPerson'],
+      hidden: [],
+    });
+  });
 });

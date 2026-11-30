@@ -1049,7 +1049,11 @@ describe('CaseReadService', () => {
     expect(page.items[0].origin).toEqual(detail.origin);
     expect(page.items[0].origin).toMatchObject({
       kind: 'EXTERNAL_ENTRY',
-      known: { shopName: '历史店铺', shopExternalId: null, infringementTypes: null },
+      known: {
+        shopName: '历史店铺',
+        shopExternalId: null,
+        infringementTypes: null,
+      },
     });
   });
 
@@ -1622,8 +1626,19 @@ describe('CaseReadService', () => {
   });
   it('projects only a verified early closure root and rejects mismatched closure versions', async () => {
     const f = fixture();
+    const base = externalRecord('PENDING_MATCH');
     const record = {
-      ...externalRecord('PENDING_MATCH'),
+      ...base,
+      externalEntry: {
+        ...base.externalEntry,
+        source: '旧系统 (NocoBase) 数据迁移',
+        known: {
+          ...base.externalEntry.known,
+          courtName: '迁移记录法院',
+          hearingOn: null,
+          mediationNo: null,
+        },
+      },
       stage: 'WAITING_ARCHIVE',
       version: 3,
       earlyClosure: { id: 'early' },
@@ -1660,11 +1675,9 @@ describe('CaseReadService', () => {
       entryId: record.externalEntry.id,
       initialStage: 'PENDING_MATCH' as const,
       stageReachedOn: '2026-10-01',
-      known: record.externalEntry.known,
+      known: base.externalEntry.known,
     };
-    const anchor = jest
-      .spyOn(caseEntrySource, 'readCaseSourceAnchor')
-      .mockResolvedValue(source);
+    const anchor = jest.spyOn(caseEntrySource, 'readCaseSourceAnchor');
     const verified = jest
       .spyOn(executionSource, 'assertExecutionSourceChain')
       .mockImplementation(
@@ -1695,6 +1708,33 @@ describe('CaseReadService', () => {
         source,
         true,
       );
+      const { externalEntry } = record;
+      for (const invalidEntry of [
+        { ...externalEntry, entryKind: 'EXTERNAL_TRANSFER' },
+        { ...externalEntry, source: '手工补录' },
+        {
+          ...externalEntry,
+          known: { ...externalEntry.known, unexpected: '额外字段' },
+        },
+        {
+          ...externalEntry,
+          known: { ...externalEntry.known, courtName: 42 },
+        },
+        {
+          ...externalEntry,
+          known: { ...externalEntry.known, acceptedOn: 42 },
+        },
+      ]) {
+        f.db.case.findFirst.mockResolvedValue({
+          ...record,
+          externalEntry: invalidEntry,
+        });
+        await expect(f.service.get(actor, record.id)).rejects.toMatchObject({
+          response: { code: 'INVALID_CASE_SOURCE' },
+        });
+      }
+
+      f.db.case.findFirst.mockResolvedValue(record);
       record.closure.versions[0]!.earlyClosureId = 'wrong';
       await expect(f.service.get(actor, record.id)).rejects.toMatchObject({
         response: { code: 'CASE_NOT_FOUND' },

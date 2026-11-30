@@ -9,6 +9,7 @@ export type CaseListColumn =
   | 'shopName'
   | 'shopExternalId'
   | 'defendants'
+  | 'disclosureLegalPerson'
   | 'lawyers'
   | 'court'
   | 'courtCaseNo'
@@ -54,6 +55,7 @@ const optionalColumns: CaseListOptionalColumn[] = [
   'shopName',
   'shopExternalId',
   'defendants',
+  'disclosureLegalPerson',
   'lawyers',
   'court',
   'courtCaseNo',
@@ -115,11 +117,14 @@ function decodePreference(
   const candidate = value as Record<string, unknown>;
   if (
     !Array.isArray(candidate.order) ||
-    candidate.order.length !== columns.length ||
+    (candidate.order.length !== columns.length &&
+      candidate.order.length !== columns.length - 1) ||
     !candidate.order.every((column) =>
       columns.includes(column as CaseListColumn),
     ) ||
-    new Set(candidate.order).size !== columns.length ||
+    new Set(candidate.order).size !== candidate.order.length ||
+    (candidate.order.length === columns.length - 1 &&
+      candidate.order.includes('disclosureLegalPerson')) ||
     candidate.order[0] !== fixedColumns[0] ||
     candidate.order[1] !== fixedColumns[1] ||
     !Array.isArray(candidate.hidden) ||
@@ -135,8 +140,10 @@ function decodePreference(
       errorCode === 'INVALID_RESPONSE' ? 502 : 400,
       errorCode,
     );
+  const order = [...candidate.order] as CaseListColumn[];
+  for (const column of columns) if (!order.includes(column)) order.push(column);
   return {
-    order: [...candidate.order] as CaseListColumn[],
+    order,
     hidden: [...candidate.hidden] as CaseListHiddenColumn[],
   };
 }

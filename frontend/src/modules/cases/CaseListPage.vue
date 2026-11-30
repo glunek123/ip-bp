@@ -1228,6 +1228,7 @@ const caseListColumnOrder = [
   'shopName',
   'shopExternalId',
   'defendants',
+  'disclosureLegalPerson',
   'lawyers',
   'court',
   'courtCaseNo',
@@ -1329,6 +1330,7 @@ const columnLabels: Record<CaseListColumn, string> = {
   shopName: '店铺',
   shopExternalId: '店铺ID',
   defendants: '被告',
+  disclosureLegalPerson: '披露法人单位名称',
   lawyers: '律师',
   court: '法院',
   courtCaseNo: '案号',
@@ -2554,8 +2556,25 @@ onBeforeUnmount(() => {
                     {{ item.displaySummary.source.shopExternalId ?? '' }}
                   </span>
                   <span
+                    v-else-if="column === 'disclosureLegalPerson'"
+                    class="case-list-truncate"
+                    :class="{
+                      'case-list-empty':
+                        !item.displaySummary.disclosureLegalPerson,
+                    }"
+                    :title="
+                      item.displaySummary.disclosureLegalPerson ?? '未登记'
+                    "
+                    >{{
+                      item.displaySummary.disclosureLegalPerson ?? '—'
+                    }}</span
+                  >
+                  <span
                     v-else-if="column === 'defendants'"
                     class="case-list-truncate"
+                    :class="{
+                      'case-list-empty': !item.displaySummary.defendants.length,
+                    }"
                     :title="
                       item.displaySummary.defendants
                         .map((entry) => entry.name)
@@ -2565,7 +2584,7 @@ onBeforeUnmount(() => {
                     {{
                       item.displaySummary.defendants
                         .map((entry) => entry.name)
-                        .join('、') || '未登记'
+                        .join('、') || '—'
                     }}
                   </span>
                   <span
@@ -2983,6 +3002,10 @@ onBeforeUnmount(() => {
   cursor: pointer;
   white-space: nowrap;
 }
+.case-list-empty {
+  color: var(--color-ink-muted);
+}
+
 .case-list-truncate {
   display: block;
   overflow: hidden;

@@ -466,7 +466,7 @@ const unrecordedAmount = {
   sourceType: null,
   sourceId: null,
 };
-const displaySummary = {
+const legacyDisplaySummary = {
   customerName: '客户甲',
   rightsHolderName: '权利人甲',
   source: { platform: 'TAOBAO', shopName: '真实店铺', shopExternalId: null },
@@ -477,6 +477,10 @@ const displaySummary = {
   claimAmount: unrecordedAmount,
   judgmentAmount: unrecordedAmount,
   closureAmount: unrecordedAmount,
+};
+const displaySummary = {
+  ...legacyDisplaySummary,
+  disclosureLegalPerson: '披露单位甲',
 };
 const summary = { ...summaryBase, displaySummary };
 const detail = {
@@ -2059,7 +2063,7 @@ describe('cases API', () => {
     expect(result.canUpdateClosureSettlement).toBeUndefined();
     expect(result.canSupplementPaymentProof).toBeUndefined();
     mockJson({
-      items: [summary],
+      items: [{ ...summaryBase, displaySummary: legacyDisplaySummary }],
       total: 1,
       page: 1,
       pageSize: 20,
@@ -2068,6 +2072,7 @@ describe('cases API', () => {
     const page = await listCases();
     expect(page.items[0].canEarlyClose).toBeUndefined();
     expect(page.items[0].canUpdateClosureSettlement).toBeUndefined();
+    expect(page.items[0].displaySummary.disclosureLegalPerson).toBeUndefined();
   });
   it.each([
     { canEarlyClose: 'true' },

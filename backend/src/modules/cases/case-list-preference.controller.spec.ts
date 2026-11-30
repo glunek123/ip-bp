@@ -108,6 +108,14 @@ describe('case list preference routes', () => {
       .get('/api/v1/cases/list-preferences/all?view=unsupported')
       .expect(400);
     const valid = { order: [...caseListColumns], hidden: [] };
+    const legacy = {
+      order: caseListColumns.filter(
+        (column) => column !== 'disclosureLegalPerson',
+      ),
+      hidden: [],
+    };
+    await request(app.getHttpServer()).put(path).send(legacy).expect(200);
+    preferences.put.mockClear();
     const invalid = [
       { hidden: [] },
       { ...valid, order: ['stage', 'businessNo', ...caseListColumns.slice(2)] },
@@ -123,6 +131,10 @@ describe('case list preference routes', () => {
       },
       { ...valid, hidden: ['businessNo'] },
       { ...valid, hidden: ['court', 'court'] },
+      {
+        ...valid,
+        order: caseListColumns.filter((column) => column !== 'claimAmount'),
+      },
       { ...valid, extra: true },
     ];
     for (const body of invalid)

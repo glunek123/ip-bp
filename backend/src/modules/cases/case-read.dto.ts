@@ -583,6 +583,8 @@ class CaseDisplaySummaryDto {
   @ApiProperty({ type: CaseDisplaySourceDto }) source!: CaseDisplaySourceDto;
   @ApiProperty({ type: [CaseDisplayPartyDto] })
   defendants!: CaseDisplayPartyDto[];
+  @ApiPropertyOptional({ type: String, nullable: true })
+  disclosureLegalPerson?: string | null;
   @ApiProperty({ type: [CaseDisplayLawyerDto] })
   lawyers!: CaseDisplayLawyerDto[];
   @ApiProperty({ type: CaseFilingCourtDto, nullable: true })

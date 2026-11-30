@@ -642,6 +642,7 @@ describe('case pages', () => {
       '店铺',
       '店铺ID',
       '被告',
+      '披露法人单位名称',
       '律师',
       '法院',
       '案号',
@@ -654,9 +655,9 @@ describe('case pages', () => {
         .findAll('thead th')
         .every((cell) => cell.attributes('scope') === 'col'),
     ).toBe(true);
-    expect(wrapper.findAll('colgroup col')).toHaveLength(17);
+    expect(wrapper.findAll('colgroup col')).toHaveLength(18);
     const cells = wrapper.findAll('tbody tr td');
-    expect(cells).toHaveLength(17);
+    expect(cells).toHaveLength(18);
     expect(cells[2]!.get('a').text()).toBe('CA-20261013-00001234');
     expect(cells[2]!.get('a').attributes('href')).toBe(
       '/cases/case%2Fencoded?view=department&stage=PENDING_MATCH',

@@ -720,6 +720,7 @@ export type CaseDisplaySummary = {
     shopExternalId: string | null;
   };
   defendants: Array<{ id: string; name: string }>;
+  disclosureLegalPerson?: string | null;
   lawyers: Array<{ id: string; fullName: string }>;
   court: { id: string; name: string } | null;
   courtCaseNo: string | null;
@@ -1796,7 +1797,7 @@ function displaySummary(
 ): value is CaseDisplaySummary {
   return (
     record(value) &&
-    exact(value, [
+    exactWithOptional(value, [
       'customerName',
       'rightsHolderName',
       'source',
@@ -1807,7 +1808,7 @@ function displaySummary(
       'claimAmount',
       'judgmentAmount',
       'closureAmount',
-    ]) &&
+    ], ['disclosureLegalPerson']) &&
     nonempty(value.customerName) &&
     nonempty(value.rightsHolderName) &&
     record(value.source) &&
@@ -1838,6 +1839,9 @@ function displaySummary(
       nonempty(value.source.shopExternalId)) &&
     Array.isArray(value.defendants) &&
     value.defendants.every((item) => named(item, 'name')) &&
+    (value.disclosureLegalPerson === undefined ||
+      value.disclosureLegalPerson === null ||
+      nonempty(value.disclosureLegalPerson)) &&
     Array.isArray(value.lawyers) &&
     value.lawyers.every(
       (item) =>
