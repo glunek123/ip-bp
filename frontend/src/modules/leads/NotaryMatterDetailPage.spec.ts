@@ -109,6 +109,8 @@ const api = vi.hoisted(() => ({
       items: [],
     }),
   appendNotarySampleFeeRefund: vi.fn(),
+  listNotaryOffices: vi.fn(),
+  updateNotaryLegacyFields: vi.fn(),
 }));
 const materials = vi.hoisted(() => ({
   downloadMaterialVersion: vi.fn(),
@@ -2604,5 +2606,62 @@ describe('NotaryMatterDetailPage', () => {
     await wrapper.vm.$router.push('/notary-matters?stage=UNBOX_REVIEW');
     await flushPromises();
     expect(api.getNotaryMatter).not.toHaveBeenCalled();
+  });
+  it('edits notarization facts inside the card instead of opening a dialog', async () => {
+    api.listNotaryOffices.mockResolvedValue({
+      items: [{ id: 'office-1', name: '广州市南方公证处' }],
+      capabilities: { create: false },
+    });
+    api.updateNotaryLegacyFields.mockResolvedValue({ id: 'matter-1' });
+    api.getNotaryMatter.mockResolvedValue({
+      ...matter,
+      legacyNotarization: {
+        type: '1',
+        platform: '1',
+        number: 'Z-1',
+        uploadOn: '2026-09-24',
+        openOn: null,
+        confirmOn: null,
+        approveOn: null,
+        issueOn: null,
+        office: '广州市南方公证处',
+        senderName: null,
+        senderPhone: null,
+        senderAddress: null,
+        senderTracking: null,
+        checkOpinion: null,
+        checkNote: null,
+        checkResult: null,
+        checkInfo: null,
+      },
+    });
+
+    const wrapper = await mountPage();
+    await wrapper.get('[data-test="edit-notary-legacy"]').trigger('click');
+    await flushPromises();
+
+    expect(document.body.textContent).not.toContain('编辑公证与寄件信息');
+    const inline = wrapper.get('[data-test="notary-legacy-inline"]');
+    await inline
+      .get('[data-test="legacy-notarization-type"]')
+      .setValue('2');
+    await inline
+      .get('[data-test="legacy-notarization-platform"]')
+      .setValue('2');
+    await wrapper.get('[data-test="notary-legacy-save"]').trigger('click');
+    await flushPromises();
+
+    expect(api.updateNotaryLegacyFields).toHaveBeenCalledWith(
+      'matter-1',
+      expect.objectContaining({
+        notarizationType: '2',
+        notarizationPlatform: '2',
+        notaryOffice: '广州市南方公证处',
+      }),
+      expect.anything(),
+    );
+    expect(
+      wrapper.find('[data-test="notary-legacy-inline"]').exists(),
+    ).toBe(false);
   });
 });
