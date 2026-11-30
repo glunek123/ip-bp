@@ -36,6 +36,16 @@ export function previewSettlement(
   try {
     if (side === 'LAWYER' && terms.mode === 'FIXED_FEE')
       return { amount: roundedYuan(cents(terms.baseFee), 100n), error: null };
+    // 空白表单尚未输入公式属于「未填写」，不是解析错误：
+    // 面板刚展开时不应直接爆红字，真正的校验放在提交时。
+    if (side === 'CUSTOMER' && terms.formula.trim() === '')
+      return { amount: null, error: null };
+    if (
+      side === 'LAWYER' &&
+      terms.mode !== 'FIXED_FEE' &&
+      terms.splitPercent.trim() === ''
+    )
+      return { amount: null, error: null };
     const raw =
       side === 'CUSTOMER'
         ? (terms.formula.match(

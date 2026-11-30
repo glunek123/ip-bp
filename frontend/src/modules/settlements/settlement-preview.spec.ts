@@ -18,6 +18,20 @@ describe('exact settlement draft preview', () => {
       }).amount,
     ).toBe('21.00');
   });
+  it('treats a blank formula as not yet filled instead of a parse error', () => {
+    const blank = previewSettlement('100', 'CUSTOMER', { ...terms, formula: '' });
+    expect(blank).toEqual({ amount: null, error: null });
+    const blankLawyer = previewSettlement('100', 'LAWYER', {
+      ...terms,
+      splitPercent: '',
+    });
+    expect(blankLawyer).toEqual({ amount: null, error: null });
+    // 非空但无法解析仍然报错
+    expect(
+      previewSettlement('100', 'CUSTOMER', { ...terms, formula: '随便写' })
+        .error,
+    ).toBe('公式无法解析，请填写结案金额与百分比');
+  });
   it('rounds each mode at whole yuan only after the full calculation', () => {
     expect(previewSettlement('105', 'CUSTOMER', terms).amount).toBe('74.00');
     expect(previewSettlement('105', 'LAWYER', terms).amount).toBe('32.00');

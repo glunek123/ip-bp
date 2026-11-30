@@ -182,7 +182,7 @@ function settlementCondition(summarySide: SettlementSide): string {
     HALF_RISK: '半风险',
     FIXED_FEE: '固定费用',
   }[terms.lawyerMode];
-  return `${label} · 基础费 ${terms.lawyerBaseFee ?? '待定'} 元 · 分成 ${terms.lawyerSplitPercent ?? '待定'}%`;
+  return `${label} · 基础费 ${formatYuan(terms.lawyerBaseFee)} · 分成 ${terms.lawyerSplitPercent ?? '待定'}%`;
 }
 function message(cause: unknown): string {
   return cause instanceof ApiError
@@ -381,6 +381,11 @@ onBeforeUnmount(() => {
   revision += 1;
   request?.abort();
 });
+/** 金额展示：未登记时只显示「待定」，不再拼出「待定 元」。 */
+function formatYuan(value: string | null | undefined): string {
+  return value ? `${value} 元` : '待定';
+}
+
 async function saveTerms(): Promise<void> {
   if (!detail.value || saving.value || !props.canUpdate || unknownLaunch.value)
     return;
@@ -395,6 +400,16 @@ async function saveTerms(): Promise<void> {
       const manualAmount = manual.value
         ? roundManualSettlement(draftAmount.value)
         : null;
+      if (!manualAmount) {
+        if (side.value === 'CUSTOMER' && formula.value.trim() === '')
+          throw new Error('请填写客户结算公式，例如：结案金额×70%');
+        if (
+          side.value === 'LAWYER' &&
+          mode.value !== 'FIXED_FEE' &&
+          split.value.trim() === ''
+        )
+          throw new Error('请填写律师分成比例，或改用手工填写结算金额');
+      }
       const common = {
         expectedTermsVersion: detail.value.termsVersion,
         side: side.value,
@@ -636,16 +651,14 @@ async function launch(targetSide?: SettlementSide): Promise<void> {
         </div>
         <div class="case-settlement__summary">
           <p>
-            结案基数：{{ detail.figures.basis ?? '待定' }} 元；当前保存金额：{{
-              amount ?? '待定'
-            }}
-            元。
+            结案基数：{{ formatYuan(detail.figures.basis) }}；当前保存金额：{{
+              formatYuan(amount)
+            }}。
           </p>
           <p>
-            已发起：{{ balance?.launched }} 元；可发起余额：{{
-              balance?.remaining ?? '待定'
-            }}
-            元。
+            已发起：{{ formatYuan(balance?.launched) }}；可发起余额：{{
+              formatYuan(balance?.remaining)
+            }}。
           </p>
         </div>
         <p v-if="balance?.overLaunched" role="alert">
@@ -702,7 +715,7 @@ async function launch(targetSide?: SettlementSide): Promise<void> {
           </p>
           <p v-if="preview.error" role="alert">{{ preview.error }}</p>
           <p v-else>
-            试算金额：{{ preview.amount ?? '待定' }} 元；{{
+            试算金额：{{ formatYuan(preview.amount) }}；{{
               manual ? '将按手工调整值保存' : '按公式自动计算'
             }}。修改条款后自动重新试算。
           </p>

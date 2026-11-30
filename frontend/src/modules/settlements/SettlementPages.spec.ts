@@ -567,6 +567,9 @@ describe('settlement page behavior (mounted components, not real browser)', () =
     await flushPromises();
     await input(wrapper, '结算条件').setValue('结案金额×50%');
     expect(wrapper.text()).toContain('试算金额：待定');
+    // 金额未登记时只显示「待定」，不得拼出「待定 元」
+    expect(wrapper.text()).not.toContain('待定 元');
+    expect(wrapper.text()).toContain('结案基数：待定');
 
     await wrapper.setProps({ closureVersionId: 'closure-v1' });
     await flushPromises();
