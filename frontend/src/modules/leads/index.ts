@@ -6,11 +6,16 @@ export {
   leadPlatformLabels,
   leadSourceLabels,
   leadStatusLabels,
+  legacyClueSourceLabels,
 } from './lead-options';
 export {
+  legacyClueCheckOpinionLabels,
   legacyCustomerSettlementLabels,
   legacyDisclosureTypeLabels,
+  legacyForensicsCheckOpinionLabels,
+  legacyForensicsCheckResultLabels,
   legacyLawyerSettlementLabels,
   translateLegacy,
 } from './legacy-enums';
 export { default as RoutineBusinessEditor } from './RoutineBusinessEditor.vue';
+export { default as LeadProductsEditor } from './LeadProductsEditor.vue';

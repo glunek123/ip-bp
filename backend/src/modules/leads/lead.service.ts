@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { AccessControlService } from '../../access-control/access-control.service';
 import { ActorContext } from '../../access-control/actor-context';
+import { extractProductLegacyData } from '../../common/legacy-input';
 import { DatabaseService } from '../../database/database.service';
 import {
   Prisma,
@@ -213,6 +214,18 @@ type LeadProductResponse = {
   commentCount: number;
   estimatedAmount: string;
   screenshotContentVersionIds: string[];
+  legacyTortId?: string | null;
+  tortNotes?: string | null;
+  orderSpecs?: string | null;
+  orderAmount?: string | null;
+  orderExpress?: string | null;
+  orderTracking?: string | null;
+  orderStatus?: string | null;
+  exhibitNumber?: string | null;
+  exhibitShelf?: string | null;
+  exhibitOutbound?: string | null;
+  returnAmount?: string | null;
+  returnShipping?: string | null;
 };
 type LeadResponse = {
   id: string;
@@ -282,6 +295,7 @@ type NormalizedBusiness = Omit<
       url: string | null;
       title: string | null;
       estimatedAmount: Prisma.Decimal;
+      legacyFields: Record<string, string | null>;
     }
   >;
   shopExternalId: string | null;
@@ -2341,6 +2355,7 @@ export class LeadService {
                 unitPrice: product.unitPrice,
                 commentCount: product.commentCount,
                 estimatedAmount: product.estimatedAmount,
+                ...product.legacyFields,
               };
               if (oldById.has(product.id!)) {
                 await transaction.leadProduct.update({
@@ -4715,7 +4730,8 @@ export class LeadService {
       .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
     if (estimatedAmount.greaterThan('9999999999999999.99'))
       throw this.validation();
-    return { ...product, url, title, estimatedAmount };
+    const legacyFields = extractProductLegacyData(product);
+    return { ...product, url, title, estimatedAmount, legacyFields };
   }
 
   private platformMatches(source: LeadSource, platform: LeadPlatform) {
@@ -4790,6 +4806,23 @@ export class LeadService {
         screenshotContentVersionIds: (product.screenshots ?? []).map(
           (screenshot) => screenshot.contentVersionId,
         ),
+        legacyTortId: product.legacyTortId ?? null,
+        tortNotes: product.tortNotes ?? null,
+        orderSpecs: product.orderSpecs ?? null,
+        orderAmount:
+          product.orderAmount == null ? null : this.decimal(product.orderAmount),
+        orderExpress: product.orderExpress ?? null,
+        orderTracking: product.orderTracking ?? null,
+        orderStatus: product.orderStatus ?? null,
+        exhibitNumber: product.exhibitNumber ?? null,
+        exhibitShelf: product.exhibitShelf ?? null,
+        exhibitOutbound: product.exhibitOutbound ?? null,
+        returnAmount:
+          product.returnAmount == null ? null : this.decimal(product.returnAmount),
+        returnShipping:
+          product.returnShipping == null
+            ? null
+            : this.decimal(product.returnShipping),
       })),
       leadScreenshotContentVersionIds: leadScreenshotContentVersionIds.filter(
         (versionId) =>

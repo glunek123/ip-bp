@@ -11,6 +11,7 @@ export type LegacyAttachmentItem = {
   legacyAttachmentId: string;
   ownerType: string;
   ownerId: string;
+  legacyOwnerId?: string | null;
   categoryCode: string;
   categoryLabel: string;
   title: string;
@@ -35,6 +36,9 @@ function validLegacyAttachmentItem(
     typeof value.legacyAttachmentId === 'string' &&
     typeof value.ownerType === 'string' &&
     typeof value.ownerId === 'string' &&
+    (value.legacyOwnerId === undefined ||
+      value.legacyOwnerId === null ||
+      typeof value.legacyOwnerId === 'string') &&
     typeof value.categoryCode === 'string' &&
     typeof value.categoryLabel === 'string' &&
     typeof value.title === 'string' &&

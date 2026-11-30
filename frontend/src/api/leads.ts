@@ -87,6 +87,17 @@ export type LeadProductInput = {
   quantity: number;
   unitPrice: string;
   commentCount: number;
+  tortNotes?: string | null;
+  orderSpecs?: string | null;
+  orderAmount?: string | null;
+  orderExpress?: string | null;
+  orderTracking?: string | null;
+  orderStatus?: string | null;
+  exhibitNumber?: string | null;
+  exhibitShelf?: string | null;
+  exhibitOutbound?: string | null;
+  returnAmount?: string | null;
+  returnShipping?: string | null;
 };
 export type LeadMutableBusinessInput = {
   caseType: LeadCaseType;
@@ -142,6 +153,18 @@ export type LeadProduct = {
   commentCount: number;
   estimatedAmount: string;
   screenshotContentVersionIds?: string[];
+  legacyTortId?: string | null;
+  tortNotes?: string | null;
+  orderSpecs?: string | null;
+  orderAmount?: string | null;
+  orderExpress?: string | null;
+  orderTracking?: string | null;
+  orderStatus?: string | null;
+  exhibitNumber?: string | null;
+  exhibitShelf?: string | null;
+  exhibitOutbound?: string | null;
+  returnAmount?: string | null;
+  returnShipping?: string | null;
 };
 export type LeadReviewDecision =
   | {
@@ -435,7 +458,21 @@ function isProduct(value: unknown): value is LeadProduct {
     Array.isArray(screenshotIds) &&
     screenshotIds.length <= 20 &&
     new Set(screenshotIds).size === screenshotIds.length &&
-    screenshotIds.every((id) => typeof id === 'string')
+    screenshotIds.every((id) => typeof id === 'string') &&
+    [
+      value.legacyTortId,
+      value.tortNotes,
+      value.orderSpecs,
+      value.orderAmount,
+      value.orderExpress,
+      value.orderTracking,
+      value.orderStatus,
+      value.exhibitNumber,
+      value.exhibitShelf,
+      value.exhibitOutbound,
+      value.returnAmount,
+      value.returnShipping,
+    ].every((opt) => opt === undefined || isNullableString(opt))
   );
 }
 function isReviewDecision(value: unknown): value is LeadReviewDecision {
@@ -1571,13 +1608,40 @@ export async function updateLead(
 export type LeadRoutineEditInput = {
   expectedRevision: number;
   shopName: string;
-  remark: string | null;
+  remark?: string | null;
+  shopExternalId?: string | null;
+  caseType?: LeadCaseType;
+  source?: LeadSource;
+  platform?: LeadPlatform;
+  responsibleUserId?: string;
+  foundAt?: string;
+  infringementTypes?: InfringementType[];
+  needDisclose?: boolean;
+  legacyClueSource?: string | null;
+  legacyApprovedOn?: string | null;
+  legacyConfirmedOn?: string | null;
+  legacyPurchasedOn?: string | null;
+  legacyReviewOpinion?: string | null;
+  legacyReviewNote?: string | null;
+  allowProductListEdit?: boolean;
   products: Array<{
-    id: string;
+    id?: string;
     title: string | null;
     url: string | null;
     quantity: number;
     unitPrice: string;
+    commentCount?: number;
+    tortNotes?: string | null;
+    orderSpecs?: string | null;
+    orderAmount?: string | null;
+    orderExpress?: string | null;
+    orderTracking?: string | null;
+    orderStatus?: string | null;
+    exhibitNumber?: string | null;
+    exhibitShelf?: string | null;
+    exhibitOutbound?: string | null;
+    returnAmount?: string | null;
+    returnShipping?: string | null;
   }>;
 };
 
@@ -1604,16 +1668,19 @@ export async function updateLeadRoutine(
     !isRecord(data) ||
     data.revision !== input.expectedRevision + 1 ||
     data.shopName !== input.shopName.trim() ||
-    data.remark !== (input.remark?.trim() || null) ||
+    (input.remark !== undefined &&
+      data.remark !== (input.remark?.trim() || null)) ||
     !Array.isArray(data.products) ||
     !data.products.every(isRoutineProductReceipt) ||
     data.products.length !== input.products.length ||
     new Set((data.products as LeadProduct[]).map((product) => product.id))
       .size !== data.products.length ||
-    !input.products.every((item) =>
-      (data.products as LeadProduct[]).some(
-        (product) => product.id === item.id,
-      ),
+    !input.products.every(
+      (item) =>
+        (input.allowProductListEdit && !item.id) ||
+        (data.products as LeadProduct[]).some(
+          (product) => product.id === item.id,
+        ),
     )
   )
     throw invalidResponse();

@@ -1162,7 +1162,21 @@ function isProductSnapshot(value: unknown): value is LeadProduct {
     isMoney(value.unitPrice) &&
     Number.isInteger(value.commentCount) &&
     (value.commentCount as number) >= 0 &&
-    isMoney(value.estimatedAmount)
+    isMoney(value.estimatedAmount) &&
+    [
+      value.legacyTortId,
+      value.tortNotes,
+      value.orderSpecs,
+      value.orderAmount,
+      value.orderExpress,
+      value.orderTracking,
+      value.orderStatus,
+      value.exhibitNumber,
+      value.exhibitShelf,
+      value.exhibitOutbound,
+      value.returnAmount,
+      value.returnShipping,
+    ].every((opt) => opt === undefined || opt === null || typeof opt === 'string')
   );
 }
 
@@ -1739,12 +1753,27 @@ export async function getNotaryMatter(
 export type RoutineBusinessEditInput = {
   expectedRevision: number;
   shopName: string;
+  remark?: string | null;
+  batchPurpose?: string | null;
+  evidenceMode?: 'ONLINE_PURCHASE' | null;
   products: Array<{
     id: string;
     title: string | null;
     url: string | null;
     quantity: number;
     unitPrice: string;
+    commentCount?: number;
+    tortNotes?: string | null;
+    orderSpecs?: string | null;
+    orderAmount?: string | null;
+    orderExpress?: string | null;
+    orderTracking?: string | null;
+    orderStatus?: string | null;
+    exhibitNumber?: string | null;
+    exhibitShelf?: string | null;
+    exhibitOutbound?: string | null;
+    returnAmount?: string | null;
+    returnShipping?: string | null;
   }>;
 };
 
@@ -2408,6 +2437,10 @@ export type NotaryLegacyInput = {
   forensicsConfirmOn?: string | null;
   forensicsApproveOn?: string | null;
   forensicsIssueOn?: string | null;
+  checkOpinion?: string | null;
+  checkNote?: string | null;
+  checkResult?: string | null;
+  checkInfo?: string | null;
 };
 
 /** 维护旧库公证与寄件字段。 */

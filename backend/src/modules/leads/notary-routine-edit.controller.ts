@@ -11,7 +11,7 @@ import { CurrentActor } from '../../access-control/actor-context.decorator';
 import { ActorContextGuard } from '../../access-control/actor-context.guard';
 import { ActorContext } from '../../access-control/actor-context';
 import { CsrfGuard } from '../../auth/csrf.guard';
-import { RoutineBusinessEditDto } from '../../common/routine-business-edit.dto';
+import { NotaryRoutineEditDto } from '../../common/routine-business-edit.dto';
 import { NotaryRoutineEditService } from './notary-routine-edit.service';
 
 @ApiTags('notary-matters')
@@ -25,7 +25,7 @@ export class NotaryRoutineEditController {
   update(
     @CurrentActor() actor: ActorContext,
     @Param('id', new ParseUUIDPipe()) id: string,
-    @Body() input: RoutineBusinessEditDto,
+    @Body() input: NotaryRoutineEditDto,
   ) {
     return this.routine.update(actor, id, input);
   }

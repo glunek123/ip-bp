@@ -54,13 +54,19 @@ import {
   type CaseRoutineProfile,
   type CaseRoutineEditInput,
 } from '../../api/case-routine';
-import { RoutineBusinessEditor } from '../leads/index';
+import { LeadProductsEditor, RoutineBusinessEditor } from '../leads/index';
 import CaseWorkspaceShell from './CaseWorkspaceShell.vue';
 import { caseListQueryKeys } from './case-list-query';
 import CaseDetailsSections from './CaseDetailsSections.vue';
 import CaseConsolidationTrace from './CaseConsolidationTrace.vue';
 import CaseWorkspaceFiles from './CaseWorkspaceFiles.vue';
 import LegacyAttachmentsSection from '../../components/LegacyAttachmentsSection.vue';
+import ProductLegacyAttachmentsCell from '../../components/ProductLegacyAttachmentsCell.vue';
+import {
+  listLegacyAttachments,
+  type LegacyAttachmentItem,
+} from '../../api/legacy-attachments';
+import type { LeadProductInput } from '../../api/leads';
 import CaseLitigationRefundPanel from './CaseLitigationRefundPanel.vue';
 import { listCaseFileCatalog, exportCaseFiles } from '../../api/case-files';
 import {
@@ -91,6 +97,8 @@ import {
   updateCaseDisclosure,
   deleteCaseDisclosure,
   updateCaseLegacyFacts,
+  updateCaseLegacyProducts,
+  type CaseLegacyProductEditItem,
   revokeCaseArchive,
 
   archiveCase,
@@ -997,11 +1005,35 @@ const legacyForm = ref({
   submitRegisterOn: '',
   pleadingsApproveOn: '',
   pleadingsConfirmOn: '',
+  pleadingsLawyerOn: '',
   prepayOn: '',
   courtFeeOn: '',
   mediationNo: '',
   hearingOn: '',
   notarizationNumber: '',
+  notarizationType: '',
+  notarizationPlatform: '',
+  notaryOffice: '',
+  senderName: '',
+  senderPhone: '',
+  senderAddress: '',
+  senderTracking: '',
+  forensicsOpenOn: '',
+  forensicsConfirmOn: '',
+  forensicsApproveOn: '',
+  forensicsCheckOpinion: '',
+  forensicsCheckNote: '',
+  forensicsCheckResult: '',
+  forensicsCheckInfo: '',
+  clueFoundOn: '',
+  clueSource: '',
+  cluePushOn: '',
+  clueConfirmOn: '',
+  clueApproveOn: '',
+  cluePurchaseOn: '',
+  clueCheckOpinion: '',
+  clueCheckNote: '',
+  clueNotes: '',
   executionNo: '',
   executionOn: '',
   customerSettlement: '',
@@ -1009,6 +1041,47 @@ const legacyForm = ref({
   lawyerSettlement: '',
   lawyerSettleNote: '',
 });
+const legacyAttachments = ref<LegacyAttachmentItem[]>([]);
+const tortAttachmentsByLegacyId = computed(() => {
+  const map = new Map<string, LegacyAttachmentItem[]>();
+  for (const att of legacyAttachments.value) {
+    if (
+      att.categoryCode !== 'CASE_TORT_TORT_FILE' ||
+      !att.legacyOwnerId
+    )
+      continue;
+    const list = map.get(att.legacyOwnerId);
+    if (list) list.push(att);
+    else map.set(att.legacyOwnerId, [att]);
+  }
+  return map;
+});
+const legacyProductsEditing = ref(false);
+const legacyProductsSaving = ref(false);
+const legacyProductsError = ref('');
+const editableLegacyProducts = computed(() =>
+  (item.value?.legacyProducts ?? []).map((product, index) => ({
+    id: product.legacyTortId,
+    position: index + 1,
+    title: product.title,
+    url: product.url,
+    quantity: Math.round(Number(product.quantity) || 0),
+    unitPrice: product.unitPrice,
+    commentCount: Math.round(Number(product.commentCount) || 0),
+    estimatedAmount: product.estimatedAmount,
+    tortNotes: product.tortNotes ?? null,
+    orderSpecs: product.orderSpecs ?? null,
+    orderAmount: product.orderAmount ?? null,
+    orderExpress: product.orderExpress ?? null,
+    orderTracking: product.orderTracking ?? null,
+    orderStatus: product.orderStatus ?? null,
+    exhibitNumber: product.exhibitNumber ?? null,
+    exhibitShelf: product.exhibitShelf ?? null,
+    exhibitOutbound: product.exhibitOutbound ?? null,
+    returnAmount: product.returnAmount ?? null,
+    returnShipping: product.returnShipping ?? null,
+  })),
+);
 const disclosureDialog = ref(false);
 const disclosureSaving = ref(false);
 const disclosureError = ref('');
@@ -1057,11 +1130,35 @@ function openLegacyEdit() {
     submitRegisterOn: f?.submitRegisterOn ?? '',
     pleadingsApproveOn: f?.pleadingsApproveOn ?? '',
     pleadingsConfirmOn: f?.pleadingsConfirmOn ?? '',
+    pleadingsLawyerOn: f?.pleadingsLawyerOn ?? '',
     prepayOn: f?.prepayOn ?? '',
     courtFeeOn: f?.courtFeeOn ?? '',
     mediationNo: f?.mediationNo ?? '',
     hearingOn: f?.hearingOn ?? '',
     notarizationNumber: f?.notarizationNumber ?? '',
+    notarizationType: f?.notarizationType ?? '',
+    notarizationPlatform: f?.notarizationPlatform ?? '',
+    notaryOffice: f?.notaryOffice ?? '',
+    senderName: f?.senderName ?? '',
+    senderPhone: f?.senderPhone ?? '',
+    senderAddress: f?.senderAddress ?? '',
+    senderTracking: f?.senderTracking ?? '',
+    forensicsOpenOn: f?.forensicsOpenOn ?? '',
+    forensicsConfirmOn: f?.forensicsConfirmOn ?? '',
+    forensicsApproveOn: f?.forensicsApproveOn ?? '',
+    forensicsCheckOpinion: f?.forensicsCheckOpinion ?? '',
+    forensicsCheckNote: f?.forensicsCheckNote ?? '',
+    forensicsCheckResult: f?.forensicsCheckResult ?? '',
+    forensicsCheckInfo: f?.forensicsCheckInfo ?? '',
+    clueFoundOn: f?.clueFoundOn ?? '',
+    clueSource: f?.clueSource ?? '',
+    cluePushOn: f?.cluePushOn ?? '',
+    clueConfirmOn: f?.clueConfirmOn ?? '',
+    clueApproveOn: f?.clueApproveOn ?? '',
+    cluePurchaseOn: f?.cluePurchaseOn ?? '',
+    clueCheckOpinion: f?.clueCheckOpinion ?? '',
+    clueCheckNote: f?.clueCheckNote ?? '',
+    clueNotes: f?.clueNotes ?? '',
     executionNo: f?.executionNo ?? '',
     executionOn: f?.executionOn ?? '',
     customerSettlement: f?.customerSettlement ?? '',
@@ -1085,11 +1182,35 @@ async function saveLegacyFacts() {
         submitRegisterOn: f.submitRegisterOn || null,
         pleadingsApproveOn: f.pleadingsApproveOn || null,
         pleadingsConfirmOn: f.pleadingsConfirmOn || null,
+        pleadingsLawyerOn: f.pleadingsLawyerOn || null,
         prepayOn: f.prepayOn || null,
         courtFeeOn: f.courtFeeOn || null,
         mediationNo: f.mediationNo.trim() || null,
         hearingOn: f.hearingOn || null,
         notarizationNumber: f.notarizationNumber.trim() || null,
+        notarizationType: f.notarizationType.trim() || null,
+        notarizationPlatform: f.notarizationPlatform.trim() || null,
+        notaryOffice: f.notaryOffice.trim() || null,
+        senderName: f.senderName.trim() || null,
+        senderPhone: f.senderPhone.trim() || null,
+        senderAddress: f.senderAddress.trim() || null,
+        senderTracking: f.senderTracking.trim() || null,
+        forensicsOpenOn: f.forensicsOpenOn || null,
+        forensicsConfirmOn: f.forensicsConfirmOn || null,
+        forensicsApproveOn: f.forensicsApproveOn || null,
+        forensicsCheckOpinion: f.forensicsCheckOpinion.trim() || null,
+        forensicsCheckNote: f.forensicsCheckNote.trim() || null,
+        forensicsCheckResult: f.forensicsCheckResult.trim() || null,
+        forensicsCheckInfo: f.forensicsCheckInfo.trim() || null,
+        clueFoundOn: f.clueFoundOn || null,
+        clueSource: f.clueSource.trim() || null,
+        cluePushOn: f.cluePushOn || null,
+        clueConfirmOn: f.clueConfirmOn || null,
+        clueApproveOn: f.clueApproveOn || null,
+        cluePurchaseOn: f.cluePurchaseOn || null,
+        clueCheckOpinion: f.clueCheckOpinion.trim() || null,
+        clueCheckNote: f.clueCheckNote.trim() || null,
+        clueNotes: f.clueNotes.trim() || null,
         executionNo: f.executionNo.trim() || null,
         executionOn: f.executionOn || null,
         customerSettlement: f.customerSettlement.trim() || null,
@@ -1106,6 +1227,44 @@ async function saveLegacyFacts() {
       error instanceof Error ? error.message : '保存失败，请稍后重试';
   } finally {
     legacySaving.value = false;
+  }
+}
+
+async function saveLegacyProducts(products: LeadProductInput[]) {
+  if (!item.value || legacyProductsSaving.value) return;
+  legacyProductsSaving.value = true;
+  legacyProductsError.value = '';
+  const knownIds = new Set(
+    (item.value.legacyProducts ?? []).map((p) => p.legacyTortId),
+  );
+  const payload: CaseLegacyProductEditItem[] = products.map((p) => ({
+    ...(p.id && knownIds.has(p.id) ? { legacyTortId: p.id } : {}),
+    title: p.title ?? null,
+    url: p.url ?? null,
+    quantity: p.quantity,
+    unitPrice: p.unitPrice,
+    commentCount: p.commentCount,
+    tortNotes: p.tortNotes ?? null,
+    orderSpecs: p.orderSpecs ?? null,
+    orderAmount: p.orderAmount ?? null,
+    orderExpress: p.orderExpress ?? null,
+    orderTracking: p.orderTracking ?? null,
+    orderStatus: p.orderStatus ?? null,
+    exhibitNumber: p.exhibitNumber ?? null,
+    exhibitShelf: p.exhibitShelf ?? null,
+    exhibitOutbound: p.exhibitOutbound ?? null,
+    returnAmount: p.returnAmount ?? null,
+    returnShipping: p.returnShipping ?? null,
+  }));
+  try {
+    await updateCaseLegacyProducts(item.value.id, payload);
+    legacyProductsEditing.value = false;
+    await load();
+  } catch (error) {
+    legacyProductsError.value =
+      error instanceof Error ? error.message : '涉案商品保存失败，请稍后重试';
+  } finally {
+    legacyProductsSaving.value = false;
   }
 }
 
@@ -1307,6 +1466,19 @@ watch(
       )
         return;
       routine.value = profile;
+      if (item.value?.legacyProducts?.length) {
+        void listLegacyAttachments('CASE', caseId, { signal: controller.signal })
+          .then((res) => {
+            if (
+              !controller.signal.aborted &&
+              workspaceContext.value === contextKey
+            )
+              legacyAttachments.value = res.items;
+          })
+          .catch(() => {
+            /* LegacyAttachmentsSection handles error display on the files tab */
+          });
+      }
       if (route.query.edit === 'routine') {
         if (profile.canEdit && !drawerOpen.value) routineEditing.value = true;
         const query = { ...route.query };
@@ -3279,22 +3451,61 @@ onBeforeUnmount(() => {
             </button>
           </template>
         </ElDialog>
-        <ElDialog v-model="legacyDialog" title="编辑补充信息" width="560px">
-          <div class="legacy-form">
-            <label>立案提交日<input v-model="legacyForm.submitRegisterOn" type="date" /></label>
-            <label>诉状确认日<input v-model="legacyForm.pleadingsApproveOn" type="date" /></label>
-            <label>诉状提交日<input v-model="legacyForm.pleadingsConfirmOn" type="date" /></label>
-            <label>预交费日期<input v-model="legacyForm.prepayOn" type="date" /></label>
-            <label>诉讼费日期<input v-model="legacyForm.courtFeeOn" type="date" /></label>
-            <label>历史诉调号<input v-model="legacyForm.mediationNo" maxlength="200" /></label>
-            <label>历史开庭日期<input v-model="legacyForm.hearingOn" type="date" /></label>
-            <label>历史公证书编号<input v-model="legacyForm.notarizationNumber" maxlength="200" /></label>
-            <label>历史执行案号<input v-model="legacyForm.executionNo" maxlength="200" /></label>
-            <label>历史执行日期<input v-model="legacyForm.executionOn" type="date" /></label>
-            <label>客户结算进度<input v-model="legacyForm.customerSettlement" maxlength="500" /></label>
-            <label>客户结算备注<input v-model="legacyForm.customerSettleNote" maxlength="2000" /></label>
-            <label>律师结算进度<input v-model="legacyForm.lawyerSettlement" maxlength="500" /></label>
-            <label>律师结算备注<input v-model="legacyForm.lawyerSettleNote" maxlength="2000" /></label>
+        <ElDialog v-model="legacyDialog" title="编辑补充信息" width="760px">
+          <div class="legacy-form legacy-form--wide">
+            <fieldset class="legacy-fieldset">
+              <legend>线索与取证沿革</legend>
+              <div class="legacy-fieldset__grid">
+                <label>线索来源<input v-model="legacyForm.clueSource" maxlength="200" /></label>
+                <label>线索发现日<input v-model="legacyForm.clueFoundOn" type="date" /></label>
+                <label>线索推送日<input v-model="legacyForm.cluePushOn" type="date" /></label>
+                <label>客户确认日<input v-model="legacyForm.clueConfirmOn" type="date" /></label>
+                <label>线索审核日<input v-model="legacyForm.clueApproveOn" type="date" /></label>
+                <label>线索买样日<input v-model="legacyForm.cluePurchaseOn" type="date" /></label>
+                <label>线索审核意见<input v-model="legacyForm.clueCheckOpinion" maxlength="500" /></label>
+                <label>线索审核备注<input v-model="legacyForm.clueCheckNote" maxlength="2000" /></label>
+                <label>线索备注<input v-model="legacyForm.clueNotes" maxlength="2000" /></label>
+                <label>取证立案日<input v-model="legacyForm.forensicsOpenOn" type="date" /></label>
+                <label>取证确认日<input v-model="legacyForm.forensicsConfirmOn" type="date" /></label>
+                <label>取证审核日<input v-model="legacyForm.forensicsApproveOn" type="date" /></label>
+                <label>取证审核意见<input v-model="legacyForm.forensicsCheckOpinion" maxlength="1000" /></label>
+                <label>取证审核备注<input v-model="legacyForm.forensicsCheckNote" maxlength="2000" /></label>
+                <label>取证审核结论<input v-model="legacyForm.forensicsCheckResult" maxlength="500" /></label>
+                <label>取证审核说明<input v-model="legacyForm.forensicsCheckInfo" maxlength="2000" /></label>
+              </div>
+            </fieldset>
+            <fieldset class="legacy-fieldset">
+              <legend>公证与收寄信息</legend>
+              <div class="legacy-fieldset__grid">
+                <label>公证书编号<input v-model="legacyForm.notarizationNumber" maxlength="200" /></label>
+                <label>公证方式<input v-model="legacyForm.notarizationType" maxlength="200" /></label>
+                <label>公证平台<input v-model="legacyForm.notarizationPlatform" maxlength="100" /></label>
+                <label>公证处<input v-model="legacyForm.notaryOffice" maxlength="200" /></label>
+                <label>寄件人<input v-model="legacyForm.senderName" maxlength="200" /></label>
+                <label>寄件电话<input v-model="legacyForm.senderPhone" maxlength="200" /></label>
+                <label>快递单号<input v-model="legacyForm.senderTracking" maxlength="500" /></label>
+                <label>寄件地址<input v-model="legacyForm.senderAddress" maxlength="500" /></label>
+              </div>
+            </fieldset>
+            <fieldset class="legacy-fieldset">
+              <legend>立案、审理、执行与结算</legend>
+              <div class="legacy-fieldset__grid">
+                <label>立案提交日<input v-model="legacyForm.submitRegisterOn" type="date" /></label>
+                <label>诉状确认日<input v-model="legacyForm.pleadingsApproveOn" type="date" /></label>
+                <label>诉状提交日<input v-model="legacyForm.pleadingsConfirmOn" type="date" /></label>
+                <label>律师交起诉状日<input v-model="legacyForm.pleadingsLawyerOn" type="date" /></label>
+                <label>预交费日期<input v-model="legacyForm.prepayOn" type="date" /></label>
+                <label>诉讼费日期<input v-model="legacyForm.courtFeeOn" type="date" /></label>
+                <label>历史诉调号<input v-model="legacyForm.mediationNo" maxlength="200" /></label>
+                <label>历史开庭日期<input v-model="legacyForm.hearingOn" type="date" /></label>
+                <label>历史执行案号<input v-model="legacyForm.executionNo" maxlength="200" /></label>
+                <label>历史执行日期<input v-model="legacyForm.executionOn" type="date" /></label>
+                <label>客户结算进度<input v-model="legacyForm.customerSettlement" maxlength="500" /></label>
+                <label>客户结算备注<input v-model="legacyForm.customerSettleNote" maxlength="2000" /></label>
+                <label>律师结算进度<input v-model="legacyForm.lawyerSettlement" maxlength="500" /></label>
+                <label>律师结算备注<input v-model="legacyForm.lawyerSettleNote" maxlength="2000" /></label>
+              </div>
+            </fieldset>
           </div>
           <p v-if="legacyError" class="submit-error" role="alert">{{ legacyError }}</p>
           <template #footer>
@@ -3389,12 +3600,48 @@ onBeforeUnmount(() => {
           </template>
           <template #section-lead-info>
             <div
-              v-if="item.legacyProducts && item.legacyProducts.length > 0"
+              v-if="
+                (item.legacyProducts && item.legacyProducts.length > 0) ||
+                (!item.sourceLead && auth.session?.principalType === 'INTERNAL')
+              "
               class="case-workspace-payment-table"
               data-test="case-legacy-products"
             >
-              <h3>涉案商品明细</h3>
-              <table>
+              <div class="legacy-panel__head">
+                <h3>涉案商品明细</h3>
+                <div
+                  v-if="auth.session?.principalType === 'INTERNAL'"
+                  class="legacy-panel__actions"
+                >
+                  <button
+                    type="button"
+                    class="case-workspace-section__view"
+                    data-test="edit-case-legacy-products"
+                    @click="legacyProductsEditing = !legacyProductsEditing"
+                  >
+                    {{ legacyProductsEditing ? '取消编辑商品' : '编辑涉案商品' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="case-workspace-section__view"
+                    @click="openLegacyEdit"
+                  >
+                    编辑线索与公证补充字段
+                  </button>
+                </div>
+              </div>
+              <p v-if="legacyProductsError" class="submit-error" role="alert">
+                {{ legacyProductsError }}
+              </p>
+              <LeadProductsEditor
+                v-if="legacyProductsEditing"
+                :products="editableLegacyProducts"
+                :pending="legacyProductsSaving"
+                :allow-empty="true"
+                @save="saveLegacyProducts"
+                @cancel="legacyProductsEditing = false"
+              />
+              <table v-else-if="item.legacyProducts && item.legacyProducts.length > 0">
                 <thead>
                   <tr>
                     <th>商品名称</th>
@@ -3410,6 +3657,7 @@ onBeforeUnmount(() => {
                     <th>证物信息</th>
                     <th>退货／运费</th>
                     <th>备注</th>
+                    <th>历史附件</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -3461,6 +3709,13 @@ onBeforeUnmount(() => {
                       }}
                     </td>
                     <td>{{ product.tortNotes || '—' }}</td>
+                    <td>
+                      <ProductLegacyAttachmentsCell
+                        :items="
+                          tortAttachmentsByLegacyId.get(product.legacyTortId) ?? []
+                        "
+                      />
+                    </td>
                   </tr>
                 </tbody>
               </table>
@@ -3899,9 +4154,11 @@ onBeforeUnmount(() => {
           @open-upload="openUpload"
         />
         <LegacyAttachmentsSection
+          v-if="activeTab === 'files' && accessVerified && state === 'ready'"
           owner-type="CASE"
           :owner-id="item.id"
           :can-delete="auth.session?.principalType === 'INTERNAL'"
+          @loaded="legacyAttachments = $event"
         />
       </template>
       <template #fees
@@ -4626,6 +4883,32 @@ onBeforeUnmount(() => {
 .legacy-form {
   display: grid;
   gap: 10px;
+}
+.legacy-form--wide {
+  max-height: 68vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.legacy-fieldset {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+}
+.legacy-fieldset legend {
+  padding: 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.legacy-fieldset__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+}
+@media (max-width: 640px) {
+  .legacy-fieldset__grid {
+    grid-template-columns: 1fr;
+  }
 }
 .legacy-form label {
   display: grid;

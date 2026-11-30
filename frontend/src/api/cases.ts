@@ -497,6 +497,7 @@ type CaseDetailBase = Omit<CaseSummaryBase, 'displaySummary'> & {
     submitRegisterOn: string | null;
     pleadingsApproveOn: string | null;
     pleadingsConfirmOn: string | null;
+    pleadingsLawyerOn?: string | null;
     mediationNo?: string | null;
     hearingOn?: string | null;
     notarizationNumber?: string | null;
@@ -510,8 +511,21 @@ type CaseDetailBase = Omit<CaseSummaryBase, 'displaySummary'> & {
     senderAddress?: string | null;
     senderTracking?: string | null;
     forensicsOpenOn?: string | null;
+    forensicsConfirmOn?: string | null;
+    forensicsApproveOn?: string | null;
+    forensicsCheckOpinion?: string | null;
+    forensicsCheckNote?: string | null;
+    forensicsCheckResult?: string | null;
+    forensicsCheckInfo?: string | null;
     clueFoundOn?: string | null;
     clueSource?: string | null;
+    cluePushOn?: string | null;
+    clueConfirmOn?: string | null;
+    clueApproveOn?: string | null;
+    cluePurchaseOn?: string | null;
+    clueCheckOpinion?: string | null;
+    clueCheckNote?: string | null;
+    clueNotes?: string | null;
   } | null;
   /** 旧库披露信息（可编辑）。 */
   disclosure?: {
@@ -3094,12 +3108,26 @@ function validLegacyCaseFacts(value: unknown): boolean {
         value.senderAddress,
         value.senderTracking,
         value.clueSource,
+        value.clueCheckOpinion,
+        value.clueCheckNote,
+        value.clueNotes,
+        value.forensicsCheckOpinion,
+        value.forensicsCheckNote,
+        value.forensicsCheckResult,
+        value.forensicsCheckInfo,
       ].every((text) => text == null || typeof text === 'string') &&
       [
         value.hearingOn,
         value.executionOn,
         value.forensicsOpenOn,
+        value.forensicsConfirmOn,
+        value.forensicsApproveOn,
         value.clueFoundOn,
+        value.cluePushOn,
+        value.clueConfirmOn,
+        value.clueApproveOn,
+        value.cluePurchaseOn,
+        value.pleadingsLawyerOn,
       ].every((date) => date == null || businessDate(date)))
   );
 }
@@ -9078,6 +9106,7 @@ export type CaseLegacyFactsInput = {
   submitRegisterOn?: string | null;
   pleadingsApproveOn?: string | null;
   pleadingsConfirmOn?: string | null;
+  pleadingsLawyerOn?: string | null;
   prepayOn?: string | null;
   courtFeeOn?: string | null;
   customerSettlement?: string | null;
@@ -9087,8 +9116,51 @@ export type CaseLegacyFactsInput = {
   mediationNo?: string | null;
   hearingOn?: string | null;
   notarizationNumber?: string | null;
+  notarizationType?: string | null;
+  notarizationPlatform?: string | null;
+  notaryOffice?: string | null;
+  senderName?: string | null;
+  senderPhone?: string | null;
+  senderAddress?: string | null;
+  senderTracking?: string | null;
+  forensicsOpenOn?: string | null;
+  forensicsConfirmOn?: string | null;
+  forensicsApproveOn?: string | null;
+  forensicsCheckOpinion?: string | null;
+  forensicsCheckNote?: string | null;
+  forensicsCheckResult?: string | null;
+  forensicsCheckInfo?: string | null;
+  clueFoundOn?: string | null;
+  clueSource?: string | null;
+  cluePushOn?: string | null;
+  clueConfirmOn?: string | null;
+  clueApproveOn?: string | null;
+  cluePurchaseOn?: string | null;
+  clueCheckOpinion?: string | null;
+  clueCheckNote?: string | null;
+  clueNotes?: string | null;
   executionNo?: string | null;
   executionOn?: string | null;
+};
+
+export type CaseLegacyProductEditItem = {
+  legacyTortId?: string;
+  title: string | null;
+  url: string | null;
+  quantity: number;
+  unitPrice: string;
+  commentCount: number;
+  tortNotes?: string | null;
+  orderSpecs?: string | null;
+  orderAmount?: string | null;
+  orderExpress?: string | null;
+  orderTracking?: string | null;
+  orderStatus?: string | null;
+  exhibitNumber?: string | null;
+  exhibitShelf?: string | null;
+  exhibitOutbound?: string | null;
+  returnAmount?: string | null;
+  returnShipping?: string | null;
 };
 
 /** 维护旧库迁移带入的补充信息。 */
@@ -9102,6 +9174,22 @@ export async function updateCaseLegacyFacts(
     method: 'PATCH',
     body: input,
   })) as { id: string };
+}
+
+/** 维护历史迁移案件涉案商品明细。 */
+export async function updateCaseLegacyProducts(
+  id: string,
+  products: CaseLegacyProductEditItem[],
+  options: RequestOptions = {},
+): Promise<{ id: string }> {
+  return (await requestJson(
+    `/cases/${encodeURIComponent(id)}/legacy-products`,
+    {
+      ...options,
+      method: 'PATCH',
+      body: { products },
+    },
+  )) as { id: string };
 }
 
 /** 撤销归档：退回待归档，回退后可继续修改资料。 */

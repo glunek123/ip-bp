@@ -53,6 +53,8 @@ function fixture() {
       create: jest.fn().mockResolvedValue({}),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
+    leadProduct: { update: jest.fn().mockResolvedValue({}) },
+    notaryMatterUpdate: jest.fn().mockResolvedValue({}),
     auditEvent: { create: jest.fn().mockResolvedValue({}) },
   };
   const database = {
@@ -192,5 +194,29 @@ describe('notary routine editing', () => {
     });
     expect(blocked.database.$transaction).toHaveBeenCalledTimes(3);
     expect(blocked.tx.auditEvent.create).not.toHaveBeenCalled();
+  });
+
+  it('persists extended product procurement fields onto lead_products alongside routine profile', async () => {
+    const f = fixture();
+    await f.service.update(actor, matterId, {
+      ...input,
+      products: [
+        {
+          ...input.products[0]!,
+          commentCount: 5,
+          orderSpecs: '礼盒装',
+          exhibitNumber: 'ZW-001',
+        },
+      ],
+    });
+    expect(f.tx.leadProduct.update).toHaveBeenCalledWith({
+      where: { id: productId },
+      data: expect.objectContaining({
+        commentCount: 5,
+        estimatedAmount: '12.00',
+        orderSpecs: '礼盒装',
+        exhibitNumber: 'ZW-001',
+      }),
+    });
   });
 });

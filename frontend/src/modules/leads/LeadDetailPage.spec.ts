@@ -354,12 +354,14 @@ describe('LeadDetailPage', () => {
     leadApi.updateLeadRoutine.mockResolvedValue(undefined);
     const wrapper = await mountPage();
     await wrapper.get('[data-test="edit-lead-base-card"]').trigger('click');
-    await wrapper.get('[data-test="routine-shop"]').setValue('取消内容');
-    await wrapper.get('[data-test="routine-cancel"]').trigger('click');
+    await flushPromises();
+    await wrapper.get('input[name="shopName"]').setValue('取消内容');
+    await wrapper.get('[data-test="facts-cancel"]').trigger('click');
     expect(leadApi.updateLeadRoutine).not.toHaveBeenCalled();
     await wrapper.get('[data-test="edit-lead-base-card"]').trigger('click');
-    await wrapper.get('[data-test="routine-shop"]').setValue('线索新店铺');
-    await wrapper.get('.lead-facts-card form').trigger('submit');
+    await flushPromises();
+    await wrapper.get('input[name="shopName"]').setValue('线索新店铺');
+    await wrapper.get('[data-test="lead-facts-form"]').trigger('submit');
     await flushPromises();
     expect(leadApi.updateLeadRoutine).toHaveBeenCalledWith(
       'lead-1',
@@ -427,7 +429,7 @@ describe('LeadDetailPage', () => {
     });
     expect(payload.products[1].id).toMatch(/^[0-9a-f-]{36}$/u);
   });
-  it('keeps the routine editor for leads the server no longer allows to edit', async () => {
+  it('routes post-push edits through updateLeadRoutine with full card fields', async () => {
     leadApi.getLead.mockResolvedValue({
       ...lead,
       status: 'TRANSFERRED_TO_NOTARY',
@@ -435,12 +437,10 @@ describe('LeadDetailPage', () => {
     });
     leadApi.updateLeadRoutine.mockResolvedValue(undefined);
     const wrapper = await mountPage();
-    expect(wrapper.find('[data-test="add-lead-product"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test="add-lead-product"]').exists()).toBe(true);
     await wrapper.get('[data-test="edit-lead-products-card"]').trigger('click');
-    await wrapper.get('[data-test="routine-product-title"]').setValue('新商品');
-    await wrapper
-      .get('[data-test="lead-products-table"] form')
-      .trigger('submit');
+    await wrapper.get('[data-test="lead-product-title"]').setValue('新商品');
+    await wrapper.get('[data-test="lead-products-save"]').trigger('click');
     await flushPromises();
     expect(leadApi.updateLead).not.toHaveBeenCalled();
     expect(leadApi.updateLeadRoutine).toHaveBeenCalledWith(
@@ -448,6 +448,7 @@ describe('LeadDetailPage', () => {
       expect.objectContaining({
         shopName: '测试店铺',
         remark: '备注',
+        allowProductListEdit: true,
         products: [
           expect.objectContaining({ id: 'p', title: '新商品', quantity: 2 }),
         ],

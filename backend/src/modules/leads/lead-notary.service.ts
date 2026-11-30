@@ -1400,7 +1400,10 @@ export class LeadNotaryService {
             },
           },
         },
-        selectedProducts: { orderBy: { leadProductId: 'asc' } },
+        selectedProducts: {
+          include: { product: true },
+          orderBy: { leadProductId: 'asc' },
+        },
         selectedMaterials: {
           include: {
             contentVersion: {
@@ -1586,13 +1589,39 @@ export class LeadNotaryService {
       matter.selectedProducts.map((item) => item.leadProductId),
       isLegacyBackfill,
     );
-    const currentProducts = matter.routineProfile
+    const rawCurrentProducts = matter.routineProfile
       ? this.selectedProductSnapshot(
           { selectedProducts: matter.routineProfile.products },
           matter.selectedProducts.map((item) => item.leadProductId),
           isLegacyBackfill,
         )
       : productSnapshot;
+    const lpById = new Map(
+      matter.selectedProducts
+        .filter((item) => item.product != null)
+        .map((item) => [item.leadProductId, item.product]),
+    );
+    const currentProducts = rawCurrentProducts.map((item) => {
+      const lp = lpById.get(item.id);
+      if (!lp) return item;
+      return {
+        ...item,
+        legacyTortId: lp.legacyTortId ?? null,
+        tortNotes: lp.tortNotes ?? null,
+        orderSpecs: lp.orderSpecs ?? null,
+        orderAmount: lp.orderAmount == null ? null : lp.orderAmount.toFixed(2),
+        orderExpress: lp.orderExpress ?? null,
+        orderTracking: lp.orderTracking ?? null,
+        orderStatus: lp.orderStatus ?? null,
+        exhibitNumber: lp.exhibitNumber ?? null,
+        exhibitShelf: lp.exhibitShelf ?? null,
+        exhibitOutbound: lp.exhibitOutbound ?? null,
+        returnAmount:
+          lp.returnAmount == null ? null : lp.returnAmount.toFixed(2),
+        returnShipping:
+          lp.returnShipping == null ? null : lp.returnShipping.toFixed(2),
+      };
+    });
     const versionSnapshot = this.selectedVersionSnapshot(
       matter.sourceSnapshot,
       matter.selectedMaterials.map((item) => item.contentVersionId),

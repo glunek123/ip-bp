@@ -21,6 +21,7 @@ export type LegacyAttachmentItem = {
   legacyAttachmentId: string;
   ownerType: string;
   ownerId: string;
+  legacyOwnerId?: string | null;
   categoryCode: string;
   categoryLabel: string;
   title: string;
@@ -63,6 +64,7 @@ export class LegacyAttachmentsService {
         legacyAttachmentId: row.legacyAttachmentId.toString(),
         ownerType: row.ownerType,
         ownerId: row.ownerId,
+        legacyOwnerId: row.legacyOwnerId ?? null,
         categoryCode: row.categoryCode,
         categoryLabel: row.categoryLabel,
         title: row.title,

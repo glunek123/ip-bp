@@ -9,9 +9,13 @@ import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import { ActorContext } from '../../access-control/actor-context';
 import { AccessControlService } from '../../access-control/access-control.service';
+import {
+  extractProductLegacyData,
+  normalizeTrimmedText,
+} from '../../common/legacy-input';
 import { DatabaseService } from '../../database/database.service';
 import { Prisma } from '../../generated/prisma/client';
-import { RoutineBusinessEditDto } from '../../common/routine-business-edit.dto';
+import { NotaryRoutineEditDto } from '../../common/routine-business-edit.dto';
 import {
   applyRoutineProducts,
   corruptRoutineSource,
@@ -31,9 +35,9 @@ export class NotaryRoutineEditService {
   async update(
     actor: ActorContext,
     matterId: string,
-    input: RoutineBusinessEditDto,
+    input: NotaryRoutineEditDto,
   ) {
-    const dto = plainToInstance(RoutineBusinessEditDto, input);
+    const dto = plainToInstance(NotaryRoutineEditDto, input);
     if (
       !input ||
       typeof input !== 'object' ||
@@ -77,6 +81,7 @@ export class NotaryRoutineEditService {
               },
               select: {
                 id: true,
+                sourceLeadId: true,
                 sourceSnapshot: true,
                 selectedProducts: { select: { leadProductId: true } },
                 sourceLead: {
@@ -100,7 +105,77 @@ export class NotaryRoutineEditService {
               : frozen;
             const shopName = dto.shopName.trim();
             if (!shopName) throw this.invalid();
-            const next = applyRoutineProducts(products, dto.products);
+            if (dto.products.some((p) => !p.id)) throw this.invalid();
+            const applied = applyRoutineProducts(
+              products,
+              dto.products.map((item) => ({
+                id: item.id!,
+                title: item.title,
+                url: item.url,
+                quantity: item.quantity,
+                unitPrice: item.unitPrice,
+              })),
+            );
+            const incomingById = new Map(
+              dto.products.map((item) => [item.id!, item]),
+            );
+            const next = applied.map((item) => {
+              const raw = incomingById.get(item.id)!;
+              const commentCount = raw.commentCount ?? item.commentCount;
+              const basis = item.quantity > 0 ? item.quantity : commentCount;
+              const total = new Prisma.Decimal(item.unitPrice).mul(basis);
+              if (total.gt('9999999999999999.99')) throw this.invalid();
+              return {
+                ...item,
+                commentCount,
+                estimatedAmount: total.toFixed(2),
+              };
+            });
+            for (const item of dto.products) {
+              const legacyData = extractProductLegacyData(item);
+              if (
+                (Object.keys(legacyData).length > 0 ||
+                  item.commentCount !== undefined) &&
+                tx.leadProduct?.update
+              ) {
+                const updatedProduct = next.find((p) => p.id === item.id)!;
+                await tx.leadProduct.update({
+                  where: { id: item.id! },
+                  data: {
+                    ...legacyData,
+                    ...(item.commentCount !== undefined
+                      ? {
+                          commentCount: updatedProduct.commentCount,
+                          estimatedAmount: updatedProduct.estimatedAmount,
+                        }
+                      : {}),
+                  },
+                });
+              }
+            }
+            if (
+              (dto.batchPurpose !== undefined ||
+                dto.evidenceMode !== undefined) &&
+              tx.notaryMatter?.update
+            ) {
+              await tx.notaryMatter.update({
+                where: { id: matterId },
+                data: {
+                  ...(dto.batchPurpose !== undefined
+                    ? { batchPurpose: normalizeTrimmedText(dto.batchPurpose) }
+                    : {}),
+                  ...(dto.evidenceMode !== undefined
+                    ? { evidenceMode: dto.evidenceMode }
+                    : {}),
+                },
+              });
+            }
+            if (dto.remark !== undefined && matter.sourceLeadId && tx.lead?.update) {
+              await tx.lead.update({
+                where: { id: matter.sourceLeadId },
+                data: { remark: normalizeTrimmedText(dto.remark) },
+              });
+            }
             const before = {
               shopName:
                 matter.routineProfile?.shopName ?? matter.sourceLead.shopName,

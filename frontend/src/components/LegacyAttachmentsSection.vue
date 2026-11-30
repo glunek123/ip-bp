@@ -21,6 +21,10 @@ const props = withDefaults(
   { canDelete: false },
 );
 
+const emit = defineEmits<{
+  loaded: [items: LegacyAttachmentItem[]];
+}>();
+
 const status = ref<'loading' | 'ready' | 'failed'>('loading');
 const items = ref<LegacyAttachmentItem[]>([]);
 const errorText = ref('');
@@ -83,6 +87,7 @@ async function load(): Promise<void> {
     if (current !== generation) return;
     items.value = res.items;
     status.value = 'ready';
+    emit('loaded', res.items);
   } catch (error) {
     if (controller.signal.aborted || current !== generation) return;
     status.value = 'failed';
@@ -157,7 +162,9 @@ onBeforeUnmount(() => {
     <p v-else-if="status === 'failed'" class="field-error" role="alert">
       {{ errorText }}
     </p>
-    <p v-else-if="items.length === 0" class="field-help">暂无历史迁移附件。</p>
+    <p v-else-if="items.length === 0" class="field-help">
+      旧系统该记录无历史迁移附件。
+    </p>
 
     <div v-else class="legacy-attachment-groups">
       <details

@@ -3,6 +3,10 @@ import {
   translateLegacy,
   legacyCustomerSettlementLabels,
   legacyLawyerSettlementLabels,
+  legacyClueSourceLabels,
+  legacyClueCheckOpinionLabels,
+  legacyForensicsCheckOpinionLabels,
+  legacyForensicsCheckResultLabels,
 } from '../leads';
 import type { LeadDetail } from '../../api/leads';
 import type { CaseRoutineProfile } from '../../api/case-routine';
@@ -828,6 +832,7 @@ export function buildCaseWorkspaceSections(
           date('立案提交日', item.legacyFacts?.submitRegisterOn ?? null),
           date('诉状确认日', item.legacyFacts?.pleadingsApproveOn ?? null),
           date('诉状提交日', item.legacyFacts?.pleadingsConfirmOn ?? null),
+          date('律师交起诉状日', item.legacyFacts?.pleadingsLawyerOn ?? null),
           date('预交费日期', item.legacyFacts?.prepayOn ?? null),
           date('诉讼费日期', item.legacyFacts?.courtFeeOn ?? null),
           field('客户结算进度', item.legacyFacts?.customerSettlement ?? null),
@@ -1064,6 +1069,176 @@ export function buildCaseWorkspaceSections(
                 field('单价', `${value.unitPrice} 元`),
               ],
             })),
+          ]
+        : []),
+      ...(item.legacyFacts &&
+      (item.legacyFacts.clueSource ||
+        item.legacyFacts.clueFoundOn ||
+        item.legacyFacts.cluePushOn ||
+        item.legacyFacts.clueConfirmOn ||
+        item.legacyFacts.clueApproveOn ||
+        item.legacyFacts.cluePurchaseOn ||
+        item.legacyFacts.clueCheckOpinion ||
+        item.legacyFacts.clueCheckNote ||
+        item.legacyFacts.clueNotes ||
+        (item.legacyFacts.notarizationNumber &&
+          !item.certificate?.certificateNo) ||
+        item.legacyFacts.notarizationType ||
+        item.legacyFacts.notarizationPlatform ||
+        item.legacyFacts.notaryOffice ||
+        item.legacyFacts.forensicsOpenOn ||
+        item.legacyFacts.forensicsConfirmOn ||
+        item.legacyFacts.forensicsApproveOn ||
+        item.legacyFacts.forensicsCheckOpinion ||
+        item.legacyFacts.forensicsCheckNote ||
+        item.legacyFacts.forensicsCheckResult ||
+        item.legacyFacts.forensicsCheckInfo ||
+        item.legacyFacts.senderName ||
+        item.legacyFacts.senderTracking)
+        ? [
+            {
+              id: 'legacy-clue-forensics',
+              title: '历史线索、取证与寄件沿革',
+              fields: [
+                ...(item.legacyFacts.clueSource
+                  ? [
+                      field(
+                        '历史线索来源',
+                        legacyClueSourceLabels[item.legacyFacts.clueSource] ??
+                          item.legacyFacts.clueSource,
+                      ),
+                    ]
+                  : []),
+                ...(item.legacyFacts.clueFoundOn
+                  ? [date('历史线索发现日', item.legacyFacts.clueFoundOn)]
+                  : []),
+                ...(item.legacyFacts.cluePushOn
+                  ? [date('历史线索推送日', item.legacyFacts.cluePushOn)]
+                  : []),
+                ...(item.legacyFacts.clueConfirmOn
+                  ? [date('历史客户确认日', item.legacyFacts.clueConfirmOn)]
+                  : []),
+                ...(item.legacyFacts.clueApproveOn
+                  ? [date('历史线索审核日', item.legacyFacts.clueApproveOn)]
+                  : []),
+                ...(item.legacyFacts.cluePurchaseOn
+                  ? [date('历史线索买样日', item.legacyFacts.cluePurchaseOn)]
+                  : []),
+                ...(item.legacyFacts.clueCheckOpinion
+                  ? [
+                      field(
+                        '历史线索审核意见',
+                        translateLegacy(
+                          legacyClueCheckOpinionLabels,
+                          item.legacyFacts.clueCheckOpinion,
+                        ),
+                      ),
+                    ]
+                  : []),
+                ...(item.legacyFacts.clueCheckNote
+                  ? [field('历史线索审核备注', item.legacyFacts.clueCheckNote)]
+                  : []),
+                ...(item.legacyFacts.clueNotes
+                  ? [field('历史线索备注', item.legacyFacts.clueNotes)]
+                  : []),
+                ...(item.legacyFacts.notarizationNumber &&
+                !item.certificate?.certificateNo
+                  ? [
+                      field(
+                        '历史公证书编号',
+                        item.legacyFacts.notarizationNumber,
+                      ),
+                    ]
+                  : []),
+                ...(item.legacyFacts.notarizationType
+                  ? [field('历史公证方式', item.legacyFacts.notarizationType)]
+                  : []),
+                ...(item.legacyFacts.notarizationPlatform
+                  ? [
+                      field(
+                        '历史公证平台',
+                        item.legacyFacts.notarizationPlatform,
+                      ),
+                    ]
+                  : []),
+                ...(item.legacyFacts.notaryOffice
+                  ? [field('历史公证处', item.legacyFacts.notaryOffice)]
+                  : []),
+                ...(item.legacyFacts.forensicsOpenOn
+                  ? [date('历史取证立案日', item.legacyFacts.forensicsOpenOn)]
+                  : []),
+                ...(item.legacyFacts.forensicsConfirmOn
+                  ? [
+                      date(
+                        '历史取证确认日',
+                        item.legacyFacts.forensicsConfirmOn,
+                      ),
+                    ]
+                  : []),
+                ...(item.legacyFacts.forensicsApproveOn
+                  ? [
+                      date(
+                        '历史取证审核日',
+                        item.legacyFacts.forensicsApproveOn,
+                      ),
+                    ]
+                  : []),
+                ...(item.legacyFacts.forensicsCheckOpinion
+                  ? [
+                      field(
+                        '历史取证审核意见',
+                        translateLegacy(
+                          legacyForensicsCheckOpinionLabels,
+                          item.legacyFacts.forensicsCheckOpinion,
+                        ),
+                      ),
+                    ]
+                  : []),
+                ...(item.legacyFacts.forensicsCheckNote
+                  ? [
+                      field(
+                        '历史取证审核备注',
+                        item.legacyFacts.forensicsCheckNote,
+                      ),
+                    ]
+                  : []),
+                ...(item.legacyFacts.forensicsCheckResult
+                  ? [
+                      field(
+                        '历史取证审核结论',
+                        translateLegacy(
+                          legacyForensicsCheckResultLabels,
+                          item.legacyFacts.forensicsCheckResult,
+                        ),
+                      ),
+                    ]
+                  : []),
+                ...(item.legacyFacts.forensicsCheckInfo
+                  ? [
+                      field(
+                        '历史取证审核说明',
+                        item.legacyFacts.forensicsCheckInfo,
+                      ),
+                    ]
+                  : []),
+                ...(item.legacyFacts.senderName ||
+                item.legacyFacts.senderTracking
+                  ? [
+                      field(
+                        '历史收寄信息',
+                        [
+                          item.legacyFacts.senderName,
+                          item.legacyFacts.senderPhone,
+                          item.legacyFacts.senderAddress,
+                          item.legacyFacts.senderTracking,
+                        ]
+                          .filter(Boolean)
+                          .join(' / '),
+                      ),
+                    ]
+                  : []),
+              ],
+            },
           ]
         : []),
     ],
@@ -1472,6 +1647,9 @@ export function buildCaseWorkspaceSections(
     date('立案提交日', item.legacyFacts?.submitRegisterOn ?? null),
     date('诉状确认日', item.legacyFacts?.pleadingsApproveOn ?? null),
     date('诉状提交日', item.legacyFacts?.pleadingsConfirmOn ?? null),
+    ...(item.legacyFacts?.pleadingsLawyerOn
+      ? [date('律师交起诉状日', item.legacyFacts.pleadingsLawyerOn)]
+      : []),
     date('预交费日期', item.legacyFacts?.prepayOn ?? null),
     date('诉讼费日期', item.legacyFacts?.courtFeeOn ?? null),
     field(
@@ -1564,11 +1742,80 @@ export function buildCaseWorkspaceSections(
     ...(item.legacyFacts?.forensicsOpenOn
       ? [date('历史取证立案日', item.legacyFacts.forensicsOpenOn)]
       : []),
+    ...(item.legacyFacts?.forensicsConfirmOn
+      ? [date('历史取证确认日', item.legacyFacts.forensicsConfirmOn)]
+      : []),
+    ...(item.legacyFacts?.forensicsApproveOn
+      ? [date('历史取证审核日', item.legacyFacts.forensicsApproveOn)]
+      : []),
+    ...(item.legacyFacts?.forensicsCheckOpinion
+      ? [
+          field(
+            '历史取证审核意见',
+            translateLegacy(
+              legacyForensicsCheckOpinionLabels,
+              item.legacyFacts.forensicsCheckOpinion,
+            ),
+          ),
+        ]
+      : []),
+    ...(item.legacyFacts?.forensicsCheckNote
+      ? [field('历史取证审核备注', item.legacyFacts.forensicsCheckNote)]
+      : []),
+    ...(item.legacyFacts?.forensicsCheckResult
+      ? [
+          field(
+            '历史取证审核结论',
+            translateLegacy(
+              legacyForensicsCheckResultLabels,
+              item.legacyFacts.forensicsCheckResult,
+            ),
+          ),
+        ]
+      : []),
+    ...(item.legacyFacts?.forensicsCheckInfo
+      ? [field('历史取证审核说明', item.legacyFacts.forensicsCheckInfo)]
+      : []),
     ...(item.legacyFacts?.clueSource
-      ? [field('历史线索来源', item.legacyFacts.clueSource)]
+      ? [
+          field(
+            '历史线索来源',
+            legacyClueSourceLabels[item.legacyFacts.clueSource] ??
+              item.legacyFacts.clueSource,
+          ),
+        ]
       : []),
     ...(item.legacyFacts?.clueFoundOn
       ? [date('历史线索发现日', item.legacyFacts.clueFoundOn)]
+      : []),
+    ...(item.legacyFacts?.cluePushOn
+      ? [date('历史线索推送日', item.legacyFacts.cluePushOn)]
+      : []),
+    ...(item.legacyFacts?.clueConfirmOn
+      ? [date('历史客户确认日', item.legacyFacts.clueConfirmOn)]
+      : []),
+    ...(item.legacyFacts?.clueApproveOn
+      ? [date('历史线索审核日', item.legacyFacts.clueApproveOn)]
+      : []),
+    ...(item.legacyFacts?.cluePurchaseOn
+      ? [date('历史线索买样日', item.legacyFacts.cluePurchaseOn)]
+      : []),
+    ...(item.legacyFacts?.clueCheckOpinion
+      ? [
+          field(
+            '历史线索审核意见',
+            translateLegacy(
+              legacyClueCheckOpinionLabels,
+              item.legacyFacts.clueCheckOpinion,
+            ),
+          ),
+        ]
+      : []),
+    ...(item.legacyFacts?.clueCheckNote
+      ? [field('历史线索审核备注', item.legacyFacts.clueCheckNote)]
+      : []),
+    ...(item.legacyFacts?.clueNotes
+      ? [field('历史线索备注', item.legacyFacts.clueNotes)]
       : []),
     ...(item.legacyFacts?.senderName || item.legacyFacts?.senderTracking
       ? [

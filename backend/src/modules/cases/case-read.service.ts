@@ -1629,6 +1629,7 @@ export class CaseReadService {
         legacySubmitRegisterOn: true,
         legacyPleadingsApproveOn: true,
         legacyPleadingsConfirmOn: true,
+        legacyPleadingsLawyerOn: true,
         legacyMediationNo: true,
         legacyHearingOn: true,
         legacyNotarizationNumber: true,
@@ -1642,8 +1643,21 @@ export class CaseReadService {
         legacySenderAddress: true,
         legacySenderTracking: true,
         legacyForensicsOpenOn: true,
+        legacyForensicsConfirmOn: true,
+        legacyForensicsApproveOn: true,
+        legacyForensicsCheckOpinion: true,
+        legacyForensicsCheckNote: true,
+        legacyForensicsCheckResult: true,
+        legacyForensicsCheckInfo: true,
         legacyClueFoundOn: true,
         legacyClueSource: true,
+        legacyCluePushOn: true,
+        legacyClueConfirmOn: true,
+        legacyClueApproveOn: true,
+        legacyCluePurchaseOn: true,
+        legacyClueCheckOpinion: true,
+        legacyClueCheckNote: true,
+        legacyClueNotes: true,
         disclosure: true,
         owner: { select: { id: true, displayName: true } },
         department: { select: { id: true, name: true } },
@@ -3883,6 +3897,8 @@ export class CaseReadService {
           record.legacyPleadingsApproveOn?.toISOString().slice(0, 10) ?? null,
         pleadingsConfirmOn:
           record.legacyPleadingsConfirmOn?.toISOString().slice(0, 10) ?? null,
+        pleadingsLawyerOn:
+          record.legacyPleadingsLawyerOn?.toISOString().slice(0, 10) ?? null,
         mediationNo: record.legacyMediationNo ?? null,
         hearingOn: record.legacyHearingOn?.toISOString().slice(0, 10) ?? null,
         notarizationNumber: record.legacyNotarizationNumber ?? null,
@@ -3898,9 +3914,28 @@ export class CaseReadService {
         senderTracking: record.legacySenderTracking ?? null,
         forensicsOpenOn:
           record.legacyForensicsOpenOn?.toISOString().slice(0, 10) ?? null,
+        forensicsConfirmOn:
+          record.legacyForensicsConfirmOn?.toISOString().slice(0, 10) ?? null,
+        forensicsApproveOn:
+          record.legacyForensicsApproveOn?.toISOString().slice(0, 10) ?? null,
+        forensicsCheckOpinion: record.legacyForensicsCheckOpinion ?? null,
+        forensicsCheckNote: record.legacyForensicsCheckNote ?? null,
+        forensicsCheckResult: record.legacyForensicsCheckResult ?? null,
+        forensicsCheckInfo: record.legacyForensicsCheckInfo ?? null,
         clueFoundOn:
           record.legacyClueFoundOn?.toISOString().slice(0, 10) ?? null,
         clueSource: record.legacyClueSource ?? null,
+        cluePushOn:
+          record.legacyCluePushOn?.toISOString().slice(0, 10) ?? null,
+        clueConfirmOn:
+          record.legacyClueConfirmOn?.toISOString().slice(0, 10) ?? null,
+        clueApproveOn:
+          record.legacyClueApproveOn?.toISOString().slice(0, 10) ?? null,
+        cluePurchaseOn:
+          record.legacyCluePurchaseOn?.toISOString().slice(0, 10) ?? null,
+        clueCheckOpinion: record.legacyClueCheckOpinion ?? null,
+        clueCheckNote: record.legacyClueCheckNote ?? null,
+        clueNotes: record.legacyClueNotes ?? null,
       },
       disclosure:
         record.disclosure === null

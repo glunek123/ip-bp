@@ -1,5 +1,15 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
+import { AccessControlService } from '../../access-control/access-control.service';
 import { ActorContext } from '../../access-control/actor-context';
+import {
+  normalizeTrimmedText,
+  parseStrictDateOnly,
+} from '../../common/legacy-input';
 import { DatabaseService } from '../../database/database.service';
 
 export type NotaryLegacyInput = {
@@ -16,71 +26,102 @@ export type NotaryLegacyInput = {
   forensicsApproveOn?: string | null;
   forensicsIssueOn?: string | null;
   uploadOn?: string | null;
+  checkOpinion?: string | null;
+  checkNote?: string | null;
+  checkResult?: string | null;
+  checkInfo?: string | null;
 };
 
 /** 旧库公证与寄件字段维护。 */
 @Injectable()
 export class NotaryLegacyService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    @Optional() private readonly access?: AccessControlService,
+  ) {}
 
   async update(
     actor: ActorContext,
     matterId: string,
     input: NotaryLegacyInput,
   ): Promise<{ id: string }> {
-    if (actor.lawyerAccountId || actor.clientCustomerId || actor.notaryOfficeId)
+    if (
+      actor.lawyerAccountId ||
+      actor.clientCustomerId ||
+      actor.notaryOfficeId
+    )
       throw new ForbiddenException({ code: 'NOTARY_ACTION_FORBIDDEN' });
+    const scope = this.access
+      ? await this.access.buildLeadScope(actor, 'lead.read')
+      : undefined;
     const found = await this.db.notaryMatter.findFirst({
-      where: { id: matterId, departmentId: actor.departmentId },
+      where: {
+        id: matterId,
+        departmentId: actor.departmentId,
+        ...(scope ? { sourceLead: scope } : {}),
+      },
       select: { id: true },
     });
     if (!found) throw new NotFoundException({ code: 'NOTARY_NOT_FOUND' });
 
-    const val = (key: keyof NotaryLegacyInput) => {
-      const v = input[key];
-      if (v === undefined) return null;
-      return v === '' ? null : v;
-    };
-    const set = (key: keyof NotaryLegacyInput) => input[key] !== undefined;
-    const date = (key: keyof NotaryLegacyInput) => {
-      const v = input[key];
-      return v === undefined || v === null || v === '' ? null : v.slice(0, 10);
-    };
+    const data: Record<string, Date | string | null> = {};
+    if (input.notarizationType !== undefined)
+      data.legacyNotarizationType = normalizeTrimmedText(
+        input.notarizationType,
+      );
+    if (input.notarizationPlatform !== undefined)
+      data.legacyNotarizationPlatform = normalizeTrimmedText(
+        input.notarizationPlatform,
+      );
+    if (input.notarizationNumber !== undefined)
+      data.legacyNotarizationNumber = normalizeTrimmedText(
+        input.notarizationNumber,
+      );
+    if (input.notaryOffice !== undefined)
+      data.legacyNotaryOffice = normalizeTrimmedText(input.notaryOffice);
+    if (input.senderName !== undefined)
+      data.legacySenderName = normalizeTrimmedText(input.senderName);
+    if (input.senderPhone !== undefined)
+      data.legacySenderPhone = normalizeTrimmedText(input.senderPhone);
+    if (input.senderAddress !== undefined)
+      data.legacySenderAddress = normalizeTrimmedText(input.senderAddress);
+    if (input.senderTracking !== undefined)
+      data.legacySenderTracking = normalizeTrimmedText(input.senderTracking);
+    if (input.uploadOn !== undefined)
+      data.legacyUploadOn = parseStrictDateOnly(input.uploadOn);
+    if (input.forensicsOpenOn !== undefined)
+      data.legacyForensicsOpenOn = parseStrictDateOnly(input.forensicsOpenOn);
+    if (input.forensicsConfirmOn !== undefined)
+      data.legacyForensicsConfirmOn = parseStrictDateOnly(
+        input.forensicsConfirmOn,
+      );
+    if (input.forensicsApproveOn !== undefined)
+      data.legacyForensicsApproveOn = parseStrictDateOnly(
+        input.forensicsApproveOn,
+      );
+    if (input.forensicsIssueOn !== undefined)
+      data.legacyForensicsIssueOn = parseStrictDateOnly(
+        input.forensicsIssueOn,
+      );
+    if (input.checkOpinion !== undefined)
+      data.legacyForensicsCheckOpinion = normalizeTrimmedText(
+        input.checkOpinion,
+      );
+    if (input.checkNote !== undefined)
+      data.legacyForensicsCheckNote = normalizeTrimmedText(input.checkNote);
+    if (input.checkResult !== undefined)
+      data.legacyForensicsCheckResult = normalizeTrimmedText(
+        input.checkResult,
+      );
+    if (input.checkInfo !== undefined)
+      data.legacyForensicsCheckInfo = normalizeTrimmedText(input.checkInfo);
 
-    await this.db.$executeRawUnsafe(
-      `SELECT update_notary_legacy_fields(
-        $1::uuid, $2, $3, $4, $5, $6, $7, $8, $9,
-        $10::date, $11::date, $12::date, $13::date, $14::date,
-        $15, $16, $17, $18, $19, $20, $21, $22,
-        $23, $24, $25, $26, $27)`,
-      matterId,
-      val('notarizationType'),
-      val('notarizationPlatform'),
-      val('notarizationNumber'),
-      val('notaryOffice'),
-      val('senderName'),
-      val('senderPhone'),
-      val('senderAddress'),
-      val('senderTracking'),
-      date('uploadOn'),
-      date('forensicsOpenOn'),
-      date('forensicsConfirmOn'),
-      date('forensicsApproveOn'),
-      date('forensicsIssueOn'),
-      set('notarizationType'),
-      set('notarizationPlatform'),
-      set('notarizationNumber'),
-      set('notaryOffice'),
-      set('senderName'),
-      set('senderPhone'),
-      set('senderAddress'),
-      set('senderTracking'),
-      set('uploadOn'),
-      set('forensicsOpenOn'),
-      set('forensicsConfirmOn'),
-      set('forensicsApproveOn'),
-      set('forensicsIssueOn'),
-    );
+    if (Object.keys(data).length > 0) {
+      await this.db.notaryMatter.update({
+        where: { id: matterId },
+        data,
+      });
+    }
     return { id: matterId };
   }
 }

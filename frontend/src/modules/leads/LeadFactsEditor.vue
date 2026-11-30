@@ -9,23 +9,35 @@ import type {
   LeadPlatform,
   LeadSource,
 } from '../../api/leads';
+import {
+  legacyClueCheckOpinionLabels,
+  legacyClueSourceLabels,
+} from './legacy-enums';
 
 export type LeadFactsValue = {
   caseType: LeadCaseType;
   infringementTypes: InfringementType[];
   source: LeadSource;
   platform: LeadPlatform;
+  responsibleUserId?: string;
   foundAt: string;
   shopName: string;
   shopExternalId?: string;
   needDisclose: boolean;
   remark?: string;
+  legacyClueSource?: string | null;
+  legacyApprovedOn?: string | null;
+  legacyConfirmedOn?: string | null;
+  legacyPurchasedOn?: string | null;
+  legacyReviewOpinion?: string | null;
+  legacyReviewNote?: string | null;
 };
 
 const props = defineProps<{
   context: LeadFormContext;
   lead: LeadDetail;
   pending: boolean;
+  allowOperatorChange?: boolean;
 }>();
 const emit = defineEmits<{ save: [LeadFactsValue]; cancel: [] }>();
 
@@ -45,11 +57,18 @@ const infringementTypes = ref<InfringementType[]>([
 ]);
 const source = ref<LeadSource | ''>(props.lead.source);
 const platform = ref<LeadPlatform | ''>(props.lead.platform);
+const responsibleUserId = ref(props.lead.responsibleUserId);
 const foundAt = ref(initialFoundAt);
 const shopName = ref(props.lead.shopName);
 const shopExternalId = ref(props.lead.shopExternalId ?? '');
 const needDisclose = ref<boolean | null>(props.lead.needDisclose);
 const remark = ref(props.lead.remark ?? '');
+const legacyClueSource = ref(props.lead.legacyClueSource ?? '');
+const legacyApprovedOn = ref(props.lead.legacyApprovedOn ?? '');
+const legacyConfirmedOn = ref(props.lead.legacyConfirmedOn ?? '');
+const legacyPurchasedOn = ref(props.lead.legacyPurchasedOn ?? '');
+const legacyReviewOpinion = ref(props.lead.legacyReviewOpinion ?? '');
+const legacyReviewNote = ref(props.lead.legacyReviewNote ?? '');
 const error = ref('');
 
 const platforms = computed(() =>
@@ -111,6 +130,9 @@ function submit(): void {
     infringementTypes: [...infringementTypes.value],
     source: source.value,
     platform: platform.value,
+    ...(props.allowOperatorChange && responsibleUserId.value
+      ? { responsibleUserId: responsibleUserId.value }
+      : {}),
     foundAt:
       props.lead.foundAt && foundAt.value === initialFoundAt
         ? props.lead.foundAt
@@ -119,6 +141,12 @@ function submit(): void {
     ...(shopId ? { shopExternalId: shopId } : {}),
     needDisclose: needDisclose.value,
     ...(trimmedRemark ? { remark: trimmedRemark } : {}),
+    legacyClueSource: legacyClueSource.value.trim() || null,
+    legacyApprovedOn: legacyApprovedOn.value || null,
+    legacyConfirmedOn: legacyConfirmedOn.value || null,
+    legacyPurchasedOn: legacyPurchasedOn.value || null,
+    legacyReviewOpinion: legacyReviewOpinion.value.trim() || null,
+    legacyReviewNote: legacyReviewNote.value.trim() || null,
   });
 }
 </script>
@@ -134,7 +162,7 @@ function submit(): void {
         <dt>权利主体</dt>
         <dd>{{ lead.displayNames.rightsHolderName }}</dd>
       </div>
-      <div>
+      <div v-if="!allowOperatorChange || !(context.operators?.length)">
         <dt>运营</dt>
         <dd>{{ lead.displayNames.responsibleUserName }}</dd>
       </div>
@@ -144,6 +172,22 @@ function submit(): void {
       data-test="lead-facts-form"
       @submit.prevent="submit"
     >
+      <label v-if="allowOperatorChange && context.operators?.length">
+        <span>运营</span>
+        <select
+          v-model="responsibleUserId"
+          name="responsibleUserId"
+          class="text-input"
+        >
+          <option
+            v-for="op in context.operators"
+            :key="op.id"
+            :value="op.id"
+          >
+            {{ op.displayName }}
+          </option>
+        </select>
+      </label>
       <label>
         <span>案件类型</span>
         <select v-model="caseType" name="caseType" class="text-input">
@@ -259,6 +303,89 @@ function submit(): void {
           name="remark"
           class="text-area"
           maxlength="5000"
+        />
+      </label>
+      <label>
+        <span>原始来源</span>
+        <select v-model="legacyClueSource" name="legacyClueSource" class="text-input">
+          <option value="">未登记</option>
+          <option
+            v-for="(label, code) in legacyClueSourceLabels"
+            :key="code"
+            :value="code"
+          >
+            {{ label }}
+          </option>
+          <option
+            v-if="
+              legacyClueSource && !(legacyClueSource in legacyClueSourceLabels)
+            "
+            :value="legacyClueSource"
+          >
+            {{ legacyClueSource }}
+          </option>
+        </select>
+      </label>
+      <label>
+        <span>审核通过日</span>
+        <input
+          v-model="legacyApprovedOn"
+          name="legacyApprovedOn"
+          type="date"
+          class="text-input"
+        />
+      </label>
+      <label>
+        <span>客户确认日</span>
+        <input
+          v-model="legacyConfirmedOn"
+          name="legacyConfirmedOn"
+          type="date"
+          class="text-input"
+        />
+      </label>
+      <label>
+        <span>买样日期</span>
+        <input
+          v-model="legacyPurchasedOn"
+          name="legacyPurchasedOn"
+          type="date"
+          class="text-input"
+        />
+      </label>
+      <label>
+        <span>审核意见</span>
+        <select
+          v-model="legacyReviewOpinion"
+          name="legacyReviewOpinion"
+          class="text-input"
+        >
+          <option value="">未填写</option>
+          <option
+            v-for="(label, code) in legacyClueCheckOpinionLabels"
+            :key="code"
+            :value="code"
+          >
+            {{ label }}
+          </option>
+          <option
+            v-if="
+              legacyReviewOpinion &&
+              !(legacyReviewOpinion in legacyClueCheckOpinionLabels)
+            "
+            :value="legacyReviewOpinion"
+          >
+            {{ legacyReviewOpinion }}
+          </option>
+        </select>
+      </label>
+      <label class="lead-facts-editor__wide">
+        <span>审核备注</span>
+        <input
+          v-model="legacyReviewNote"
+          name="legacyReviewNote"
+          class="text-input"
+          maxlength="500"
         />
       </label>
       <p v-if="error" role="alert" class="submit-error">

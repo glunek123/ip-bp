@@ -22,6 +22,7 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
+import { ProductLegacyFieldsInputDto } from '../../common/legacy-input';
 import {
   CASE_TYPES,
   INFRINGEMENT_TYPES,
@@ -39,7 +40,7 @@ const trim = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim() : value;
 const moneyPattern = /^(0|[1-9]\d{0,15})(\.\d{1,2})?$/u;
 
-export class LeadProductDto {
+export class LeadProductDto extends ProductLegacyFieldsInputDto {
   @ApiPropertyOptional({
     format: 'uuid',
     description: '稳定商品 ID；新建可省略。',

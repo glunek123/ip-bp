@@ -11,7 +11,7 @@ import { ActorContext } from '../../access-control/actor-context';
 import { CurrentActor } from '../../access-control/actor-context.decorator';
 import { ActorContextGuard } from '../../access-control/actor-context.guard';
 import { CsrfGuard } from '../../auth/csrf.guard';
-import { RoutineBusinessEditWithRemarkDto } from '../../common/routine-business-edit.dto';
+import { LeadRoutineEditDto } from '../../common/routine-business-edit.dto';
 import { LeadRoutineEditService } from './lead-routine-edit.service';
 
 @ApiTags('leads')
@@ -25,7 +25,7 @@ export class LeadRoutineEditController {
   update(
     @CurrentActor() actor: ActorContext,
     @Param('id', new ParseUUIDPipe()) id: string,
-    @Body() input: RoutineBusinessEditWithRemarkDto,
+    @Body() input: LeadRoutineEditDto,
   ) {
     return this.routine.update(actor, id, input);
   }

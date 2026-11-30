@@ -13,19 +13,24 @@ import { notifyWorkflowChanged } from '../../app/workflow-events';
 import { ApiError } from '../../api/http';
 import MaterialPreviewDialog from '../../app/MaterialPreviewDialog.vue';
 import LegacyAttachmentsSection from '../../components/LegacyAttachmentsSection.vue';
+import ProductLegacyAttachmentsCell from '../../components/ProductLegacyAttachmentsCell.vue';
+import type { LegacyAttachmentItem } from '../../api/legacy-attachments';
 import {
   getLead,
   getLeadEditContext,
+  getLeadFormContext,
   updateLead,
   updateLeadRoutine,
+  updateLeadLegacyFields,
+  type LeadCaseType,
   type LeadDetail,
   type LeadFormContext,
+  type LeadPlatform,
   type LeadProductInput,
-  type LeadRoutineEditInput,
+  type LeadSource,
 } from '../../api/leads';
 import {
   deleteLead,
-  updateLeadLegacyFields,
   updateLeadProductScreenshots,
 } from '../../api/leads';
 import {
@@ -59,7 +64,6 @@ import { listReturnPath } from '../../app/list-row-navigation';
 import LeadQuickActionsPanel from './LeadQuickActionsPanel.vue';
 import ProxyLeadEvidencePanel from './ProxyLeadEvidencePanel.vue';
 import { hasPendingProxyLeadEvidence } from './lead-proxy-evidence-recovery';
-import RoutineBusinessEditor from './RoutineBusinessEditor.vue';
 import LeadFactsEditor, { type LeadFactsValue } from './LeadFactsEditor.vue';
 import LeadProductsEditor from './LeadProductsEditor.vue';
 import ActionDrawer from '../../app/ActionDrawer.vue';
@@ -131,6 +135,37 @@ const productSummary = computed(() =>
 const orderedProducts = computed(() =>
   [...(lead.value?.products ?? [])].sort((a, b) => a.position - b.position),
 );
+const hasProcurementColumns = computed(() =>
+  orderedProducts.value.some(
+    (product) =>
+      Boolean(product.orderSpecs) ||
+      product.orderAmount !== null && product.orderAmount !== undefined ||
+      Boolean(product.orderExpress) ||
+      Boolean(product.orderTracking) ||
+      Boolean(product.orderStatus) ||
+      Boolean(product.exhibitNumber) ||
+      Boolean(product.exhibitShelf) ||
+      Boolean(product.exhibitOutbound) ||
+      (product.returnAmount !== null && product.returnAmount !== undefined) ||
+      (product.returnShipping !== null && product.returnShipping !== undefined) ||
+      Boolean(product.tortNotes),
+  ),
+);
+const legacyAttachments = ref<LegacyAttachmentItem[]>([]);
+const tortAttachmentsByLegacyId = computed(() => {
+  const map = new Map<string, LegacyAttachmentItem[]>();
+  for (const item of legacyAttachments.value) {
+    if (
+      item.categoryCode !== 'CASE_TORT_TORT_FILE' ||
+      !item.legacyOwnerId
+    )
+      continue;
+    const list = map.get(item.legacyOwnerId);
+    if (list) list.push(item);
+    else map.set(item.legacyOwnerId, [item]);
+  }
+  return map;
+});
 const screenshots = ref<
   Array<{ materialId: string; versionId: string; filename: string }>
 >([]);
@@ -442,6 +477,81 @@ function productInput(
     screenshotContentVersionIds: [
       ...(product.screenshotContentVersionIds ?? []),
     ],
+    ...(product.tortNotes !== undefined ? { tortNotes: product.tortNotes } : {}),
+    ...(product.orderSpecs !== undefined
+      ? { orderSpecs: product.orderSpecs }
+      : {}),
+    ...(product.orderAmount !== undefined
+      ? { orderAmount: product.orderAmount }
+      : {}),
+    ...(product.orderExpress !== undefined
+      ? { orderExpress: product.orderExpress }
+      : {}),
+    ...(product.orderTracking !== undefined
+      ? { orderTracking: product.orderTracking }
+      : {}),
+    ...(product.orderStatus !== undefined
+      ? { orderStatus: product.orderStatus }
+      : {}),
+    ...(product.exhibitNumber !== undefined
+      ? { exhibitNumber: product.exhibitNumber }
+      : {}),
+    ...(product.exhibitShelf !== undefined
+      ? { exhibitShelf: product.exhibitShelf }
+      : {}),
+    ...(product.exhibitOutbound !== undefined
+      ? { exhibitOutbound: product.exhibitOutbound }
+      : {}),
+    ...(product.returnAmount !== undefined
+      ? { returnAmount: product.returnAmount }
+      : {}),
+    ...(product.returnShipping !== undefined
+      ? { returnShipping: product.returnShipping }
+      : {}),
+  };
+}
+function staticRoutineContext(): LeadFormContext {
+  const onlineKeys: LeadPlatform[] = [
+    'TAOBAO',
+    'TMALL',
+    'PINDUODUO',
+    'JD',
+    'DOUYIN',
+    'ALIBABA_1688',
+    'XIAOHONGSHU',
+    'KUAISHOU',
+    'XIANYU',
+    'WECHAT',
+    'OTHER',
+  ];
+  const offlineKeys: LeadPlatform[] = ['MEITUAN', 'DIANPING', 'MAP', 'OTHER'];
+  return {
+    operators: [],
+    customers: [],
+    dictionaries: {
+      caseTypes: (Object.keys(leadCaseTypeLabels) as LeadCaseType[]).map(
+        (value) => ({ value, label: leadCaseTypeLabels[value] }),
+      ),
+      infringementTypes: (
+        Object.keys(leadInfringementTypeLabels) as Array<
+          keyof typeof leadInfringementTypeLabels
+        >
+      ).map((value) => ({ value, label: leadInfringementTypeLabels[value] })),
+      sources: (Object.keys(leadSourceLabels) as LeadSource[]).map((value) => ({
+        value,
+        label: leadSourceLabels[value],
+      })),
+      platforms: {
+        ONLINE: onlineKeys.map((value) => ({
+          value,
+          label: labelLeadPlatform(value),
+        })),
+        OFFLINE: offlineKeys.map((value) => ({
+          value,
+          label: labelLeadPlatform(value),
+        })),
+      },
+    },
   };
 }
 function factsFromLead(current: LeadDetail): LeadFactsValue {
@@ -468,13 +578,20 @@ async function loadEditContext(): Promise<boolean> {
   editContextError.value = '';
   const generation = contextGeneration;
   try {
-    const context = await getLeadEditContext(current.id);
+    const context = current.capabilities.edit
+      ? await getLeadEditContext(current.id)
+      : await getLeadFormContext().catch(() => staticRoutineContext());
     if (generation !== contextGeneration) return false;
-    editContext.value = context;
+    editContext.value = context ?? staticRoutineContext();
     return true;
   } catch {
-    if (generation === contextGeneration)
+    if (generation === contextGeneration) {
+      if (!current.capabilities.edit && current.capabilities.routineEdit) {
+        editContext.value = staticRoutineContext();
+        return true;
+      }
       editContextError.value = '编辑选项加载失败，请刷新后重试。';
+    }
     return false;
   } finally {
     if (generation === contextGeneration) editContextLoading.value = false;
@@ -489,19 +606,13 @@ async function openFactsEditor(): Promise<void> {
     Boolean(decisionOpen.value)
   )
     return;
-  if (current.capabilities.edit) {
+  if (current.capabilities.edit || current.capabilities.routineEdit) {
     if (!(await loadEditContext())) return;
     routineEditing.value = null;
     productsEditing.value = false;
     routineUnknown.value = false;
     routineError.value = '';
     factsEditing.value = true;
-    return;
-  }
-  if (current.capabilities.routineEdit) {
-    factsEditing.value = false;
-    productsEditing.value = false;
-    routineEditing.value = 'base';
   }
 }
 async function openProductsEditor(addNew: boolean): Promise<void> {
@@ -513,8 +624,8 @@ async function openProductsEditor(addNew: boolean): Promise<void> {
     Boolean(decisionOpen.value)
   )
     return;
-  if (current.capabilities.edit) {
-    if (!(await loadEditContext())) return;
+  if (current.capabilities.edit || current.capabilities.routineEdit) {
+    if (current.capabilities.edit && !(await loadEditContext())) return;
     routineEditing.value = null;
     factsEditing.value = false;
     routineUnknown.value = false;
@@ -524,12 +635,6 @@ async function openProductsEditor(addNew: boolean): Promise<void> {
       await nextTick();
       productsEditor.value?.addProduct();
     }
-    return;
-  }
-  if (current.capabilities.routineEdit) {
-    factsEditing.value = false;
-    productsEditing.value = false;
-    routineEditing.value = 'products';
   }
 }
 async function saveBusiness(payload: {
@@ -539,7 +644,6 @@ async function saveBusiness(payload: {
   const current = lead.value;
   if (
     !current ||
-    !current.capabilities.edit ||
     routineSaving.value ||
     routineUnknown.value ||
     workflowOpen.value ||
@@ -552,14 +656,121 @@ async function saveBusiness(payload: {
   routineSaving.value = true;
   routineError.value = '';
   try {
-    await updateLead(current.id, {
-      ...(payload.facts ?? factsFromLead(current)),
-      products: payload.products ?? current.products.map(productInput),
-      leadScreenshotContentVersionIds: [
-        ...current.leadScreenshotContentVersionIds,
-      ],
-      expectedVersion: current.version,
-    });
+    if (current.capabilities.edit) {
+      await updateLead(current.id, {
+        ...(payload.facts ?? factsFromLead(current)),
+        products: payload.products ?? current.products.map(productInput),
+        leadScreenshotContentVersionIds: [
+          ...current.leadScreenshotContentVersionIds,
+        ],
+        expectedVersion: current.version,
+      });
+      if (payload.facts) {
+        const f = payload.facts;
+        const legacyChanged =
+          (f.legacyClueSource ?? null) !== (current.legacyClueSource ?? null) ||
+          (f.legacyApprovedOn ?? null) !== (current.legacyApprovedOn ?? null) ||
+          (f.legacyConfirmedOn ?? null) !==
+            (current.legacyConfirmedOn ?? null) ||
+          (f.legacyPurchasedOn ?? null) !==
+            (current.legacyPurchasedOn ?? null) ||
+          (f.legacyReviewOpinion ?? null) !==
+            (current.legacyReviewOpinion ?? null) ||
+          (f.legacyReviewNote ?? null) !== (current.legacyReviewNote ?? null);
+        if (legacyChanged) {
+          await updateLeadLegacyFields(
+            current.id,
+            {
+              clueSource: f.legacyClueSource ?? null,
+              approvedOn: f.legacyApprovedOn ?? null,
+              confirmedOn: f.legacyConfirmedOn ?? null,
+              purchasedOn: f.legacyPurchasedOn ?? null,
+              reviewOpinion: f.legacyReviewOpinion ?? null,
+              reviewNote: f.legacyReviewNote ?? null,
+            },
+            { signal: controller.signal },
+          );
+        }
+      }
+    } else if (current.capabilities.routineEdit) {
+      const f = payload.facts;
+      const productList = payload.products;
+      await updateLeadRoutine(
+        current.id,
+        {
+          expectedRevision: current.version,
+          shopName: f ? f.shopName : current.shopName,
+          remark: f ? (f.remark ?? null) : current.remark,
+          ...(f
+            ? {
+                shopExternalId: f.shopExternalId ?? null,
+                caseType: f.caseType,
+                source: f.source,
+                platform: f.platform,
+                ...(f.responsibleUserId
+                  ? { responsibleUserId: f.responsibleUserId }
+                  : {}),
+                foundAt: f.foundAt,
+                infringementTypes: f.infringementTypes,
+                needDisclose: f.needDisclose,
+                legacyClueSource: f.legacyClueSource ?? null,
+                legacyApprovedOn: f.legacyApprovedOn ?? null,
+                legacyConfirmedOn: f.legacyConfirmedOn ?? null,
+                legacyPurchasedOn: f.legacyPurchasedOn ?? null,
+                legacyReviewOpinion: f.legacyReviewOpinion ?? null,
+                legacyReviewNote: f.legacyReviewNote ?? null,
+              }
+            : {}),
+          ...(productList ? { allowProductListEdit: true } : {}),
+          products: (productList ?? current.products.map(productInput)).map(
+            (product) => ({
+              ...(product.id ? { id: product.id } : {}),
+              title: product.title ?? null,
+              url: product.url ?? null,
+              quantity: product.quantity,
+              unitPrice: product.unitPrice,
+              commentCount: product.commentCount,
+              ...(product.tortNotes !== undefined
+                ? { tortNotes: product.tortNotes }
+                : {}),
+              ...(product.orderSpecs !== undefined
+                ? { orderSpecs: product.orderSpecs }
+                : {}),
+              ...(product.orderAmount !== undefined
+                ? { orderAmount: product.orderAmount }
+                : {}),
+              ...(product.orderExpress !== undefined
+                ? { orderExpress: product.orderExpress }
+                : {}),
+              ...(product.orderTracking !== undefined
+                ? { orderTracking: product.orderTracking }
+                : {}),
+              ...(product.orderStatus !== undefined
+                ? { orderStatus: product.orderStatus }
+                : {}),
+              ...(product.exhibitNumber !== undefined
+                ? { exhibitNumber: product.exhibitNumber }
+                : {}),
+              ...(product.exhibitShelf !== undefined
+                ? { exhibitShelf: product.exhibitShelf }
+                : {}),
+              ...(product.exhibitOutbound !== undefined
+                ? { exhibitOutbound: product.exhibitOutbound }
+                : {}),
+              ...(product.returnAmount !== undefined
+                ? { returnAmount: product.returnAmount }
+                : {}),
+              ...(product.returnShipping !== undefined
+                ? { returnShipping: product.returnShipping }
+                : {}),
+            }),
+          ),
+        },
+        { signal: controller.signal },
+      );
+    } else {
+      return;
+    }
     if (controller.signal.aborted || generation !== contextGeneration) return;
     factsEditing.value = false;
     productsEditing.value = false;
@@ -575,73 +786,9 @@ async function saveBusiness(payload: {
       ? '保存结果未确认，请刷新核对后再操作。'
       : error instanceof ApiError && error.code === 'VERSION_CONFLICT'
         ? '资料已被修改，请刷新后重新编辑。'
-        : '保存失败，请检查资料或刷新后重试。';
-  } finally {
-    if (routineRequest === controller) {
-      routineRequest = undefined;
-      routineSaving.value = false;
-    }
-  }
-}
-async function saveRoutine(
-  section: 'base' | 'products',
-  value: {
-    shopName: string;
-    products: LeadRoutineEditInput['products'];
-    remark?: string | null;
-  },
-) {
-  const current = lead.value;
-  if (
-    !current ||
-    !current.capabilities.routineEdit ||
-    routineSaving.value ||
-    routineUnknown.value ||
-    workflowOpen.value ||
-    decisionOpen.value
-  )
-    return;
-  const generation = contextGeneration;
-  const unchanged = current;
-  const controller = new AbortController();
-  routineRequest = controller;
-  routineSaving.value = true;
-  routineError.value = '';
-  try {
-    await updateLeadRoutine(
-      current.id,
-      {
-        shopName: section === 'base' ? value.shopName : unchanged.shopName,
-        remark: section === 'base' ? (value.remark ?? null) : unchanged.remark,
-        products:
-          section === 'products'
-            ? value.products
-            : unchanged.products.map((product) => ({
-                id: product.id,
-                title: product.title,
-                url: product.url,
-                quantity: product.quantity,
-                unitPrice: product.unitPrice,
-              })),
-        expectedRevision: current.version,
-      },
-      { signal: controller.signal },
-    );
-    if (controller.signal.aborted || generation !== contextGeneration) return;
-    routineEditing.value = null;
-    await load();
-  } catch (error) {
-    if (controller.signal.aborted || generation !== contextGeneration) return;
-    routineUnknown.value =
-      !(error instanceof ApiError) ||
-      error.status === 0 ||
-      error.status >= 500 ||
-      error.code === 'INVALID_RESPONSE';
-    routineError.value = routineUnknown.value
-      ? '保存结果未确认，请刷新核对后再操作。'
-      : error instanceof ApiError && error.code === 'VERSION_CONFLICT'
-        ? '资料已被修改，请刷新后重新编辑。'
-        : '保存失败，请检查资料或刷新后重试。';
+        : error instanceof ApiError && error.message
+          ? error.message
+          : '保存失败，请检查资料或刷新后重试。';
   } finally {
     if (routineRequest === controller) {
       routineRequest = undefined;
@@ -865,58 +1012,6 @@ async function confirmRemove(): Promise<void> {
     removeBusy.value = false;
   }
 }
-
-const legacyDialog = ref(false);
-const legacySaving = ref(false);
-const legacyError = ref('');
-const legacyForm = ref({
-  clueSource: '',
-  approvedOn: '',
-  confirmedOn: '',
-  purchasedOn: '',
-  reviewOpinion: '',
-  reviewNote: '',
-});
-
-function openLegacyEditor() {
-  legacyForm.value = {
-    clueSource: lead.value?.legacyClueSource ?? '',
-    approvedOn: lead.value?.legacyApprovedOn ?? '',
-    confirmedOn: lead.value?.legacyConfirmedOn ?? '',
-    purchasedOn: lead.value?.legacyPurchasedOn ?? '',
-    reviewOpinion: lead.value?.legacyReviewOpinion ?? '',
-    reviewNote: lead.value?.legacyReviewNote ?? '',
-  };
-  legacyError.value = '';
-  legacyDialog.value = true;
-}
-
-async function saveLegacyFields() {
-  legacySaving.value = true;
-  legacyError.value = '';
-  try {
-    const f = legacyForm.value;
-    await updateLeadLegacyFields(
-      lead.value!.id,
-      {
-        clueSource: f.clueSource.trim() || null,
-        approvedOn: f.approvedOn || null,
-        confirmedOn: f.confirmedOn || null,
-        purchasedOn: f.purchasedOn || null,
-        reviewOpinion: f.reviewOpinion.trim() || null,
-        reviewNote: f.reviewNote.trim() || null,
-      },
-      {},
-    );
-    legacyDialog.value = false;
-    await load();
-  } catch (error) {
-    legacyError.value =
-      error instanceof Error ? error.message : '保存失败，请稍后重试';
-  } finally {
-    legacySaving.value = false;
-  }
-}
 </script>
 <template>
   <div class="page-view page-view--narrow lead-detail-page">
@@ -1097,11 +1192,6 @@ async function saveLegacyFields() {
           <div class="lead-card-heading">
             <h2 class="form-section-title">基础信息</h2>
             <ElButton
-              data-test="edit-lead-legacy"
-              @click="openLegacyEditor"
-              >编辑补充信息</ElButton
-            >
-            <ElButton
               v-if="lead.capabilities.edit || lead.capabilities.routineEdit"
               data-test="edit-lead-base-card"
               :disabled="
@@ -1120,18 +1210,11 @@ async function saveLegacyFields() {
             :context="editContext"
             :lead="lead"
             :pending="routineSaving || routineUnknown"
+            :allow-operator-change="
+              !lead.capabilities.edit && lead.capabilities.routineEdit
+            "
             @save="saveBusiness({ facts: $event })"
             @cancel="factsEditing = false"
-          />
-          <RoutineBusinessEditor
-            v-else-if="routineEditing === 'base'"
-            section="base"
-            :shop-name="lead.shopName"
-            :remark="lead.remark"
-            :products="lead.products"
-            :pending="routineSaving || routineUnknown"
-            @save="saveRoutine('base', $event)"
-            @cancel="routineEditing = null"
           />
           <p
             v-if="baseEditing && routineError"
@@ -1253,7 +1336,7 @@ async function saveLegacyFields() {
             <h2 class="card-section-title">商品信息</h2>
             <div class="lead-card-heading__actions">
               <ElButton
-                v-if="lead.capabilities.edit"
+                v-if="lead.capabilities.edit || lead.capabilities.routineEdit"
                 data-test="add-lead-product"
                 :disabled="
                   anyEditing ||
@@ -1285,17 +1368,10 @@ async function saveLegacyFields() {
             ref="productsEditor"
             :products="lead.products"
             :pending="routineSaving || routineUnknown"
+            :allow-empty="lead.creationChannel === 'HISTORICAL'"
+            :preserve-new-id-blank="!lead.capabilities.edit"
             @save="saveBusiness({ products: $event })"
             @cancel="productsEditing = false"
-          />
-          <RoutineBusinessEditor
-            v-else-if="routineEditing === 'products'"
-            section="products"
-            :shop-name="lead.shopName"
-            :products="lead.products"
-            :pending="routineSaving || routineUnknown"
-            @save="saveRoutine('products', $event)"
-            @cancel="routineEditing = null"
           />
           <p
             v-if="productEditing && routineError"
@@ -1337,6 +1413,15 @@ async function saveLegacyFields() {
                   <th class="num">评论数</th>
                   <th class="num">销售额（元）</th>
                   <th>商品截图</th>
+                  <template v-if="hasProcurementColumns">
+                    <th>采购规格</th>
+                    <th class="num">采购金额（元）</th>
+                    <th>采购物流</th>
+                    <th>订单状态</th>
+                    <th>证物信息</th>
+                    <th>退货／运费</th>
+                    <th>备注</th>
+                  </template>
                 </tr>
               </thead>
               <tbody>
@@ -1401,6 +1486,12 @@ async function saveLegacyFields() {
                       @remove="removeProductScreenshot(product.id, $event)"
                       @replace="replaceProductScreenshots(product.id, $event)"
                     />
+                    <ProductLegacyAttachmentsCell
+                      v-if="product.legacyTortId"
+                      :items="
+                        tortAttachmentsByLegacyId.get(product.legacyTortId) ?? []
+                      "
+                    />
                     <ul
                       v-if="tasksForProduct(product.id).length"
                       data-test="lead-image-import-tasks"
@@ -1437,6 +1528,41 @@ async function saveLegacyFields() {
                       </li>
                     </ul>
                   </td>
+                  <template v-if="hasProcurementColumns">
+                    <td>{{ product.orderSpecs || '—' }}</td>
+                    <td class="num mono">{{ product.orderAmount ?? '—' }}</td>
+                    <td>
+                      {{
+                        [product.orderExpress, product.orderTracking]
+                          .filter(Boolean)
+                          .join(' / ') || '—'
+                      }}
+                    </td>
+                    <td>{{ product.orderStatus || '—' }}</td>
+                    <td>
+                      {{
+                        [
+                          product.exhibitNumber,
+                          product.exhibitShelf
+                            ? `架:${product.exhibitShelf}`
+                            : null,
+                          product.exhibitOutbound
+                            ? `出库:${product.exhibitOutbound}`
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' / ') || '—'
+                      }}
+                    </td>
+                    <td class="mono">
+                      {{
+                        product.returnAmount || product.returnShipping
+                          ? `${product.returnAmount ?? '0'} / ${product.returnShipping ?? '0'}`
+                          : '—'
+                      }}
+                    </td>
+                    <td>{{ product.tortNotes || '—' }}</td>
+                  </template>
                 </tr>
               </tbody>
               <tfoot>
@@ -1446,6 +1572,7 @@ async function saveLegacyFields() {
                     {{ productSummary.estimatedAmount }}
                   </td>
                   <td></td>
+                  <td v-if="hasProcurementColumns" colspan="7"></td>
                 </tr>
               </tfoot>
             </table>
@@ -1496,6 +1623,7 @@ async function saveLegacyFields() {
           owner-type="LEAD"
           :owner-id="lead.id"
           :can-delete="true"
+          @loaded="legacyAttachments = $event"
         />
         <section
           v-if="
@@ -1792,23 +1920,6 @@ async function saveLegacyFields() {
       @unavailable="handleScreenshotUnavailable"
     />
   </div>
-  <ElDialog v-model="legacyDialog" title="编辑补充信息" width="520px">
-    <div class="demo-detail-grid" style="grid-template-columns: 110px 1fr">
-      <label>原始来源<input v-model="legacyForm.clueSource" maxlength="50" /></label>
-      <label>审核通过日<input v-model="legacyForm.approvedOn" type="date" /></label>
-      <label>客户确认日<input v-model="legacyForm.confirmedOn" type="date" /></label>
-      <label>买样日期<input v-model="legacyForm.purchasedOn" type="date" /></label>
-      <label>审核意见<input v-model="legacyForm.reviewOpinion" maxlength="500" /></label>
-      <label>审核备注<input v-model="legacyForm.reviewNote" maxlength="500" /></label>
-    </div>
-    <p v-if="legacyError" class="submit-error" role="alert">{{ legacyError }}</p>
-    <template #footer>
-      <ElButton :disabled="legacySaving" @click="legacyDialog = false">取消</ElButton>
-      <ElButton type="primary" :disabled="legacySaving" @click="saveLegacyFields">
-        {{ legacySaving ? '保存中…' : '保存' }}
-      </ElButton>
-    </template>
-  </ElDialog>
   <ElDialog
     v-model="removeOpen"
     title="删除线索"

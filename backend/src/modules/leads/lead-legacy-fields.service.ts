@@ -1,5 +1,15 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
+import { AccessControlService } from '../../access-control/access-control.service';
 import { ActorContext } from '../../access-control/actor-context';
+import {
+  normalizeTrimmedText,
+  parseStrictDateOnly,
+} from '../../common/legacy-input';
 import { DatabaseService } from '../../database/database.service';
 
 export type LeadLegacyFieldsInput = {
@@ -11,49 +21,54 @@ export type LeadLegacyFieldsInput = {
   reviewNote?: string | null;
 };
 
-/** 旧库线索流程字段维护（归档线索的触发器会拒绝普通 UPDATE，走 DEFINER 函数）。 */
+/** 旧库线索流程字段维护：内部授权运营直接通过 Prisma 更新线索快照字段。 */
 @Injectable()
 export class LeadLegacyFieldsService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    @Optional() private readonly access?: AccessControlService,
+  ) {}
 
   async update(
     actor: ActorContext,
     leadId: string,
     input: LeadLegacyFieldsInput,
   ): Promise<{ id: string }> {
-    if (actor.lawyerAccountId || actor.clientCustomerId)
+    if (
+      actor.lawyerAccountId ||
+      actor.clientCustomerId ||
+      actor.notaryOfficeId
+    )
       throw new ForbiddenException({ code: 'LEAD_ACTION_FORBIDDEN' });
+    const scope = this.access
+      ? await this.access.buildLeadScope(actor, 'lead.read')
+      : { departmentId: actor.departmentId };
     const found = await this.db.lead.findFirst({
-      where: { id: leadId, departmentId: actor.departmentId },
+      where: { id: leadId, ...scope },
       select: { id: true },
     });
     if (!found) throw new NotFoundException({ code: 'LEAD_NOT_FOUND' });
 
-    const date = (value: string | null | undefined) => {
-      if (value === undefined || value === null || value.trim() === '')
-        return null;
-      return value.slice(0, 10);
-    };
-    const set = (value: unknown) => value !== undefined;
+    const data: Record<string, Date | string | null> = {};
+    if (input.clueSource !== undefined)
+      data.legacyClueSource = normalizeTrimmedText(input.clueSource);
+    if (input.approvedOn !== undefined)
+      data.legacyApprovedOn = parseStrictDateOnly(input.approvedOn);
+    if (input.confirmedOn !== undefined)
+      data.legacyConfirmedOn = parseStrictDateOnly(input.confirmedOn);
+    if (input.purchasedOn !== undefined)
+      data.legacyPurchasedOn = parseStrictDateOnly(input.purchasedOn);
+    if (input.reviewOpinion !== undefined)
+      data.legacyReviewOpinion = normalizeTrimmedText(input.reviewOpinion);
+    if (input.reviewNote !== undefined)
+      data.legacyReviewNote = normalizeTrimmedText(input.reviewNote);
 
-    await this.db.$executeRawUnsafe(
-      `SELECT update_lead_legacy_fields(
-        $1::uuid, $2, $3::date, $4::date, $5::date, $6, $7,
-        $8, $9, $10, $11, $12, $13)`,
-      leadId,
-      input.clueSource ?? null,
-      date(input.approvedOn),
-      date(input.confirmedOn),
-      date(input.purchasedOn),
-      input.reviewOpinion ?? null,
-      input.reviewNote ?? null,
-      set(input.clueSource),
-      set(input.approvedOn),
-      set(input.confirmedOn),
-      set(input.purchasedOn),
-      set(input.reviewOpinion),
-      set(input.reviewNote),
-    );
+    if (Object.keys(data).length > 0) {
+      await this.db.lead.update({
+        where: { id: leadId },
+        data,
+      });
+    }
     return { id: leadId };
   }
 }

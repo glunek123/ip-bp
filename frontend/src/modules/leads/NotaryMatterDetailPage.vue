@@ -23,6 +23,8 @@ import { downloadMaterialVersion } from '../../api/materials';
 import MaterialPreviewDialog from '../../app/MaterialPreviewDialog.vue';
 import NotaryOpeningPhotoGallery from './NotaryOpeningPhotoGallery.vue';
 import LegacyAttachmentsSection from '../../components/LegacyAttachmentsSection.vue';
+import ProductLegacyAttachmentsCell from '../../components/ProductLegacyAttachmentsCell.vue';
+import type { LegacyAttachmentItem } from '../../api/legacy-attachments';
 import {
   deleteNotaryMatter,
   setNotarySampleFeeRefund,
@@ -92,6 +94,37 @@ const correctionLocked = ref(false);
 const correctionRefreshing = ref(false);
 const correctionRefreshError = ref(false);
 const downloadError = ref('');
+const legacyAttachments = ref<LegacyAttachmentItem[]>([]);
+const tortAttachmentsByLegacyId = computed(() => {
+  const map = new Map<string, LegacyAttachmentItem[]>();
+  for (const item of legacyAttachments.value) {
+    if (
+      item.categoryCode !== 'CASE_TORT_TORT_FILE' ||
+      !item.legacyOwnerId
+    )
+      continue;
+    const list = map.get(item.legacyOwnerId);
+    if (list) list.push(item);
+    else map.set(item.legacyOwnerId, [item]);
+  }
+  return map;
+});
+const hasProcurementColumns = computed(() =>
+  (matter.value?.selectedProducts ?? []).some(
+    (product) =>
+      Boolean(product.orderSpecs) ||
+      (product.orderAmount !== null && product.orderAmount !== undefined) ||
+      Boolean(product.orderExpress) ||
+      Boolean(product.orderTracking) ||
+      Boolean(product.orderStatus) ||
+      Boolean(product.exhibitNumber) ||
+      Boolean(product.exhibitShelf) ||
+      Boolean(product.exhibitOutbound) ||
+      (product.returnAmount !== null && product.returnAmount !== undefined) ||
+      (product.returnShipping !== null && product.returnShipping !== undefined) ||
+      Boolean(product.tortNotes),
+  ),
+);
 
 const workflowGuidance = computed(() => {
   const current = matter.value;
@@ -572,6 +605,7 @@ import {
   legacyNotarizationTypeLabels,
   legacyNotarizationPlatformLabels,
   legacyForensicsCheckOpinionLabels,
+  legacyForensicsCheckResultLabels,
   translateLegacy,
 } from './legacy-enums';
 import ElDialog from 'element-plus/es/components/dialog/index';
@@ -611,10 +645,19 @@ const legacyForm = ref({
   notarizationPlatform: '',
   notarizationNumber: '',
   notaryOffice: '',
+  uploadOn: '',
+  forensicsOpenOn: '',
+  forensicsConfirmOn: '',
+  forensicsApproveOn: '',
+  forensicsIssueOn: '',
   senderName: '',
   senderPhone: '',
   senderAddress: '',
   senderTracking: '',
+  checkOpinion: '',
+  checkNote: '',
+  checkResult: '',
+  checkInfo: '',
 });
 
 function openLegacyEditor() {
@@ -624,10 +667,19 @@ function openLegacyEditor() {
     notarizationPlatform: d?.platform ?? '',
     notarizationNumber: d?.number ?? '',
     notaryOffice: d?.office ?? '',
+    uploadOn: d?.uploadOn ?? '',
+    forensicsOpenOn: d?.openOn ?? '',
+    forensicsConfirmOn: d?.confirmOn ?? '',
+    forensicsApproveOn: d?.approveOn ?? '',
+    forensicsIssueOn: d?.issueOn ?? '',
     senderName: d?.senderName ?? '',
     senderPhone: d?.senderPhone ?? '',
     senderAddress: d?.senderAddress ?? '',
     senderTracking: d?.senderTracking ?? '',
+    checkOpinion: d?.checkOpinion ?? '',
+    checkNote: d?.checkNote ?? '',
+    checkResult: d?.checkResult ?? '',
+    checkInfo: d?.checkInfo ?? '',
   };
   legacyError.value = '';
   legacyDialog.value = true;
@@ -645,10 +697,19 @@ async function saveLegacyFields() {
         notarizationPlatform: f.notarizationPlatform.trim() || null,
         notarizationNumber: f.notarizationNumber.trim() || null,
         notaryOffice: f.notaryOffice.trim() || null,
+        uploadOn: f.uploadOn || null,
+        forensicsOpenOn: f.forensicsOpenOn || null,
+        forensicsConfirmOn: f.forensicsConfirmOn || null,
+        forensicsApproveOn: f.forensicsApproveOn || null,
+        forensicsIssueOn: f.forensicsIssueOn || null,
         senderName: f.senderName.trim() || null,
         senderPhone: f.senderPhone.trim() || null,
         senderAddress: f.senderAddress.trim() || null,
         senderTracking: f.senderTracking.trim() || null,
+        checkOpinion: f.checkOpinion.trim() || null,
+        checkNote: f.checkNote.trim() || null,
+        checkResult: f.checkResult.trim() || null,
+        checkInfo: f.checkInfo.trim() || null,
       },
       {},
     );
@@ -800,7 +861,11 @@ async function saveLegacyFields() {
           <h2 class="form-section-title">编辑公证资料</h2>
           <RoutineBusinessEditor
             :shop-name="matter.sourceSummary.shopName"
+            :remark="matter.detailFacts?.source.remark.value ?? null"
+            :batch-purpose="matter.batchPurpose"
+            :evidence-mode="matter.evidenceMode"
             :products="matter.selectedProducts"
+            :allow-full-product-fields="true"
             :pending="routineSaving || routineUnknown"
             @save="saveRoutine"
             @cancel="routineEditing = false"
@@ -883,6 +948,17 @@ async function saveLegacyFields() {
               </dd></div>
             <div class="detail-grid__wide"><dt>审核备注</dt><dd>
                 {{ matter.legacyNotarization.checkNote || '未填写' }}
+              </dd></div>
+            <div><dt>取证审核结论</dt><dd>
+                {{
+                  translateLegacy(
+                    legacyForensicsCheckResultLabels,
+                    matter.legacyNotarization.checkResult,
+                  ) || '未填写'
+                }}
+              </dd></div>
+            <div class="detail-grid__wide"><dt>取证审核说明</dt><dd>
+                {{ matter.legacyNotarization.checkInfo || '未填写' }}
               </dd></div>
           </dl>
         </section>
@@ -1594,6 +1670,16 @@ async function saveLegacyFields() {
                   >
                     评估金额（元）
                   </th>
+                  <th>历史商品附件</th>
+                  <template v-if="hasProcurementColumns">
+                    <th>采购规格</th>
+                    <th class="num">采购金额（元）</th>
+                    <th>采购物流</th>
+                    <th>订单状态</th>
+                    <th>证物信息</th>
+                    <th>退货／运费</th>
+                    <th>备注</th>
+                  </template>
                 </tr>
               </thead>
               <tbody>
@@ -1617,6 +1703,50 @@ async function saveLegacyFields() {
                   <td class="num mono">{{ product.unitPrice }}</td>
                   <td class="num mono">{{ product.commentCount }}</td>
                   <td class="num mono">{{ product.estimatedAmount }}</td>
+                  <td>
+                    <ProductLegacyAttachmentsCell
+                      v-if="product.legacyTortId"
+                      :items="
+                        tortAttachmentsByLegacyId.get(product.legacyTortId) ?? []
+                      "
+                    />
+                    <span v-else class="field-help">—</span>
+                  </td>
+                  <template v-if="hasProcurementColumns">
+                    <td>{{ product.orderSpecs || '—' }}</td>
+                    <td class="num mono">{{ product.orderAmount ?? '—' }}</td>
+                    <td>
+                      {{
+                        [product.orderExpress, product.orderTracking]
+                          .filter(Boolean)
+                          .join(' / ') || '—'
+                      }}
+                    </td>
+                    <td>{{ product.orderStatus || '—' }}</td>
+                    <td>
+                      {{
+                        [
+                          product.exhibitNumber,
+                          product.exhibitShelf
+                            ? `架:${product.exhibitShelf}`
+                            : null,
+                          product.exhibitOutbound
+                            ? `出库:${product.exhibitOutbound}`
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' / ') || '—'
+                      }}
+                    </td>
+                    <td class="mono">
+                      {{
+                        product.returnAmount || product.returnShipping
+                          ? `${product.returnAmount ?? '0'} / ${product.returnShipping ?? '0'}`
+                          : '—'
+                      }}
+                    </td>
+                    <td>{{ product.tortNotes || '—' }}</td>
+                  </template>
                 </tr>
               </tbody>
             </table>
@@ -1656,20 +1786,30 @@ async function saveLegacyFields() {
           owner-type="NOTARY_MATTER"
           :owner-id="matter.id"
           :can-delete="true"
+          @loaded="legacyAttachments = $event"
         />
       </template>
     </main>
   </div>
-  <ElDialog v-model="legacyDialog" title="编辑公证与寄件信息" width="520px">
+  <ElDialog v-model="legacyDialog" title="编辑公证与寄件信息" width="600px">
     <div class="legacy-edit-grid">
       <label>公证类型<input v-model="legacyForm.notarizationType" maxlength="200" /></label>
       <label>公证平台<input v-model="legacyForm.notarizationPlatform" maxlength="100" /></label>
       <label>公证书号<input v-model="legacyForm.notarizationNumber" maxlength="200" /></label>
       <label>公证处<input v-model="legacyForm.notaryOffice" maxlength="200" /></label>
+      <label>材料上传日<input v-model="legacyForm.uploadOn" type="date" /></label>
+      <label>取证开箱日<input v-model="legacyForm.forensicsOpenOn" type="date" /></label>
+      <label>取证确认日<input v-model="legacyForm.forensicsConfirmOn" type="date" /></label>
+      <label>取证审核日<input v-model="legacyForm.forensicsApproveOn" type="date" /></label>
+      <label>出证日期<input v-model="legacyForm.forensicsIssueOn" type="date" /></label>
       <label>寄件人<input v-model="legacyForm.senderName" maxlength="100" /></label>
       <label>寄件电话<input v-model="legacyForm.senderPhone" maxlength="100" /></label>
       <label>寄件单号<input v-model="legacyForm.senderTracking" maxlength="200" /></label>
       <label>寄件地址<input v-model="legacyForm.senderAddress" maxlength="500" /></label>
+      <label>取证审核意见<input v-model="legacyForm.checkOpinion" maxlength="1000" /></label>
+      <label>审核备注<input v-model="legacyForm.checkNote" maxlength="1000" /></label>
+      <label>取证审核结论<input v-model="legacyForm.checkResult" maxlength="500" /></label>
+      <label>取证审核说明<input v-model="legacyForm.checkInfo" maxlength="1000" /></label>
     </div>
     <p v-if="legacyError" class="submit-error" role="alert">{{ legacyError }}</p>
     <template #footer>
