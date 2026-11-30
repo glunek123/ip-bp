@@ -779,6 +779,136 @@ describe('CaseWorkspaceFiles', () => {
     expect(wrapper.find('[data-test="open-upload"]').exists()).toBe(false);
   });
 
+  it('shows migrated attachments inside the matching card instead of 未记录／未接入', async () => {
+    const legacy = {
+      id: 'legacy-1',
+      categoryCode: 'CASE_NOTARIZATION_CERTIFICATE',
+      categoryLabel: '公证书材料',
+      title: '旧公证书',
+      originalFilename: '旧公证书.pdf',
+      extname: '.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: 2048,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    };
+    const listFileCatalog = vi.fn().mockResolvedValue({
+      caseId: baseItem.id,
+      businessNo: baseItem.businessNo,
+      groups: [
+        { id: 'NOTARY_CERTIFICATE', name: '公证书', files: [], legacyFiles: [legacy] },
+        ...Array.from({ length: 15 }, (_, index) => ({
+          id: `GROUP_${index}`,
+          name: `分类${index}`,
+          files: [],
+          legacyFiles: [],
+        })),
+      ],
+      otherFiles: [],
+      otherLegacyFiles: [],
+      summary: { materialCount: 0, legacyCount: 1, totalCount: 1 },
+      limits: { maxFiles: 100, maxBytes: 104857600 },
+    });
+    const wrapper = mount(CaseWorkspaceFiles, {
+      props: {
+        item: structuredClone(baseItem),
+        contextKey: 'case-1:actor-legacy',
+        listCaseMaterials: vi.fn(),
+        downloadVersion: vi.fn(),
+        listFileCatalog,
+      },
+    });
+    wrappers.push(wrapper);
+    await flushPromises();
+    const group = wrapper.get('[data-test="file-group-NOTARY_CERTIFICATE"]');
+    expect(group.text()).not.toContain('未记录／未接入');
+    expect(group.findAll('[data-test="legacy-file"]')).toHaveLength(1);
+    expect(group.text()).toContain('旧公证书.pdf');
+    expect(group.text()).toContain('公证书材料');
+    expect(
+      group.find('[data-test="legacy-file-preview"]').attributes('href'),
+    ).toBe('/api/v1/legacy-attachments/legacy-1/content');
+    expect(
+      group.find('[data-test="legacy-file-download"]').attributes('href'),
+    ).toContain('download=1');
+    expect(
+      wrapper.get('[data-test="case-file-version-count"]').text(),
+    ).toContain('历史迁移附件');
+  });
+
+  it('keeps 未记录／未接入 for cards without system or migrated files', async () => {
+    const listFileCatalog = vi.fn().mockResolvedValue({
+      caseId: baseItem.id,
+      businessNo: baseItem.businessNo,
+      groups: Array.from({ length: 16 }, (_, index) => ({
+        id: `GROUP_${index}`,
+        name: `分类${index}`,
+        files: [],
+        legacyFiles: [],
+      })),
+      otherFiles: [],
+      otherLegacyFiles: [],
+      summary: { materialCount: 0, legacyCount: 0, totalCount: 0 },
+      limits: { maxFiles: 100, maxBytes: 104857600 },
+    });
+    const wrapper = mount(CaseWorkspaceFiles, {
+      props: {
+        item: structuredClone(baseItem),
+        contextKey: 'case-1:actor-empty',
+        listCaseMaterials: vi.fn(),
+        downloadVersion: vi.fn(),
+        listFileCatalog,
+      },
+    });
+    wrappers.push(wrapper);
+    await flushPromises();
+    expect(wrapper.get('[data-test="file-group-GROUP_0"]').text()).toContain(
+      '未记录／未接入',
+    );
+  });
+
+  it('lists unmapped migrated attachments under the other materials section', async () => {
+    const listFileCatalog = vi.fn().mockResolvedValue({
+      caseId: baseItem.id,
+      businessNo: baseItem.businessNo,
+      groups: Array.from({ length: 16 }, (_, index) => ({
+        id: `GROUP_${index}`,
+        name: `分类${index}`,
+        files: [],
+        legacyFiles: [],
+      })),
+      otherFiles: [],
+      otherLegacyFiles: [
+        {
+          id: 'legacy-2',
+          categoryCode: 'CASE_UNPACK_PHOTO',
+          categoryLabel: '拆箱照片',
+          title: '拆箱照片1',
+          originalFilename: '拆箱照片1.jpg',
+          extname: '.jpg',
+          mimeType: 'image/jpeg',
+          sizeBytes: null,
+          createdAt: '2026-01-02T00:00:00.000Z',
+        },
+      ],
+      summary: { materialCount: 0, legacyCount: 1, totalCount: 1 },
+      limits: { maxFiles: 100, maxBytes: 104857600 },
+    });
+    const wrapper = mount(CaseWorkspaceFiles, {
+      props: {
+        item: structuredClone(baseItem),
+        contextKey: 'case-1:actor-other',
+        listCaseMaterials: vi.fn(),
+        downloadVersion: vi.fn(),
+        listFileCatalog,
+      },
+    });
+    wrappers.push(wrapper);
+    await flushPromises();
+    const other = wrapper.get('[data-test="legacy-other-group"]');
+    expect(other.text()).toContain('拆箱照片');
+    expect(other.findAll('[data-test="legacy-file"]')).toHaveLength(1);
+  });
+
   it('offers material upload for a direct execution-confirmation entry only with capability', async () => {
     const { wrapper } = render();
     const directItem = (

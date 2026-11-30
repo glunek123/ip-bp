@@ -8,8 +8,12 @@ const materialId = '22222222-2222-4222-8222-222222222222';
 const versionId = '33333333-3333-4333-8333-333333333333';
 const actor = { userId: 'u1', departmentId: 'd1' };
 const bytes = Buffer.from('document');
-function setup(category = 'COMPLAINT') {
+function setup(
+  category = 'COMPLAINT',
+  legacyRows: Array<Record<string, unknown>> = [],
+) {
   const database = {
+    legacyAttachment: { findMany: jest.fn().mockResolvedValue(legacyRows) },
     case: {
       findFirst: jest.fn().mockResolvedValue({
         businessNo: 'CA-1',
@@ -80,6 +84,70 @@ describe('CaseFileCatalogService', () => {
       result.groups.find((group) => group.id === 'CASE_PRESERVATION_DOCUMENT')
         ?.files,
     ).toHaveLength(0);
+  });
+
+  it('merges migrated attachments into the matching group and keeps unmapped ones aside', async () => {
+    const legacyId = '44444444-4444-4444-8444-444444444444';
+    const { service } = setup('COMPLAINT', [
+      {
+        id: legacyId,
+        categoryCode: 'CASE_CASE_PLEADINGS_FILE',
+        categoryLabel: '起诉状材料',
+        title: '旧起诉状',
+        filename: '旧起诉状.pdf',
+        extname: '.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: BigInt(2048),
+        createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      },
+      {
+        id: '55555555-5555-4555-8555-555555555555',
+        categoryCode: 'CASE_UNPACK_PHOTO',
+        categoryLabel: '拆箱照片',
+        title: '拆箱照片1',
+        filename: '拆箱照片1.jpg',
+        extname: '.jpg',
+        mimeType: 'image/jpeg',
+        sizeBytes: null,
+        createdAt: new Date('2026-01-02T00:00:00.000Z'),
+      },
+    ]);
+    const result = await service.catalog(actor as never, caseId);
+    const complaint = result.groups.find((group) => group.id === 'COMPLAINT');
+    expect(complaint?.legacyFiles).toEqual([
+      {
+        id: legacyId,
+        categoryCode: 'CASE_CASE_PLEADINGS_FILE',
+        categoryLabel: '起诉状材料',
+        title: '旧起诉状',
+        originalFilename: '旧起诉状.pdf',
+        extname: '.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: 2048,
+        createdAt: '2026-01-01T00:00:00.000Z',
+      },
+    ]);
+    expect(result.otherLegacyFiles).toHaveLength(1);
+    expect(result.otherLegacyFiles[0]).toMatchObject({
+      categoryCode: 'CASE_UNPACK_PHOTO',
+      sizeBytes: null,
+    });
+    expect(result.summary).toEqual({
+      materialCount: result.summary.materialCount,
+      legacyCount: 2,
+      totalCount: result.summary.materialCount + 2,
+    });
+    expect(result.summary.materialCount).toBeGreaterThan(0);
+  });
+
+  it('marks a migrated category as not connected when no legacy file exists', async () => {
+    const { service } = setup('COMPLAINT', []);
+    const result = await service.catalog(actor as never, caseId);
+    expect(
+      result.groups.every((group) => (group.legacyFiles ?? []).length === 0),
+    ).toBe(true);
+    expect(result.otherLegacyFiles).toEqual([]);
+    expect(result.summary.legacyCount).toBe(0);
   });
 
   it('exports only a current exact case version and verifies the content hash', async () => {

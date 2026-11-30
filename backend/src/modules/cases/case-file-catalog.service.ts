@@ -32,6 +32,38 @@ export const caseFileGroups = [
   { id: 'CASE_CLOSURE_PAYMENT_PROOF', name: '付款凭证' },
 ] as const;
 
+/**
+ * 历史迁移附件分类到案件文件卡片的映射。
+ * 未列出的旧库分类归入「其他材料与历史迁移附件」，保留库内中文分类名。
+ */
+export const legacyCategoryToCaseGroup: Readonly<Record<string, string>> = {
+  CASE_NOTARIZATION_CERTIFICATE: 'NOTARY_CERTIFICATE',
+  CASE_DISCLOSURE_FILE: 'NOTARY_DISCLOSURE',
+  CASE_CASE_PLEADINGS_FILE: 'COMPLAINT',
+  CASE_CASE_REGISTER_FILE: 'ACCEPTANCE_NOTICE',
+  CASE_CASE_PREPAY_LIST: 'COURT_PAYMENT_PROOF',
+  COST_CASE_PAYMENT_RECEIPT: 'COURT_PAYMENT_PROOF',
+  CASE_COST_COURT_FILE: 'SERVICE_DOCUMENT',
+  CASE_DISCLOSURE_SALES_FILE: 'CASE_COURT_DISCLOSURE_ATTACHMENT',
+  CASE_JUDGEMENT_FILE: 'JUDGMENT',
+  CASE_SUBMIT_REGISTER_PICTURE: 'EXECUTION_FILING_PROOF',
+  CASE_EXECUTION_FILE: 'EXECUTION_FORMAL_DOCUMENT',
+  CASE_COMPLETED_FILE: 'CASE_CLOSURE_DOCUMENT',
+  PAYMENT_CASE_PAYMENT_RECEIPT: 'CASE_CLOSURE_PAYMENT_PROOF',
+};
+
+export type LegacyCatalogFile = {
+  id: string;
+  categoryCode: string;
+  categoryLabel: string;
+  title: string;
+  originalFilename: string;
+  extname: string | null;
+  mimeType: string | null;
+  sizeBytes: number | null;
+  createdAt: string;
+};
+
 export type CaseFile = {
   materialId: string;
   contentVersionId: string;
@@ -276,17 +308,72 @@ export class CaseFileCatalogService {
         ]),
       ).values(),
     ];
+    const legacyFiles = await this.listLegacyAttachments(caseId);
     const known = new Set<string>(caseFileGroups.map((group) => group.id));
+    const legacyGroups = new Map<string, LegacyCatalogFile[]>();
+    const otherLegacyFiles: LegacyCatalogFile[] = [];
+    for (const file of legacyFiles) {
+      const groupId = legacyCategoryToCaseGroup[file.categoryCode];
+      if (!groupId || !known.has(groupId)) {
+        otherLegacyFiles.push(file);
+        continue;
+      }
+      const bucket = legacyGroups.get(groupId) ?? [];
+      bucket.push(file);
+      legacyGroups.set(groupId, bucket);
+    }
     return {
       caseId,
       businessNo: record.businessNo,
       groups: caseFileGroups.map((group) => ({
         ...group,
         files: uniqueFiles.filter((file) => file.groupId === group.id),
+        legacyFiles: legacyGroups.get(group.id) ?? [],
       })),
       otherFiles: uniqueFiles.filter((file) => !known.has(file.groupId)),
+      otherLegacyFiles,
+      summary: {
+        materialCount: uniqueFiles.length,
+        legacyCount: legacyFiles.length,
+        totalCount: uniqueFiles.length + legacyFiles.length,
+      },
       limits: { maxFiles, maxBytes },
     };
+  }
+
+  /**
+   * 案件的历史迁移附件（OSS 历史文件）。
+   * 这张表没有部门列，隔离由前面的 readableCase 案件权限校验保证。
+   */
+  private async listLegacyAttachments(
+    caseId: string,
+  ): Promise<LegacyCatalogFile[]> {
+    const rows = await this.database.legacyAttachment.findMany({
+      where: { ownerType: 'CASE', ownerId: caseId },
+      orderBy: [{ categoryCode: 'asc' }, { createdAt: 'asc' }],
+      select: {
+        id: true,
+        categoryCode: true,
+        categoryLabel: true,
+        title: true,
+        filename: true,
+        extname: true,
+        mimeType: true,
+        sizeBytes: true,
+        createdAt: true,
+      },
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      categoryCode: row.categoryCode,
+      categoryLabel: row.categoryLabel,
+      title: row.title,
+      originalFilename: row.filename || row.title,
+      extname: row.extname,
+      mimeType: row.mimeType,
+      sizeBytes: row.sizeBytes === null ? null : Number(row.sizeBytes),
+      createdAt: row.createdAt.toISOString(),
+    }));
   }
 
   async export(

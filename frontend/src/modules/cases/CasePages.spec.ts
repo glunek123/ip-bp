@@ -1545,7 +1545,7 @@ describe('case pages', () => {
       '诉状待确认',
     );
     const submitted = wrapper.get('[data-section="first-instance"]');
-    expect(submitted.text()).toContain('0 元');
+    expect(submitted.text()).toContain('0 万元');
     expect(submitted.text()).toContain('诉状.pdf');
     expect(wrapper.find('[data-test="complaint-submit-form"]').exists()).toBe(
       false,

@@ -60,7 +60,6 @@ import { caseListQueryKeys } from './case-list-query';
 import CaseDetailsSections from './CaseDetailsSections.vue';
 import CaseConsolidationTrace from './CaseConsolidationTrace.vue';
 import CaseWorkspaceFiles from './CaseWorkspaceFiles.vue';
-import LegacyAttachmentsSection from '../../components/LegacyAttachmentsSection.vue';
 import ProductLegacyAttachmentsCell from '../../components/ProductLegacyAttachmentsCell.vue';
 import {
   listLegacyAttachments,
@@ -1476,7 +1475,7 @@ watch(
               legacyAttachments.value = res.items;
           })
           .catch(() => {
-            /* LegacyAttachmentsSection handles error display on the files tab */
+            /* 历史附件读取失败时由文件卡片区域提示，不阻断案件详情 */
           });
       }
       if (route.query.edit === 'routine') {
@@ -4153,13 +4152,8 @@ onBeforeUnmount(() => {
           :download-version="downloadMaterialVersion"
           @open-upload="openUpload"
         />
-        <LegacyAttachmentsSection
-          v-if="activeTab === 'files' && accessVerified && state === 'ready'"
-          owner-type="CASE"
-          :owner-id="item.id"
-          :can-delete="auth.session?.principalType === 'INTERNAL'"
-          @loaded="legacyAttachments = $event"
-        />
+        <!-- 历史迁移附件已按分类并入 16 张文件卡片，此处不再重复展示；
+             涉案商品明细的附件关联仍由上面的历史附件读取提供。 -->
       </template>
       <template #fees
         ><CaseFinancePanel

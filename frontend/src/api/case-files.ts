@@ -10,11 +10,33 @@ export type CatalogFile = {
   isCurrent: boolean;
   labels: string[];
 };
+export type LegacyCatalogFile = {
+  id: string;
+  categoryCode: string;
+  categoryLabel: string;
+  title: string;
+  originalFilename: string;
+  extname: string | null;
+  mimeType: string | null;
+  sizeBytes: number | null;
+  createdAt: string;
+};
 export type FileCatalog = {
   caseId: string;
   businessNo: string;
-  groups: Array<{ id: string; name: string; files: CatalogFile[] }>;
+  groups: Array<{
+    id: string;
+    name: string;
+    files: CatalogFile[];
+    legacyFiles?: LegacyCatalogFile[];
+  }>;
   otherFiles: CatalogFile[];
+  otherLegacyFiles?: LegacyCatalogFile[];
+  summary?: {
+    materialCount: number;
+    legacyCount: number;
+    totalCount: number;
+  };
   limits: { maxFiles: number; maxBytes: number };
 };
 export type FileSelection = Pick<
@@ -44,6 +66,20 @@ function isFile(value: unknown): value is CatalogFile {
     value.labels.every((label) => typeof label === 'string')
   );
 }
+function isLegacyFile(value: unknown): value is LegacyCatalogFile {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.categoryCode === 'string' &&
+    typeof value.categoryLabel === 'string' &&
+    typeof value.title === 'string' &&
+    typeof value.originalFilename === 'string' &&
+    (value.extname === null || typeof value.extname === 'string') &&
+    (value.mimeType === null || typeof value.mimeType === 'string') &&
+    (value.sizeBytes === null || typeof value.sizeBytes === 'number') &&
+    typeof value.createdAt === 'string'
+  );
+}
 function invalid(): never {
   throw new ApiError('文件目录响应无效', 500, 'INVALID_RESPONSE');
 }
@@ -67,10 +103,21 @@ export async function listCaseFileCatalog(
         typeof group.id === 'string' &&
         typeof group.name === 'string' &&
         Array.isArray(group.files) &&
-        group.files.every(isFile),
+        group.files.every(isFile) &&
+        (group.legacyFiles === undefined ||
+          (Array.isArray(group.legacyFiles) &&
+            group.legacyFiles.every(isLegacyFile))),
     ) ||
     !Array.isArray(data.otherFiles) ||
     !data.otherFiles.every(isFile) ||
+    (data.otherLegacyFiles !== undefined &&
+      (!Array.isArray(data.otherLegacyFiles) ||
+        !data.otherLegacyFiles.every(isLegacyFile))) ||
+    (data.summary !== undefined &&
+      (!isRecord(data.summary) ||
+        typeof data.summary.materialCount !== 'number' ||
+        typeof data.summary.legacyCount !== 'number' ||
+        typeof data.summary.totalCount !== 'number')) ||
     !isRecord(data.limits) ||
     typeof data.limits.maxFiles !== 'number' ||
     typeof data.limits.maxBytes !== 'number'

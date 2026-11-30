@@ -9,6 +9,7 @@ import {
 } from 'vue';
 import { ElButton } from 'element-plus/es/components/button/index.mjs';
 import { ElDialog } from 'element-plus/es/components/dialog/index.mjs';
+import { ElInput } from 'element-plus/es/components/input/index.mjs';
 import type { CaseDetail, CaseFile } from '../../api/cases';
 import { ApiError, getBlob, type RequestOptions } from '../../api/http';
 import type { OwnerMaterial } from '../../api/materials';
@@ -17,7 +18,12 @@ import type {
   FileExportResult,
   FileSelection,
   CatalogFile,
+  LegacyCatalogFile,
 } from '../../api/case-files';
+import {
+  deleteLegacyAttachment,
+  legacyAttachmentContentUrl,
+} from '../../api/legacy-attachments';
 
 const props = defineProps<{
   item: CaseDetail;
@@ -97,6 +103,66 @@ const visibleCatalogFiles = computed(() =>
 function availableGroupFiles(files: CatalogFile[]): CatalogFile[] {
   return files.filter((file) => !invalidFiles.value.has(catalogFileKey(file)));
 }
+function legacyFilesOf(group: { legacyFiles?: LegacyCatalogFile[] }):
+  | LegacyCatalogFile[]
+  | [] {
+  return group.legacyFiles ?? [];
+}
+function legacySizeLabel(file: LegacyCatalogFile): string {
+  if (file.sizeBytes === null) return '大小未知';
+  if (file.sizeBytes < 1024) return `${file.sizeBytes} B`;
+  if (file.sizeBytes < 1024 * 1024)
+    return `${(file.sizeBytes / 1024).toFixed(1)} KB`;
+  return `${(file.sizeBytes / 1024 / 1024).toFixed(1)} MB`;
+}
+function legacyFileLabel(file: LegacyCatalogFile): string {
+  return `${file.originalFilename} · ${legacySizeLabel(file)} · ${file.categoryLabel}`;
+}
+const legacyDeleteTarget = ref<LegacyCatalogFile | null>(null);
+const legacyDeleteOpen = computed({
+  get: () => legacyDeleteTarget.value !== null,
+  set: (open: boolean) => {
+    if (!open) {
+      legacyDeleteTarget.value = null;
+      legacyDeleteReason.value = '';
+      legacyDeleteError.value = '';
+    }
+  },
+});
+const legacyDeleteReason = ref('');
+const legacyDeleteError = ref('');
+const legacyDeleting = ref(false);
+async function confirmLegacyDelete(): Promise<void> {
+  const target = legacyDeleteTarget.value;
+  if (!target || legacyDeleting.value) return;
+  const reason = legacyDeleteReason.value.trim();
+  if (reason.length < 1 || reason.length > 500) {
+    legacyDeleteError.value = '请填写删除原因（1 至 500 字）';
+    return;
+  }
+  legacyDeleting.value = true;
+  legacyDeleteError.value = '';
+  try {
+    await deleteLegacyAttachment(target.id, reason);
+    legacyDeleteTarget.value = null;
+    legacyDeleteReason.value = '';
+    await load();
+  } catch (error) {
+    legacyDeleteError.value =
+      error instanceof ApiError ? error.message : '删除失败，请稍后重试';
+  } finally {
+    legacyDeleting.value = false;
+  }
+}
+const legacyOtherGroups = computed(() => {
+  const grouped = new Map<string, LegacyCatalogFile[]>();
+  for (const file of catalog.value?.otherLegacyFiles ?? []) {
+    const bucket = grouped.get(file.categoryLabel) ?? [];
+    bucket.push(file);
+    grouped.set(file.categoryLabel, bucket);
+  }
+  return [...grouped.entries()].map(([label, files]) => ({ label, files }));
+});
 function onOtherToggle(event: globalThis.Event): void {
   showOther.value = (event.target as globalThis.HTMLDetailsElement).open;
 }
@@ -632,7 +698,13 @@ async function download(row: FileRow | CatalogFile): Promise<void> {
       <p data-test="case-file-version-count">
         本案可读文件共
         {{ catalogVersionCount }}
-        个材料版本（含其他材料与历史，按材料和版本去重）。
+        个材料版本（含其他材料与历史，按材料和版本去重）<template
+          v-if="catalog.summary && catalog.summary.legacyCount > 0"
+        >
+        ；历史迁移附件
+        {{ catalog.summary.legacyCount }} 份（系统材料
+        {{ catalog.summary.materialCount }} 份）</template
+        >。
       </p>
       <div class="case-file-actions">
         <label
@@ -662,12 +734,47 @@ async function download(row: FileRow | CatalogFile): Promise<void> {
         >
           <h3>{{ group.name }}</h3>
           <p
-            v-if="!availableGroupFiles(group.files).length"
+            v-if="
+              !availableGroupFiles(group.files).length &&
+              !legacyFilesOf(group).length
+            "
             class="case-workspace-field__help"
           >
             未记录／未接入
           </p>
-          <ul v-else>
+          <ul v-if="legacyFilesOf(group).length" data-test="legacy-group-files">
+            <li
+              v-for="file in legacyFilesOf(group)"
+              :key="file.id"
+              data-test="legacy-file"
+            >
+              <span>{{ legacyFileLabel(file) }}</span>
+              <span class="case-file-buttons">
+                <a
+                  :href="legacyAttachmentContentUrl(file.id)"
+                  target="_blank"
+                  rel="noopener"
+                  data-test="legacy-file-preview"
+                  >查看</a
+                >
+                <a
+                  :href="legacyAttachmentContentUrl(file.id, true)"
+                  download
+                  data-test="legacy-file-download"
+                  >下载</a
+                >
+                <ElButton
+                  size="small"
+                  type="danger"
+                  plain
+                  data-test="legacy-file-delete"
+                  @click="legacyDeleteTarget = file"
+                  >删除</ElButton
+                >
+              </span>
+            </li>
+          </ul>
+          <ul v-if="availableGroupFiles(group.files).length">
             <li
               v-for="file in availableGroupFiles(group.files)"
               :key="catalogFileKey(file)"
@@ -700,11 +807,19 @@ async function download(row: FileRow | CatalogFile): Promise<void> {
         </section>
       </div>
       <details
-        v-if="catalog.otherFiles.length"
+        v-if="
+          catalog.otherFiles.length ||
+          (catalog.otherLegacyFiles?.length ?? 0) > 0
+        "
         class="case-file-other"
         @toggle="onOtherToggle"
       >
-        <summary>其他材料与历史（{{ catalog.otherFiles.length }}）</summary>
+        <summary>
+          其他材料与历史迁移附件（{{
+            catalog.otherFiles.length +
+            (catalog.otherLegacyFiles?.length ?? 0)
+          }}）
+        </summary>
         <ul>
           <li
             v-for="file in availableGroupFiles(catalog.otherFiles)"
@@ -720,8 +835,82 @@ async function download(row: FileRow | CatalogFile): Promise<void> {
             <ElButton size="small" @click="download(file)">下载</ElButton>
           </li>
         </ul>
+        <details
+          v-for="group in legacyOtherGroups"
+          :key="group.label"
+          class="case-file-other-group"
+          data-test="legacy-other-group"
+        >
+          <summary>{{ group.label }}（{{ group.files.length }}）</summary>
+          <ul>
+            <li
+              v-for="file in group.files"
+              :key="file.id"
+              data-test="legacy-file"
+            >
+              <span>{{ legacyFileLabel(file) }}</span>
+              <span class="case-file-buttons">
+                <a
+                  :href="legacyAttachmentContentUrl(file.id)"
+                  target="_blank"
+                  rel="noopener"
+                  data-test="legacy-file-preview"
+                  >查看</a
+                >
+                <a
+                  :href="legacyAttachmentContentUrl(file.id, true)"
+                  download
+                  data-test="legacy-file-download"
+                  >下载</a
+                >
+                <ElButton
+                  size="small"
+                  type="danger"
+                  plain
+                  data-test="legacy-file-delete"
+                  @click="legacyDeleteTarget = file"
+                  >删除</ElButton
+                >
+              </span>
+            </li>
+          </ul>
+        </details>
       </details>
     </template>
+    <ElDialog
+      v-model="legacyDeleteOpen"
+      title="删除历史附件"
+      width="480px"
+      data-test="legacy-delete-dialog"
+    >
+      <p>
+        确定删除历史附件
+        <strong>{{ legacyDeleteTarget?.originalFilename }}</strong> ？
+      </p>
+      <p class="field-help">删除操作与原因会永久写入删除留痕。</p>
+      <ElInput
+        v-model="legacyDeleteReason"
+        type="textarea"
+        :rows="2"
+        maxlength="500"
+        show-word-limit
+        data-test="legacy-delete-reason"
+        placeholder="请填写删除原因（1 至 500 字）"
+      />
+      <p v-if="legacyDeleteError" role="alert">{{ legacyDeleteError }}</p>
+      <template #footer>
+        <ElButton :disabled="legacyDeleting" @click="legacyDeleteOpen = false"
+          >取消</ElButton
+        >
+        <ElButton
+          type="danger"
+          :loading="legacyDeleting"
+          data-test="legacy-delete-confirm"
+          @click="confirmLegacyDelete"
+          >删除</ElButton
+        >
+      </template>
+    </ElDialog>
     <p
       v-if="
         !catalog &&
