@@ -129,10 +129,15 @@ function money(
   label: string,
   state: 'KNOWN' | 'PENDING',
   value: string | null,
+  unit: '元' | '万元' = '元',
 ): WorkspaceField {
   return field(
     label,
-    state === 'PENDING' ? '待确认' : value === null ? '未登记' : `${value} 元`,
+    state === 'PENDING'
+      ? '待确认'
+      : value === null
+        ? '未登记'
+        : `${value} ${unit}`,
   );
 }
 function sumMoney(values: readonly string[]): string {
@@ -278,7 +283,7 @@ export function buildCaseWorkspaceEvents(
   if (item.complaint) {
     const value = item.complaint;
     add('complaint', item.id, '诉状提交', null, value.submittedAt, [
-      money('诉请金额', value.amountState, value.amount),
+      money('诉请金额', value.amountState, value.amount, '万元'),
       field('待确认原因', value.pendingReason),
       ...files('诉状', value.complaintFiles),
       ...files('授权材料', value.authorizationFiles),
@@ -294,7 +299,7 @@ export function buildCaseWorkspaceEvents(
       null,
       value.confirmedAt,
       [
-        money('确认诉请金额', value.amountState, value.amount),
+        money('确认诉请金额', value.amountState, value.amount, '万元'),
         field('待确认原因', value.pendingReason),
         field('变更说明', value.changeNote),
         field(
@@ -1935,18 +1940,20 @@ export function buildCaseWorkspaceSections(
     ),
     field('承办法官', currentHearing?.judgeName ?? item.judgeName ?? null),
     item.filingSubmission?.claimAmount != null
-      ? money('标的额（万元）', 'KNOWN', item.filingSubmission.claimAmount)
+      ? money('标的额（万元）', 'KNOWN', item.filingSubmission.claimAmount, '万元')
       : item.complaintConfirmation
         ? money(
             '标的额（万元，已确认诉请）',
             item.complaintConfirmation.amountState,
             item.complaintConfirmation.amount,
+            '万元',
           )
         : item.complaint
           ? money(
               '标的额（万元，原诉请，未确认）',
               item.complaint.amountState,
               item.complaint.amount,
+              '万元',
             )
           : field('标的额（万元）', null),
     field(

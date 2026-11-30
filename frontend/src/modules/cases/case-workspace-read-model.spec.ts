@@ -832,7 +832,46 @@ describe('case workspace read model', () => {
     expect(
       summary.find((entry) => entry.label === '标的额（万元，原诉请，未确认）')
         ?.value,
-    ).toBe('100.00 元');
+    ).toBe('100.00 万元');
+    // 三个标的额来源分支都必须按万元呈现，不能出现「元」后缀
+    const confirmed = caseFixture();
+    confirmed.complaint = null;
+    confirmed.complaintConfirmation = {
+      confirmedComplaintContentVersionId: 'cv-1',
+      confirmedByUserId: 'u1',
+      amountState: 'KNOWN',
+      amount: '100.00',
+      pendingReason: null,
+      changeNote: null,
+      confirmDisclose: null,
+      confirmedAt: '2026-01-02T00:00:00.000Z',
+      complaintFile: null,
+    };
+    expect(
+      buildCaseWorkspaceSections(confirmed, null, 'idle')
+        .find((entry) => entry.key === 'first-instance')!
+        .summary.find(
+          (entry) => entry.label === '标的额（万元，已确认诉请）',
+        )?.value,
+    ).toBe('100.00 万元');
+    const filed = caseFixture();
+    filed.complaint = null;
+    filed.complaintConfirmation = null;
+    filed.filingSubmission = {
+      court: { id: 'court-filed', name: '提交法院' },
+      submittedAt: '2026-01-03',
+      recordedAt: '2026-01-03T00:00:00.000Z',
+      recordedByUserId: 'u1',
+      mediationNo: 'MED-2',
+      claimAmount: '100.00',
+      evidenceFiles: [],
+      screenshotFiles: [],
+    };
+    expect(
+      buildCaseWorkspaceSections(filed, null, 'idle')
+        .find((entry) => entry.key === 'first-instance')!
+        .summary.find((entry) => entry.label === '标的额（万元）')?.value,
+    ).toBe('100.00 万元');
   });
 
   it('uses the active supplement head and flags multiple current notice candidates', () => {
@@ -1227,7 +1266,7 @@ describe('case workspace read model', () => {
     );
     expect(
       events.find((value) => value.source === 'complaint')?.fields,
-    ).toContainEqual({ label: '诉请金额', value: '0.00 元' });
+    ).toContainEqual({ label: '诉请金额', value: '0.00 万元' });
     expect(
       events.find((value) => value.source === 'complaint-confirmation')?.fields,
     ).toContainEqual({ label: '确认诉请金额', value: '待确认' });
