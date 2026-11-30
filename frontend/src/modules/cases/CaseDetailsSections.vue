@@ -25,6 +25,7 @@ import {
   type LeadState,
   type WorkspaceSection,
   type WorkspaceField,
+  type WorkspaceSectionEdit,
 } from './case-workspace-read-model';
 
 const props = defineProps<{
@@ -57,6 +58,8 @@ const props = defineProps<{
     }
   > | null;
   supplementActorKey: string;
+  /** 卡片更正留痕，用于「操作记录」展示。 */
+  sectionEdits?: WorkspaceSectionEdit[] | null;
 }>();
 const emit = defineEmits<{
   edit: [sectionKey: SectionKey];
@@ -87,7 +90,11 @@ const sections = computed(() =>
   ),
 );
 const events = computed(() =>
-  buildCaseWorkspaceEvents(props.item, props.supplementWorkspace),
+  buildCaseWorkspaceEvents(
+    props.item,
+    props.supplementWorkspace,
+    props.sectionEdits,
+  ),
 );
 const selectedGroups = ref<Partial<Record<SectionKey, string>>>({});
 const supplementKind = ref<CaseSupplementKind | null>(null);

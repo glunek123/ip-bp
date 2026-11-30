@@ -102,8 +102,10 @@ import {
   updateCaseDisclosure,
   deleteCaseDisclosure,
   updateCaseLegacyProducts,
+  listCaseSectionEdits,
   updateCaseSectionEdits,
   type CaseLegacyProductEditItem,
+  type CaseSectionEditRecord,
   revokeCaseArchive,
 
   archiveCase,
@@ -834,9 +836,14 @@ const moreCommands = computed(() =>
       entry.id !== primaryCommand.value?.id && entry.id !== 'assign-lawyer',
   ),
 );
+const sectionEdits = ref<CaseSectionEditRecord[]>([]);
 const timelineEvents = computed(() =>
   item.value
-    ? buildCaseWorkspaceEvents(item.value, supplementWorkspace.value)
+    ? buildCaseWorkspaceEvents(
+        item.value,
+        supplementWorkspace.value,
+        sectionEdits.value,
+      )
     : [],
 );
 function openCommand(command: WorkspaceCommand, editing = false): void {
@@ -941,10 +948,21 @@ function chooseCommand(commandId: string): void {
   openedCommands.value.add(command.id);
   openedCommandEntries.value.set(command.id, command);
 }
-function viewTimeline(): void {
+async function viewTimeline(): Promise<void> {
   sectionEditing.value = false;
   timelineView.value = true;
   drawerOpen.value = true;
+  await loadSectionEdits();
+}
+/** 卡片更正留痕：读取失败不阻断时间线其余内容。 */
+async function loadSectionEdits(): Promise<void> {
+  const current = item.value;
+  if (!current) return;
+  try {
+    sectionEdits.value = await listCaseSectionEdits(current.id);
+  } catch {
+    sectionEdits.value = [];
+  }
 }
 function recordEditAccessLost(): void {
   contextRevision += 1;
@@ -2343,6 +2361,8 @@ async function load() {
     if (!isCurrentRead()) return;
     item.value = result;
     authorizedContext.value = `${targetId}:${targetIdentity}`;
+    // 卡片更正留痕随案件详情一起取，失败不阻断详情展示。
+    if (auth.session?.principalType === 'INTERNAL') void loadSectionEdits();
     if (!accessVerified.value) activationRevision.value += 1;
     accessVerified.value = true;
     if (
@@ -3473,6 +3493,7 @@ onBeforeUnmount(() => {
           :actions="sectionActions"
           :context-key="workspaceContext"
           :supplement-actor-key="secondInstanceActorKey"
+          :section-edits="sectionEdits"
           :editing-section="routineEditing ? 'lead-info' : inlineEditSection"
           :edit-fields="caseEditFields"
           @update-field="updateCaseField"

@@ -2,6 +2,7 @@ import { ApiBearerAuth, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestj
 import {
   Body,
   Controller,
+  Get,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -53,6 +54,14 @@ class UpdateCaseSectionEditDto {
 @UseGuards(ActorContextGuard, CsrfGuard)
 export class CaseSectionInlineEditController {
   constructor(private readonly sections: CaseSectionInlineEditService) {}
+
+  @Get(':id/section-edits')
+  list(
+    @CurrentActor() actor: ActorContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ) {
+    return this.sections.list(actor, id);
+  }
 
   @Patch(':id/section-edits')
   update(

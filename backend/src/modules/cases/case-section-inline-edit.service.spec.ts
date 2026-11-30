@@ -20,6 +20,7 @@ describe('CaseSectionInlineEditService', () => {
       },
       auditEvent: {
         create: jest.fn().mockResolvedValue({ id: 'audit-1' }),
+        findMany: jest.fn().mockResolvedValue([]),
       },
     };
     const db = {
@@ -231,5 +232,53 @@ describe('CaseSectionInlineEditService', () => {
 
     const created = tx.auditEvent.create.mock.calls[0][0].data;
     expect(created.details.reason).toBe('运营卡片更正（未填写原因）');
+  });
+  it('lists card corrections for internal operators only', async () => {
+    const { db, tx, service } = createService();
+    allowCase(db);
+    tx.auditEvent.findMany.mockResolvedValueOnce([
+      {
+        id: 'audit-1',
+        action: 'case.section.edited',
+        details: {
+          section: 'judgment',
+          sectionLabel: '判决信息',
+          reason: '判决书更正',
+          changes: [
+            { key: 'judgmentAmount', label: '一审判赔金额', before: '100.00', after: '150.00' },
+          ],
+        },
+        createdAt: new Date('2026-11-30T03:00:00.000Z'),
+        actorUser: { displayName: '运营甲' },
+      },
+    ]);
+
+    const records = await service.list(actor, 'case-1');
+    expect(records).toEqual([
+      {
+        id: 'audit-1',
+        action: 'case.section.edited',
+        section: 'judgment',
+        sectionLabel: '判决信息',
+        reason: '判决书更正',
+        changes: [
+          {
+            key: 'judgmentAmount',
+            label: '一审判赔金额',
+            before: '100.00',
+            after: '150.00',
+          },
+        ],
+        recordedAt: '2026-11-30T03:00:00.000Z',
+        actorName: '运营甲',
+      },
+    ]);
+  });
+
+  it('never exposes the correction trail to external identities', async () => {
+    const { service } = createService();
+    await expect(
+      service.list({ ...actor, lawyerAccountId: 'lawyer-1' }, 'case-1'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
   });
 });

@@ -81,6 +81,7 @@ vi.mock('../../api/cases', async (original) => ({
   correctCaseJudgmentRecord: api.correctCaseJudgmentRecord,
   correctCaseClosureRecord: api.correctCaseClosureRecord,
   updateCaseSectionEdits: api.updateCaseSectionEdits,
+  listCaseSectionEdits: vi.fn(async () => []),
 }));
 vi.mock('../../api/leads', () => ({ getLead: api.getLead }));
 vi.mock('../../api/settlements', async (original) => ({

@@ -96,6 +96,7 @@ vi.mock('../../api/cases', async (original) => ({
   listCases: vi.fn(async () => ({ items: [], counts: {}, total: 0 })),
   listLawyerCases: vi.fn(async () => ({ items: [], counts: {}, total: 0 })),
   listLawyerMatchCandidates: vi.fn(async () => []),
+  listCaseSectionEdits: vi.fn(async () => []),
 }));
 vi.mock('../../api/auth', async (original) => ({
   ...(await original<typeof import('../../api/auth')>()),

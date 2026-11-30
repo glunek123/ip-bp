@@ -1946,4 +1946,40 @@ describe('case workspace read model', () => {
       ]),
     );
   });
+  it('renders card corrections with before and after values in the timeline', () => {
+    const item = caseFixture();
+    const events = buildCaseWorkspaceEvents(item, null, [
+      {
+        id: 'audit-1',
+        action: 'case.section.edited',
+        section: 'judgment',
+        sectionLabel: '判决信息',
+        reason: '判决书更正',
+        changes: [
+          {
+            key: 'judgmentAmount',
+            label: '一审判赔金额',
+            before: '100.00',
+            after: '150.00',
+          },
+        ],
+        recordedAt: '2026-11-30T03:00:00.000Z',
+        actorName: '运营甲',
+      },
+    ]);
+    const correction = events.find((value) => value.source === 'section-edit');
+    expect(correction?.title).toBe('卡片更正·判决信息');
+    expect(correction?.fields).toContainEqual(
+      expect.objectContaining({ label: '修改人', value: '运营甲' }),
+    );
+    expect(correction?.fields).toContainEqual(
+      expect.objectContaining({
+        label: '修改内容',
+        value: '一审判赔金额「100.00 → 150.00」',
+      }),
+    );
+    expect(correction?.fields).toContainEqual(
+      expect.objectContaining({ label: '修改原因', value: '判决书更正' }),
+    );
+  });
 });

@@ -202,9 +202,26 @@ function legacyFactsGroup(
   };
 }
 
+export type WorkspaceSectionEdit = {
+  id: string;
+  action: string;
+  section: string | null;
+  sectionLabel: string | null;
+  reason: string | null;
+  changes: Array<{
+    key: string;
+    label: string;
+    before: string | null;
+    after: string | null;
+  }>;
+  recordedAt: string;
+  actorName: string | null;
+};
+
 export function buildCaseWorkspaceEvents(
   item: CaseDetail,
   supplementWorkspace?: CaseSupplementWorkspace | null,
+  sectionEdits?: readonly WorkspaceSectionEdit[] | null,
 ): WorkspaceEvent[] {
   const events: WorkspaceEvent[] = [];
   function add(
@@ -231,6 +248,26 @@ export function buildCaseWorkspaceEvents(
     });
   }
   add('case', item.id, '案件创建', null, item.createdAt);
+  for (const edit of sectionEdits ?? []) {
+    const summary = edit.changes
+      .map(
+        (change) =>
+          `${change.label}「${change.before ?? '未登记'} → ${change.after ?? '未登记'}」`,
+      )
+      .join('、');
+    add(
+      'section-edit',
+      edit.id,
+      `卡片更正·${edit.sectionLabel ?? '卡片'}`,
+      null,
+      edit.recordedAt,
+      [
+        field('修改人', edit.actorName),
+        field('修改内容', summary),
+        field('修改原因', edit.reason),
+      ],
+    );
+  }
   if (item.matchedAt !== null || item.matchedOn !== null)
     add('match', item.id, '案件匹配', item.matchedOn, item.matchedAt);
   for (const entry of item.recordEdits?.defendantContacts ?? []) {

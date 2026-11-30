@@ -29,6 +29,23 @@ export type CaseSectionEditResult = {
   auditEventId: string | null;
 };
 
+/** 操作记录里展示的卡片更正留痕。 */
+export type CaseSectionEditRecord = {
+  id: string;
+  action: string;
+  section: string | null;
+  sectionLabel: string | null;
+  reason: string | null;
+  changes: Array<{
+    key: string;
+    label: string;
+    before: string | null;
+    after: string | null;
+  }>;
+  recordedAt: string;
+  actorName: string | null;
+};
+
 /**
  * 折叠卡片原位更正：只写「事实/联系/备注」补充列，
  * 不触碰 stage、archiveState、closureState 等工作流状态字段。
@@ -61,6 +78,75 @@ export class CaseSectionInlineEditService {
         : {}),
     });
     return found;
+  }
+
+  /**
+   * 卡片更正留痕列表：只给内部账号看，外部视角不暴露运营更正记录。
+   */
+  async list(
+    actor: ActorContext,
+    caseId: string,
+  ): Promise<CaseSectionEditRecord[]> {
+    if (actor.lawyerAccountId || actor.clientCustomerId)
+      throw new ForbiddenException({ code: 'CASE_ACTION_FORBIDDEN' });
+    const found = await this.db.case.findFirst({
+      where: { id: caseId, departmentId: actor.departmentId },
+      select: {
+        id: true,
+        departmentId: true,
+        responsibleUserId: true,
+        responsibleMembership: { select: { teamId: true } },
+      },
+    });
+    if (!found) throw new NotFoundException({ code: 'CASE_NOT_FOUND' });
+    await this.access.authorizeCase(actor, 'case.read', {
+      departmentId: found.departmentId,
+      responsibleUserId: found.responsibleUserId,
+      ...(found.responsibleMembership?.teamId
+        ? { teamId: found.responsibleMembership.teamId }
+        : {}),
+    });
+
+    const rows = await this.db.auditEvent.findMany({
+      where: {
+        resourceType: 'CASE',
+        resourceId: caseId,
+        action: {
+          in: [
+            'case.section.edited',
+            'case.legacy_facts.edited',
+            'case.legacy_products.edited',
+          ],
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      select: {
+        id: true,
+        action: true,
+        details: true,
+        createdAt: true,
+        actorUser: { select: { displayName: true } },
+      },
+    });
+    return rows.map((row) => {
+      const details = (row.details ?? {}) as {
+        section?: string;
+        sectionLabel?: string;
+        reason?: string;
+        changes?: CaseSectionEditRecord['changes'];
+      };
+      return {
+        id: row.id,
+        action: row.action,
+        section: details.section ?? null,
+        sectionLabel: details.sectionLabel ?? null,
+        reason: details.reason ?? null,
+        changes: Array.isArray(details.changes) ? details.changes : [],
+        recordedAt: row.createdAt.toISOString(),
+        actorName: row.actorUser?.displayName ?? null,
+      };
+    });
   }
 
   async update(

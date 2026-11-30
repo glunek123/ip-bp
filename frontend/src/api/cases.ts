@@ -9236,6 +9236,58 @@ export type CaseSectionEditInput = {
   fields: Record<string, string | null>;
 };
 
+export type CaseSectionEditRecord = {
+  id: string;
+  action: string;
+  section: string | null;
+  sectionLabel: string | null;
+  reason: string | null;
+  changes: Array<{
+    key: string;
+    label: string;
+    before: string | null;
+    after: string | null;
+  }>;
+  recordedAt: string;
+  actorName: string | null;
+};
+
+/** 案件卡片更正留痕（仅内部账号可读）。 */
+export async function listCaseSectionEdits(
+  id: string,
+  options: RequestOptions = {},
+): Promise<CaseSectionEditRecord[]> {
+  const data = await getJson(
+    `/cases/${encodeURIComponent(id)}/section-edits`,
+    options,
+  );
+  if (!Array.isArray(data) || !data.every(validCaseSectionEditRecord))
+    throw invalidResponse();
+  return data as CaseSectionEditRecord[];
+}
+
+function validCaseSectionEditRecord(value: unknown): boolean {
+  if (!record(value)) return false;
+  return (
+    typeof value.id === 'string' &&
+    typeof value.action === 'string' &&
+    (value.section === null || typeof value.section === 'string') &&
+    (value.sectionLabel === null || typeof value.sectionLabel === 'string') &&
+    (value.reason === null || typeof value.reason === 'string') &&
+    typeof value.recordedAt === 'string' &&
+    (value.actorName === null || typeof value.actorName === 'string') &&
+    Array.isArray(value.changes) &&
+    value.changes.every(
+      (change) =>
+        record(change) &&
+        typeof change.key === 'string' &&
+        typeof change.label === 'string' &&
+        (change.before === null || typeof change.before === 'string') &&
+        (change.after === null || typeof change.after === 'string'),
+    )
+  );
+}
+
 /** 折叠卡片原位更正：只写该卡片负责的补充字段，并留下审计事件。 */
 export async function updateCaseSectionEdits(
   id: string,
