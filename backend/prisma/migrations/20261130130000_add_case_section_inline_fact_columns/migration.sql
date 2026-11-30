@@ -1,0 +1,21 @@
+-- 案件卡片原位更正用补充列：二审、判决、结案（金额单位：元）
+ALTER TABLE "cases"
+  ADD COLUMN IF NOT EXISTS "legacy_second_instance_court" VARCHAR(200),
+  ADD COLUMN IF NOT EXISTS "legacy_second_instance_case_no" VARCHAR(200),
+  ADD COLUMN IF NOT EXISTS "legacy_second_instance_judge" VARCHAR(100),
+  ADD COLUMN IF NOT EXISTS "legacy_second_instance_accepted_on" DATE,
+  ADD COLUMN IF NOT EXISTS "legacy_second_instance_hearing_on" DATE,
+  ADD COLUMN IF NOT EXISTS "legacy_second_instance_remark" TEXT,
+  ADD COLUMN IF NOT EXISTS "legacy_judgment_result" VARCHAR(500),
+  ADD COLUMN IF NOT EXISTS "legacy_judgment_date" DATE,
+  ADD COLUMN IF NOT EXISTS "legacy_judgment_effective_on" DATE,
+  ADD COLUMN IF NOT EXISTS "legacy_judgment_amount" NUMERIC(16, 2),
+  ADD COLUMN IF NOT EXISTS "legacy_second_judgment_result" VARCHAR(500),
+  ADD COLUMN IF NOT EXISTS "legacy_second_judgment_date" DATE,
+  ADD COLUMN IF NOT EXISTS "legacy_second_judgment_effective_on" DATE,
+  ADD COLUMN IF NOT EXISTS "legacy_final_judgment_amount" NUMERIC(16, 2),
+  ADD COLUMN IF NOT EXISTS "legacy_judgment_remark" TEXT,
+  ADD COLUMN IF NOT EXISTS "legacy_closure_method" VARCHAR(200),
+  ADD COLUMN IF NOT EXISTS "legacy_closure_date" DATE,
+  ADD COLUMN IF NOT EXISTS "legacy_closure_amount" NUMERIC(16, 2),
+  ADD COLUMN IF NOT EXISTS "legacy_closure_remark" TEXT;

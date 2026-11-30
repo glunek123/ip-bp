@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, watch } from 'vue';
+import { reactive, ref, watch } from 'vue';
 import {
   caseLegacyFactFields,
   type CaseLegacyFactsSection,
@@ -15,16 +15,18 @@ const props = defineProps<{
   notaryOffices?: string[];
 }>();
 const emit = defineEmits<{
-  save: [values: Record<string, string>];
+  save: [payload: { values: Record<string, string>; reason: string }];
   cancel: [];
 }>();
 
 const fields = caseLegacyFactFields[props.section];
 const draft = reactive<Record<string, string>>({});
+const reason = ref('');
 function reset(): void {
   for (const key of Object.keys(draft)) delete draft[key];
   for (const field of fields)
     draft[field.key] = props.initial[field.key] ?? '';
+  reason.value = '';
 }
 reset();
 watch(() => [props.section, props.initial], reset, { deep: true });
@@ -51,7 +53,7 @@ function submit(): void {
   if (props.saving) return;
   const values: Record<string, string> = {};
   for (const field of fields) values[field.key] = (draft[field.key] ?? '').trim();
-  emit('save', values);
+  emit('save', { values, reason: reason.value.trim() });
 }
 </script>
 
@@ -87,11 +89,22 @@ function submit(): void {
           v-model="draft[field.key]"
           class="text-input"
           :type="field.kind === 'date' ? 'date' : 'text'"
+          :inputmode="field.kind === 'money' ? 'decimal' : undefined"
           :maxlength="field.kind === 'date' ? undefined : field.maxLength"
           :data-test="`legacy-field-${field.key}`"
         />
       </label>
     </div>
+    <label class="case-legacy-inline__reason">
+      <span>修改原因</span>
+      <input
+        v-model="reason"
+        class="text-input"
+        maxlength="500"
+        placeholder="选填，会写入操作留痕"
+        data-test="legacy-reason"
+      />
+    </label>
     <p v-if="error" class="case-legacy-inline__error" role="alert">
       {{ error }}
     </p>
@@ -128,6 +141,9 @@ function submit(): void {
   gap: 8px;
   align-items: center;
   font-size: 13px;
+}
+.case-legacy-inline__reason {
+  margin-top: 4px;
 }
 .case-legacy-inline__error {
   margin: 0;

@@ -70,12 +70,45 @@ describe('CaseLegacyFactsInlineEditor', () => {
       .find((button) => button.text() === '保存补充字段')!
       .trigger('click');
 
-    const payload = wrapper.emitted('save')?.[0]?.[0] as Record<string, string>;
-    expect(Object.keys(payload).sort()).toEqual(
+    const payload = wrapper.emitted('save')?.[0]?.[0] as {
+      values: Record<string, string>;
+      reason: string;
+    };
+    expect(Object.keys(payload.values).sort()).toEqual(
       [...caseLegacyFactKeys('case-info')].sort(),
     );
-    expect(payload.customerSettleNote).toBe('已开票');
-    expect(payload.submitRegisterOn).toBe('2026-01-05');
-    expect(payload).not.toHaveProperty('notarizationType');
+    expect(payload.values.customerSettleNote).toBe('已开票');
+    expect(payload.values.submitRegisterOn).toBe('2026-01-05');
+    expect(payload.values).not.toHaveProperty('notarizationType');
+    expect(payload.reason).toBe('');
+  });
+
+  it('keeps the reason and edits judgment amounts for the judgment card', async () => {
+    const wrapper = mount(CaseLegacyFactsInlineEditor, {
+      props: {
+        section: 'judgment',
+        initial: { judgmentAmount: '100.00', judgmentResult: '支持原告诉求' },
+        saving: false,
+        error: '',
+      },
+    });
+
+    await wrapper.get('[data-test="legacy-field-judgmentAmount"]').setValue('1500.5');
+    await wrapper.get('[data-test="legacy-reason"]').setValue('判决书更正');
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text() === '保存补充字段')!
+      .trigger('click');
+
+    const payload = wrapper.emitted('save')?.[0]?.[0] as {
+      values: Record<string, string>;
+      reason: string;
+    };
+    expect(payload.values.judgmentAmount).toBe('1500.5');
+    expect(payload.values.judgmentResult).toBe('支持原告诉求');
+    expect(payload.reason).toBe('判决书更正');
+    expect(Object.keys(payload.values).sort()).toEqual(
+      [...caseLegacyFactKeys('judgment')].sort(),
+    );
   });
 });

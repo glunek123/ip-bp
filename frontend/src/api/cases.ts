@@ -526,6 +526,25 @@ type CaseDetailBase = Omit<CaseSummaryBase, 'displaySummary'> & {
     clueCheckOpinion?: string | null;
     clueCheckNote?: string | null;
     clueNotes?: string | null;
+    secondInstanceCourt?: string | null;
+    secondInstanceCaseNo?: string | null;
+    secondInstanceJudge?: string | null;
+    secondInstanceAcceptedOn?: string | null;
+    secondInstanceHearingOn?: string | null;
+    secondInstanceRemark?: string | null;
+    judgmentResult?: string | null;
+    judgmentDate?: string | null;
+    judgmentEffectiveOn?: string | null;
+    judgmentAmount?: string | null;
+    secondJudgmentResult?: string | null;
+    secondJudgmentDate?: string | null;
+    secondJudgmentEffectiveOn?: string | null;
+    finalJudgmentAmount?: string | null;
+    judgmentRemark?: string | null;
+    closureMethod?: string | null;
+    closureDate?: string | null;
+    closureAmount?: string | null;
+    closureRemark?: string | null;
   } | null;
   /** 旧库披露信息（可编辑）。 */
   disclosure?: {
@@ -3115,7 +3134,26 @@ function validLegacyCaseFacts(value: unknown): boolean {
         value.forensicsCheckNote,
         value.forensicsCheckResult,
         value.forensicsCheckInfo,
+        value.secondInstanceCourt,
+        value.secondInstanceCaseNo,
+        value.secondInstanceJudge,
+        value.secondInstanceRemark,
+        value.judgmentResult,
+        value.secondJudgmentResult,
+        value.judgmentRemark,
+        value.closureMethod,
+        value.closureRemark,
       ].every((text) => text == null || typeof text === 'string') &&
+      [
+        value.judgmentAmount,
+        value.finalJudgmentAmount,
+        value.closureAmount,
+      ].every(
+        (amount) =>
+          amount == null ||
+          (typeof amount === 'string' &&
+            /^(0|[1-9]\d{0,15})(\.\d{1,2})?$/u.test(amount)),
+      ) &&
       [
         value.hearingOn,
         value.executionOn,
@@ -3128,6 +3166,13 @@ function validLegacyCaseFacts(value: unknown): boolean {
         value.clueApproveOn,
         value.cluePurchaseOn,
         value.pleadingsLawyerOn,
+        value.secondInstanceAcceptedOn,
+        value.secondInstanceHearingOn,
+        value.judgmentDate,
+        value.judgmentEffectiveOn,
+        value.secondJudgmentDate,
+        value.secondJudgmentEffectiveOn,
+        value.closureDate,
       ].every((date) => date == null || businessDate(date)))
   );
 }
@@ -9174,6 +9219,53 @@ export async function updateCaseLegacyFacts(
     method: 'PATCH',
     body: input,
   })) as { id: string };
+}
+
+export type CaseSectionEditSection =
+  | 'case-info'
+  | 'lead-info'
+  | 'first-instance'
+  | 'second-instance'
+  | 'judgment'
+  | 'execution'
+  | 'closure-info';
+
+export type CaseSectionEditInput = {
+  section: CaseSectionEditSection;
+  reason?: string | null;
+  fields: Record<string, string | null>;
+};
+
+/** 折叠卡片原位更正：只写该卡片负责的补充字段，并留下审计事件。 */
+export async function updateCaseSectionEdits(
+  id: string,
+  input: CaseSectionEditInput,
+  options: RequestOptions = {},
+): Promise<{
+  id: string;
+  updatedCount: number;
+  auditEventId: string | null;
+}> {
+  const data = await requestJson(
+    `/cases/${encodeURIComponent(id)}/section-edits`,
+    {
+      ...options,
+      method: 'PATCH',
+      body: input,
+    },
+  );
+  if (
+    !record(data) ||
+    typeof data.id !== 'string' ||
+    typeof data.updatedCount !== 'number' ||
+    (data.auditEventId !== null && typeof data.auditEventId !== 'string')
+  )
+    throw invalidResponse();
+  return data as unknown as {
+    id: string;
+    updatedCount: number;
+    auditEventId: string | null;
+  };
 }
 
 /** 维护历史迁移案件涉案商品明细。 */

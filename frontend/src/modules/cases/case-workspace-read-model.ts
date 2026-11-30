@@ -180,6 +180,28 @@ function trialRoundName(item: CaseDetail, trialRoundId: string): string {
 }
 
 // Only CaseDetail facts feed this view. No audit mutation, API reads or clock fallback.
+/** 补录事实分组：只有真正登记过的字段才出现在卡片里，避免满屏「未登记」。 */
+function legacyFactsGroup(
+  id: string,
+  title: string,
+  entries: Array<[string, string | null]>,
+  moneyLabels: readonly string[] = [],
+): WorkspaceGroup | null {
+  const present = entries.filter(
+    ([, value]) => value !== null && value !== undefined && value !== '',
+  );
+  if (present.length === 0) return null;
+  return {
+    id,
+    title,
+    fields: present.map(([label, value]) =>
+      moneyLabels.includes(label)
+        ? money(label, 'KNOWN', value)
+        : field(label, value),
+    ),
+  };
+}
+
 export function buildCaseWorkspaceEvents(
   item: CaseDetail,
   supplementWorkspace?: CaseSupplementWorkspace | null,
@@ -1330,10 +1352,23 @@ export function buildCaseWorkspaceSections(
     firstInstanceGroups,
     '按审理轮次查看已登记的立案及开庭资料。未登记的内容保持空缺。',
   );
+  const secondInstanceFacts = legacyFactsGroup(
+    'second-instance-facts',
+    '二审补录事实',
+    [
+      ['二审法院', item.legacyFacts?.secondInstanceCourt ?? null],
+      ['二审案号', item.legacyFacts?.secondInstanceCaseNo ?? null],
+      ['二审承办法官', item.legacyFacts?.secondInstanceJudge ?? null],
+      ['二审受理日', item.legacyFacts?.secondInstanceAcceptedOn ?? null],
+      ['二审开庭日', item.legacyFacts?.secondInstanceHearingOn ?? null],
+      ['二审备注', item.legacyFacts?.secondInstanceRemark ?? null],
+    ],
+  );
   section(
     'second-instance',
     '二审信息',
     [
+      ...(secondInstanceFacts ? [secondInstanceFacts] : []),
       ...(item.secondInstance.acceptances ?? []).map((value) => ({
         id: `acceptance:${value.choiceId}:${value.trialRoundId}`,
         title: '二审受理信息',
@@ -1371,10 +1406,27 @@ export function buildCaseWorkspaceSections(
   const unassignedJudgmentEvents = judgmentEvents.filter(
     (event) => eventRoundId(event) === null,
   );
+  const judgmentFacts = legacyFactsGroup(
+    'judgment-facts',
+    '判决补录事实',
+    [
+      ['一审判决结果', item.legacyFacts?.judgmentResult ?? null],
+      ['一审判决日期', item.legacyFacts?.judgmentDate ?? null],
+      ['一审判决生效日', item.legacyFacts?.judgmentEffectiveOn ?? null],
+      ['一审判赔金额', item.legacyFacts?.judgmentAmount ?? null],
+      ['二审判决结果', item.legacyFacts?.secondJudgmentResult ?? null],
+      ['二审判决日期', item.legacyFacts?.secondJudgmentDate ?? null],
+      ['二审判决生效日', item.legacyFacts?.secondJudgmentEffectiveOn ?? null],
+      ['终审判赔金额', item.legacyFacts?.finalJudgmentAmount ?? null],
+      ['判决备注', item.legacyFacts?.judgmentRemark ?? null],
+    ],
+    ['一审判赔金额', '终审判赔金额'],
+  );
   section(
     'judgment',
     '判决信息',
     [
+      ...(judgmentFacts ? [judgmentFacts] : []),
       {
         id: 'judgment-state',
         title: '有效判决',
@@ -1415,7 +1467,19 @@ export function buildCaseWorkspaceSections(
     ]),
     '查看已登记的执行资料。执行立案日期及案号暂未提供。',
   );
+  const closureFacts = legacyFactsGroup(
+    'closure-facts',
+    '结案补录事实',
+    [
+      ['结案方式', item.legacyFacts?.closureMethod ?? null],
+      ['结案日期', item.legacyFacts?.closureDate ?? null],
+      ['结案／和解金额', item.legacyFacts?.closureAmount ?? null],
+      ['结案备注', item.legacyFacts?.closureRemark ?? null],
+    ],
+    ['结案／和解金额'],
+  );
   const closureGroups = [
+    ...(closureFacts ? [closureFacts] : []),
     ...(item.closure
       ? uniqueById(item.closure.history, item.closure.current).map((value) => ({
           id: `closure:${value.id}`,

@@ -14,12 +14,15 @@ export type CaseLegacyFactsSection =
   | 'case-info'
   | 'lead-info'
   | 'first-instance'
-  | 'execution';
+  | 'second-instance'
+  | 'judgment'
+  | 'execution'
+  | 'closure-info';
 
 export type CaseLegacyFactField = {
   key: string;
   label: string;
-  kind: 'text' | 'date' | 'textarea' | 'select';
+  kind: 'text' | 'date' | 'textarea' | 'select' | 'money';
   /** 枚举字段的码值字典；当前值不在字典内时由 legacyEnumOptions 兜底保留。 */
   labels?: Record<string, string>;
   maxLength?: number;
@@ -43,6 +46,12 @@ const note = (key: string, label: string): CaseLegacyFactField => ({
   label,
   kind: 'textarea',
   maxLength: 2000,
+});
+const money = (key: string, label: string): CaseLegacyFactField => ({
+  key,
+  label,
+  kind: 'money',
+  maxLength: 18,
 });
 
 const select = (
@@ -113,9 +122,34 @@ export const caseLegacyFactFields: Readonly<
     text('mediationNo', '历史诉调号'),
     date('hearingOn', '历史开庭日期'),
   ],
+  'second-instance': [
+    text('secondInstanceCourt', '二审法院'),
+    text('secondInstanceCaseNo', '二审案号'),
+    text('secondInstanceJudge', '二审承办法官'),
+    date('secondInstanceAcceptedOn', '二审受理日'),
+    date('secondInstanceHearingOn', '二审开庭日'),
+    note('secondInstanceRemark', '二审备注'),
+  ],
+  judgment: [
+    text('judgmentResult', '一审判决结果'),
+    date('judgmentDate', '一审判决日期'),
+    date('judgmentEffectiveOn', '一审判决生效日'),
+    money('judgmentAmount', '一审判赔金额（元）'),
+    text('secondJudgmentResult', '二审判决结果'),
+    date('secondJudgmentDate', '二审判决日期'),
+    date('secondJudgmentEffectiveOn', '二审判决生效日'),
+    money('finalJudgmentAmount', '终审判赔金额（元）'),
+    note('judgmentRemark', '判决备注'),
+  ],
   execution: [
     text('executionNo', '历史执行案号'),
     date('executionOn', '历史执行日期'),
+  ],
+  'closure-info': [
+    text('closureMethod', '结案方式'),
+    date('closureDate', '结案日期'),
+    money('closureAmount', '结案／和解金额（元）'),
+    note('closureRemark', '结案备注'),
   ],
 };
 

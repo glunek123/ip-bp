@@ -33,6 +33,8 @@ import { CaseArchiveRevocationController } from './case-archive-revocation.contr
 import { CaseArchiveRevocationService } from './case-archive-revocation.service';
 import { CaseLegacyFactsController } from './case-legacy-facts.controller';
 import { CaseLegacyFactsService } from './case-legacy-facts.service';
+import { CaseSectionInlineEditController } from './case-section-inline-edit.controller';
+import { CaseSectionInlineEditService } from './case-section-inline-edit.service';
 import { CaseDisclosureService } from './case-disclosure.service';
 import { CasePreservationController } from './case-preservation.controller';
 import { CasePreservationService } from './case-preservation.service';
@@ -137,6 +139,7 @@ import { LawyerProfileService } from './lawyer-profile.service';
     CaseDeleteController,
     CaseDisclosureController,
     CaseLegacyFactsController,
+    CaseSectionInlineEditController,
     CaseArchiveRevocationController,
     CasePreservationController,
     CaseCsvImportController,
@@ -162,6 +165,7 @@ import { LawyerProfileService } from './lawyer-profile.service';
     CaseDeleteService,
     CaseDisclosureService,
     CaseLegacyFactsService,
+    CaseSectionInlineEditService,
     CaseArchiveRevocationService,
     CasePreservationService,
     LitigationRefundsService,

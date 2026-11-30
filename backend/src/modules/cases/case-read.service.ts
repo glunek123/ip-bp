@@ -1658,6 +1658,25 @@ export class CaseReadService {
         legacyClueCheckOpinion: true,
         legacyClueCheckNote: true,
         legacyClueNotes: true,
+        legacySecondInstanceCourt: true,
+        legacySecondInstanceCaseNo: true,
+        legacySecondInstanceJudge: true,
+        legacySecondInstanceAcceptedOn: true,
+        legacySecondInstanceHearingOn: true,
+        legacySecondInstanceRemark: true,
+        legacyJudgmentResult: true,
+        legacyJudgmentDate: true,
+        legacyJudgmentEffectiveOn: true,
+        legacyJudgmentAmount: true,
+        legacySecondJudgmentResult: true,
+        legacySecondJudgmentDate: true,
+        legacySecondJudgmentEffectiveOn: true,
+        legacyFinalJudgmentAmount: true,
+        legacyJudgmentRemark: true,
+        legacyClosureMethod: true,
+        legacyClosureDate: true,
+        legacyClosureAmount: true,
+        legacyClosureRemark: true,
         disclosure: true,
         owner: { select: { id: true, displayName: true } },
         department: { select: { id: true, name: true } },
@@ -3936,6 +3955,35 @@ export class CaseReadService {
         clueCheckOpinion: record.legacyClueCheckOpinion ?? null,
         clueCheckNote: record.legacyClueCheckNote ?? null,
         clueNotes: record.legacyClueNotes ?? null,
+        secondInstanceCourt: record.legacySecondInstanceCourt ?? null,
+        secondInstanceCaseNo: record.legacySecondInstanceCaseNo ?? null,
+        secondInstanceJudge: record.legacySecondInstanceJudge ?? null,
+        secondInstanceAcceptedOn:
+          record.legacySecondInstanceAcceptedOn?.toISOString().slice(0, 10) ??
+          null,
+        secondInstanceHearingOn:
+          record.legacySecondInstanceHearingOn?.toISOString().slice(0, 10) ??
+          null,
+        secondInstanceRemark: record.legacySecondInstanceRemark ?? null,
+        judgmentResult: record.legacyJudgmentResult ?? null,
+        judgmentDate:
+          record.legacyJudgmentDate?.toISOString().slice(0, 10) ?? null,
+        judgmentEffectiveOn:
+          record.legacyJudgmentEffectiveOn?.toISOString().slice(0, 10) ?? null,
+        judgmentAmount: record.legacyJudgmentAmount?.toFixed(2) ?? null,
+        secondJudgmentResult: record.legacySecondJudgmentResult ?? null,
+        secondJudgmentDate:
+          record.legacySecondJudgmentDate?.toISOString().slice(0, 10) ?? null,
+        secondJudgmentEffectiveOn:
+          record.legacySecondJudgmentEffectiveOn?.toISOString().slice(0, 10) ??
+          null,
+        finalJudgmentAmount: record.legacyFinalJudgmentAmount?.toFixed(2) ?? null,
+        judgmentRemark: record.legacyJudgmentRemark ?? null,
+        closureMethod: record.legacyClosureMethod ?? null,
+        closureDate:
+          record.legacyClosureDate?.toISOString().slice(0, 10) ?? null,
+        closureAmount: record.legacyClosureAmount?.toFixed(2) ?? null,
+        closureRemark: record.legacyClosureRemark ?? null,
       },
       disclosure:
         record.disclosure === null

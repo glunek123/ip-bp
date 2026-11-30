@@ -2517,6 +2517,28 @@ model Case {
   legacySenderPhone             String?   @map("legacy_sender_phone") @db.VarChar(200)
   legacySenderAddress           String?   @map("legacy_sender_address") @db.VarChar(500)
   legacySenderTracking          String?   @map("legacy_sender_tracking") @db.VarChar(500)
+  /// 二审补录事实（无原生二审受理记录时的展示与更正依据，单位：元）。
+  legacySecondInstanceCourt       String?   @map("legacy_second_instance_court") @db.VarChar(200)
+  legacySecondInstanceCaseNo      String?   @map("legacy_second_instance_case_no") @db.VarChar(200)
+  legacySecondInstanceJudge       String?   @map("legacy_second_instance_judge") @db.VarChar(100)
+  legacySecondInstanceAcceptedOn  DateTime? @map("legacy_second_instance_accepted_on") @db.Date
+  legacySecondInstanceHearingOn   DateTime? @map("legacy_second_instance_hearing_on") @db.Date
+  legacySecondInstanceRemark      String?   @map("legacy_second_instance_remark") @db.Text
+  /// 判决补录事实（金额单位：元）。
+  legacyJudgmentResult           String?   @map("legacy_judgment_result") @db.VarChar(500)
+  legacyJudgmentDate             DateTime? @map("legacy_judgment_date") @db.Date
+  legacyJudgmentEffectiveOn      DateTime? @map("legacy_judgment_effective_on") @db.Date
+  legacyJudgmentAmount           Decimal?  @map("legacy_judgment_amount") @db.Decimal(16, 2)
+  legacySecondJudgmentResult     String?   @map("legacy_second_judgment_result") @db.VarChar(500)
+  legacySecondJudgmentDate       DateTime? @map("legacy_second_judgment_date") @db.Date
+  legacySecondJudgmentEffectiveOn DateTime? @map("legacy_second_judgment_effective_on") @db.Date
+  legacyFinalJudgmentAmount      Decimal?  @map("legacy_final_judgment_amount") @db.Decimal(16, 2)
+  legacyJudgmentRemark           String?   @map("legacy_judgment_remark") @db.Text
+  /// 结案补录事实（金额单位：元）。
+  legacyClosureMethod            String?   @map("legacy_closure_method") @db.VarChar(200)
+  legacyClosureDate              DateTime? @map("legacy_closure_date") @db.Date
+  legacyClosureAmount            Decimal?  @map("legacy_closure_amount") @db.Decimal(16, 2)
+  legacyClosureRemark            String?   @map("legacy_closure_remark") @db.Text
   /// 旧库运营人员数字 id（迁移保留，便于按人回溯）。
   legacyOperatorId           String?   @map("legacy_operator_id") @db.VarChar(20)
   /// 旧库运营人员数字 id（迁移保留，便于按人回溯）。

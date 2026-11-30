@@ -1,0 +1,158 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { AccessControlService } from '../../access-control/access-control.service';
+import { ActorContext } from '../../access-control/actor-context';
+import { DatabaseService } from '../../database/database.service';
+import { Prisma } from '../../generated/prisma/client';
+import {
+  CASE_SECTION_FACT_KEYS,
+  CASE_SECTION_LABELS,
+  LEGACY_FACT_FIELD_BY_KEY,
+  legacyFactValue,
+  type CaseSectionKey,
+  type LegacyFactChange,
+} from './case-legacy-fact-fields';
+
+export type CaseSectionEditInput = {
+  section: CaseSectionKey;
+  reason?: string | null;
+  fields: Record<string, string | null>;
+};
+
+export type CaseSectionEditResult = {
+  id: string;
+  updatedCount: number;
+  auditEventId: string | null;
+};
+
+/**
+ * 折叠卡片原位更正：只写「事实/联系/备注」补充列，
+ * 不触碰 stage、archiveState、closureState 等工作流状态字段。
+ */
+@Injectable()
+export class CaseSectionInlineEditService {
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly access: AccessControlService,
+  ) {}
+
+  private async authorizeCaseEdit(actor: ActorContext, caseId: string) {
+    if (actor.lawyerAccountId || actor.clientCustomerId)
+      throw new ForbiddenException({ code: 'CASE_ACTION_FORBIDDEN' });
+    const found = await this.db.case.findFirst({
+      where: { id: caseId, departmentId: actor.departmentId },
+      select: {
+        id: true,
+        departmentId: true,
+        responsibleUserId: true,
+        responsibleMembership: { select: { teamId: true } },
+      },
+    });
+    if (!found) throw new NotFoundException({ code: 'CASE_NOT_FOUND' });
+    await this.access.authorizeCase(actor, 'case.routine.edit', {
+      departmentId: found.departmentId,
+      responsibleUserId: found.responsibleUserId,
+      ...(found.responsibleMembership?.teamId
+        ? { teamId: found.responsibleMembership.teamId }
+        : {}),
+    });
+    return found;
+  }
+
+  async update(
+    actor: ActorContext,
+    caseId: string,
+    input: CaseSectionEditInput,
+  ): Promise<CaseSectionEditResult> {
+    await this.authorizeCaseEdit(actor, caseId);
+
+    const allowedKeys: readonly string[] = CASE_SECTION_FACT_KEYS[input.section];
+    if (!allowedKeys)
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: '未知的卡片分区',
+      });
+    const submitted = Object.entries(input.fields ?? {});
+    const unknown = submitted
+      .map(([key]) => key)
+      .filter((key) => !allowedKeys.includes(key));
+    if (unknown.length > 0)
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: `字段不属于「${CASE_SECTION_LABELS[input.section]}」：${unknown.join('、')}`,
+      });
+
+    const data: Record<string, Date | string | null> = {};
+    for (const [key, raw] of submitted) {
+      const field = LEGACY_FACT_FIELD_BY_KEY.get(key);
+      if (!field) continue;
+      if (raw !== null && typeof raw !== 'string')
+        throw new BadRequestException({
+          code: 'VALIDATION_ERROR',
+          message: `字段「${field.label}」的值必须是文本`,
+        });
+      const limit = field.maxLength ?? 2000;
+      if (typeof raw === 'string' && raw.length > limit)
+        throw new BadRequestException({
+          code: 'VALIDATION_ERROR',
+          message: `字段「${field.label}」超过 ${limit} 字上限`,
+        });
+      data[field.column] = field.parse(raw);
+    }
+    if (Object.keys(data).length === 0)
+      return { id: caseId, updatedCount: 0, auditEventId: null };
+
+    const reason =
+      (input.reason ?? '').trim() || '运营卡片更正（未填写原因）';
+
+    return this.db.$transaction(async (tx) => {
+      const columns = Object.keys(data);
+      const before = (await tx.case.findUnique({
+        where: { id: caseId },
+        select: Object.fromEntries(
+          columns.map((column) => [column, true]),
+        ) as unknown as Prisma.CaseSelect,
+      })) as unknown as Record<string, unknown> | null;
+      await tx.case.update({ where: { id: caseId }, data });
+
+      const changes: LegacyFactChange[] = [];
+      for (const [key] of submitted) {
+        const field = LEGACY_FACT_FIELD_BY_KEY.get(key);
+        if (!field || !(field.column in data)) continue;
+        const from = legacyFactValue(before?.[field.column]);
+        const to = legacyFactValue(data[field.column]);
+        if (from !== to)
+          changes.push({ key, label: field.label, before: from, after: to });
+      }
+      if (changes.length === 0)
+        return { id: caseId, updatedCount: 0, auditEventId: null };
+
+      const audit = await tx.auditEvent.create({
+        data: {
+          departmentId: actor.departmentId,
+          actorUserId: actor.userId,
+          internalActorUserId: actor.userId,
+          resourceType: 'CASE',
+          resourceId: caseId,
+          action: 'case.section.edited',
+          details: {
+            section: input.section,
+            sectionLabel: CASE_SECTION_LABELS[input.section],
+            reason,
+            changes,
+          },
+        },
+        select: { id: true },
+      });
+      return {
+        id: caseId,
+        updatedCount: changes.length,
+        auditEventId: audit.id,
+      };
+    });
+  }
+}

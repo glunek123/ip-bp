@@ -11,9 +11,13 @@ import {
   extractProductLegacyData,
   MONEY_PATTERN,
   normalizeTrimmedText,
-  parseStrictDateOnly,
   type ProductLegacyFieldsInput,
 } from '../../common/legacy-input';
+import {
+  LEGACY_FACT_FIELDS,
+  legacyFactValue,
+  type LegacyFactChange,
+} from './case-legacy-fact-fields';
 import { DatabaseService } from '../../database/database.service';
 import { Prisma } from '../../generated/prisma/client';
 
@@ -67,72 +71,6 @@ export type CaseLegacyFactsInput = {
   executionOn?: string | null;
 };
 
-type LegacyFactParser = (
-  value: string | null | undefined,
-) => Date | string | null;
-
-type LegacyFactField = {
-  key: keyof CaseLegacyFactsInput;
-  column: string;
-  label: string;
-  parse: LegacyFactParser;
-};
-
-/** 旧库补充字段：输入键 → cases 列 → 中文名，写入与变更留痕共用同一张表。 */
-const LEGACY_FACT_FIELDS: readonly LegacyFactField[] = [
-  { key: 'submitRegisterOn', column: 'legacySubmitRegisterOn', label: '立案提交日', parse: parseStrictDateOnly },
-  { key: 'pleadingsApproveOn', column: 'legacyPleadingsApproveOn', label: '诉状确认日', parse: parseStrictDateOnly },
-  { key: 'pleadingsConfirmOn', column: 'legacyPleadingsConfirmOn', label: '诉状提交日', parse: parseStrictDateOnly },
-  { key: 'pleadingsLawyerOn', column: 'legacyPleadingsLawyerOn', label: '律师交起诉状日', parse: parseStrictDateOnly },
-  { key: 'prepayOn', column: 'legacyPrepayOn', label: '预交费日期', parse: parseStrictDateOnly },
-  { key: 'courtFeeOn', column: 'legacyCourtFeeOn', label: '诉讼费日期', parse: parseStrictDateOnly },
-  { key: 'customerSettlement', column: 'legacyCustomerSettlement', label: '客户结算进度', parse: normalizeTrimmedText },
-  { key: 'lawyerSettlement', column: 'legacyLawyerSettlement', label: '律师结算进度', parse: normalizeTrimmedText },
-  { key: 'customerSettleNote', column: 'legacyCustomerSettleNote', label: '客户结算备注', parse: normalizeTrimmedText },
-  { key: 'lawyerSettleNote', column: 'legacyLawyerSettleNote', label: '律师结算备注', parse: normalizeTrimmedText },
-  { key: 'mediationNo', column: 'legacyMediationNo', label: '历史诉调号', parse: normalizeTrimmedText },
-  { key: 'hearingOn', column: 'legacyHearingOn', label: '历史开庭日期', parse: parseStrictDateOnly },
-  { key: 'notarizationNumber', column: 'legacyNotarizationNumber', label: '公证书编号', parse: normalizeTrimmedText },
-  { key: 'notarizationType', column: 'legacyNotarizationType', label: '公证方式', parse: normalizeTrimmedText },
-  { key: 'notarizationPlatform', column: 'legacyNotarizationPlatform', label: '公证平台', parse: normalizeTrimmedText },
-  { key: 'notaryOffice', column: 'legacyNotaryOffice', label: '公证处', parse: normalizeTrimmedText },
-  { key: 'senderName', column: 'legacySenderName', label: '寄件人', parse: normalizeTrimmedText },
-  { key: 'senderPhone', column: 'legacySenderPhone', label: '寄件电话', parse: normalizeTrimmedText },
-  { key: 'senderAddress', column: 'legacySenderAddress', label: '寄件地址', parse: normalizeTrimmedText },
-  { key: 'senderTracking', column: 'legacySenderTracking', label: '快递单号', parse: normalizeTrimmedText },
-  { key: 'forensicsOpenOn', column: 'legacyForensicsOpenOn', label: '取证立案日', parse: parseStrictDateOnly },
-  { key: 'forensicsConfirmOn', column: 'legacyForensicsConfirmOn', label: '取证确认日', parse: parseStrictDateOnly },
-  { key: 'forensicsApproveOn', column: 'legacyForensicsApproveOn', label: '取证审核日', parse: parseStrictDateOnly },
-  { key: 'forensicsCheckOpinion', column: 'legacyForensicsCheckOpinion', label: '取证审核意见', parse: normalizeTrimmedText },
-  { key: 'forensicsCheckNote', column: 'legacyForensicsCheckNote', label: '取证审核备注', parse: normalizeTrimmedText },
-  { key: 'forensicsCheckResult', column: 'legacyForensicsCheckResult', label: '取证审核结论', parse: normalizeTrimmedText },
-  { key: 'forensicsCheckInfo', column: 'legacyForensicsCheckInfo', label: '取证审核说明', parse: normalizeTrimmedText },
-  { key: 'clueFoundOn', column: 'legacyClueFoundOn', label: '线索发现日', parse: parseStrictDateOnly },
-  { key: 'clueSource', column: 'legacyClueSource', label: '线索来源', parse: normalizeTrimmedText },
-  { key: 'cluePushOn', column: 'legacyCluePushOn', label: '线索推送日', parse: parseStrictDateOnly },
-  { key: 'clueConfirmOn', column: 'legacyClueConfirmOn', label: '客户确认日', parse: parseStrictDateOnly },
-  { key: 'clueApproveOn', column: 'legacyClueApproveOn', label: '线索审核日', parse: parseStrictDateOnly },
-  { key: 'cluePurchaseOn', column: 'legacyCluePurchaseOn', label: '线索买样日', parse: parseStrictDateOnly },
-  { key: 'clueCheckOpinion', column: 'legacyClueCheckOpinion', label: '线索审核意见', parse: normalizeTrimmedText },
-  { key: 'clueCheckNote', column: 'legacyClueCheckNote', label: '线索审核备注', parse: normalizeTrimmedText },
-  { key: 'clueNotes', column: 'legacyClueNotes', label: '线索备注', parse: normalizeTrimmedText },
-  { key: 'executionNo', column: 'legacyExecutionNo', label: '历史执行案号', parse: normalizeTrimmedText },
-  { key: 'executionOn', column: 'legacyExecutionOn', label: '历史执行日期', parse: parseStrictDateOnly },
-];
-
-type LegacyFactChange = {
-  key: string;
-  label: string;
-  before: string | null;
-  after: string | null;
-};
-
-function legacyValue(value: unknown): string | null {
-  if (value === null || value === undefined) return null;
-  if (value instanceof Date) return value.toISOString().slice(0, 10);
-  return String(value);
-}
-
 /** 旧库迁移带入的补充字段与历史商品维护：允许内部授权运营在案件详情里更正。 */
 @Injectable()
 export class CaseLegacyFactsService {
@@ -176,9 +114,10 @@ export class CaseLegacyFactsService {
     await this.authorizeCaseEdit(actor, caseId);
 
     const data: Record<string, Date | string | null> = {};
+    const submitted = input as Record<string, string | null | undefined>;
     for (const field of LEGACY_FACT_FIELDS) {
-      if (input[field.key] !== undefined)
-        data[field.column] = field.parse(input[field.key]);
+      if (submitted[field.key] !== undefined)
+        data[field.column] = field.parse(submitted[field.key]);
     }
     if (Object.keys(data).length === 0)
       return { id: caseId, updatedCount: 0, auditEventId: null };
@@ -196,8 +135,8 @@ export class CaseLegacyFactsService {
       const changes: LegacyFactChange[] = [];
       for (const field of LEGACY_FACT_FIELDS) {
         if (!(field.column in data)) continue;
-        const from = legacyValue(before?.[field.column]);
-        const to = legacyValue(data[field.column]);
+        const from = legacyFactValue(before?.[field.column]);
+        const to = legacyFactValue(data[field.column]);
         if (from !== to)
           changes.push({
             key: field.key,

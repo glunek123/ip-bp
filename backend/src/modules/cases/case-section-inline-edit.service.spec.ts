@@ -1,0 +1,218 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
+import { CaseSectionInlineEditService } from './case-section-inline-edit.service';
+
+describe('CaseSectionInlineEditService', () => {
+  const actor = {
+    userId: 'user-1',
+    departmentId: 'dept-1',
+    authorizationRevision: 1,
+  };
+
+  function createService() {
+    const tx = {
+      case: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        update: jest.fn().mockResolvedValue({ id: 'case-1' }),
+      },
+      auditEvent: {
+        create: jest.fn().mockResolvedValue({ id: 'audit-1' }),
+      },
+    };
+    const db = {
+      ...tx,
+      case: {
+        ...tx.case,
+        findFirst: jest.fn(),
+      },
+      $transaction: jest.fn(async (fn: (client: typeof tx) => unknown) =>
+        fn(tx),
+      ),
+    };
+    const access = { authorizeCase: jest.fn().mockResolvedValue(undefined) };
+    return {
+      db,
+      tx,
+      access,
+      service: new CaseSectionInlineEditService(db as never, access as never),
+    };
+  }
+
+  function allowCase(db: { case: { findFirst: jest.Mock } }): void {
+    db.case.findFirst.mockResolvedValueOnce({
+      id: 'case-1',
+      departmentId: 'dept-1',
+      responsibleUserId: 'user-1',
+      responsibleMembership: { teamId: null },
+    });
+  }
+
+  it('rejects external identities', async () => {
+    const { service } = createService();
+    await expect(
+      service.update(
+        { ...actor, lawyerAccountId: 'lawyer-1' },
+        'case-1',
+        { section: 'judgment', fields: {} },
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('rejects a case outside the actor department', async () => {
+    const { db, service } = createService();
+    db.case.findFirst.mockResolvedValueOnce(null);
+    await expect(
+      service.update(actor, 'case-1', {
+        section: 'judgment',
+        fields: { judgmentRemark: '备注' },
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('rejects fields that belong to another card', async () => {
+    const { db, service } = createService();
+    allowCase(db);
+    await expect(
+      service.update(actor, 'case-1', {
+        section: 'judgment',
+        fields: { executionNo: 'EX-1' },
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('rejects an invalid judgment amount', async () => {
+    const { db, service } = createService();
+    allowCase(db);
+    await expect(
+      service.update(actor, 'case-1', {
+        section: 'judgment',
+        fields: { judgmentAmount: '一百元' },
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(db.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('writes the second instance facts and records before/after values', async () => {
+    const { db, tx, service } = createService();
+    allowCase(db);
+    tx.case.findUnique.mockResolvedValueOnce({
+      legacySecondInstanceCourt: '原法院',
+      legacySecondInstanceAcceptedOn: new Date('2026-01-01T00:00:00.000Z'),
+    });
+
+    const result = await service.update(actor, 'case-1', {
+      section: 'second-instance',
+      reason: '法院补录',
+      fields: {
+        secondInstanceCourt: '新法院',
+        secondInstanceAcceptedOn: '2026-02-02',
+        secondInstanceRemark: null,
+      },
+    });
+
+    expect(result).toEqual({
+      id: 'case-1',
+      updatedCount: 2,
+      auditEventId: 'audit-1',
+    });
+    // 只写补充列，绝不触碰工作流状态列。
+    expect(tx.case.update).toHaveBeenCalledWith({
+      where: { id: 'case-1' },
+      data: {
+        legacySecondInstanceCourt: '新法院',
+        legacySecondInstanceAcceptedOn: new Date('2026-02-02T00:00:00.000Z'),
+        legacySecondInstanceRemark: null,
+      },
+    });
+    expect(tx.auditEvent.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        action: 'case.section.edited',
+        resourceType: 'CASE',
+        resourceId: 'case-1',
+        details: {
+          section: 'second-instance',
+          sectionLabel: '二审信息',
+          reason: '法院补录',
+          changes: [
+            {
+              key: 'secondInstanceCourt',
+              label: '二审法院',
+              before: '原法院',
+              after: '新法院',
+            },
+            {
+              key: 'secondInstanceAcceptedOn',
+              label: '二审受理日',
+              before: '2026-01-01',
+              after: '2026-02-02',
+            },
+          ],
+        },
+      }),
+      select: { id: true },
+    });
+  });
+
+  it('stores judgment and closure amounts as two-decimal yuan', async () => {
+    const { db, tx, service } = createService();
+    allowCase(db);
+    allowCase(db);
+    tx.case.findUnique.mockResolvedValueOnce({});
+
+    await service.update(actor, 'case-1', {
+      section: 'judgment',
+      fields: { judgmentAmount: '1.5' },
+    });
+    expect(tx.case.update).toHaveBeenCalledWith({
+      where: { id: 'case-1' },
+      data: { legacyJudgmentAmount: '1.50' },
+    });
+
+    tx.case.findUnique.mockResolvedValueOnce({});
+    await service.update(actor, 'case-1', {
+      section: 'closure-info',
+      fields: { closureAmount: '100' },
+    });
+    expect(tx.case.update).toHaveBeenLastCalledWith({
+      where: { id: 'case-1' },
+      data: { legacyClosureAmount: '100.00' },
+    });
+  });
+
+  it('skips the audit log when nothing actually changes', async () => {
+    const { db, tx, service } = createService();
+    allowCase(db);
+    tx.case.findUnique.mockResolvedValueOnce({
+      legacyJudgmentRemark: '原备注',
+    });
+
+    const result = await service.update(actor, 'case-1', {
+      section: 'judgment',
+      fields: { judgmentRemark: '原备注' },
+    });
+
+    expect(result).toEqual({
+      id: 'case-1',
+      updatedCount: 0,
+      auditEventId: null,
+    });
+    expect(tx.auditEvent.create).not.toHaveBeenCalled();
+  });
+
+  it('defaults the audit reason when none is provided', async () => {
+    const { db, tx, service } = createService();
+    allowCase(db);
+    tx.case.findUnique.mockResolvedValueOnce({});
+
+    await service.update(actor, 'case-1', {
+      section: 'closure-info',
+      fields: { closureMethod: '调解结案' },
+    });
+
+    const created = tx.auditEvent.create.mock.calls[0][0].data;
+    expect(created.details.reason).toBe('运营卡片更正（未填写原因）');
+  });
+});
