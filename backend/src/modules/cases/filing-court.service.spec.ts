@@ -61,7 +61,7 @@ describe('FilingCourtService', () => {
     expect(f.db.filingCourt.findMany).toHaveBeenCalledWith({
       where: { departmentId: actor.departmentId },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
-      select: { id: true, name: true },
+      select: { id: true, name: true, province: true },
     });
   });
   it('lets an acceptance actor list real courts for an imported case without filing', async () => {
