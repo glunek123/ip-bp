@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseUUIDPipe,
@@ -83,6 +84,14 @@ export class CalendarController {
     @Body() input: ManualItemUpdateDto,
   ) {
     return this.reminders.updateManual(actor, id, input);
+  }
+
+  @Delete('personal/:id')
+  deletePersonal(
+    @CurrentActor() actor: ActorContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.reminders.deleteManual(actor, id);
   }
 
   @Get('reminders')

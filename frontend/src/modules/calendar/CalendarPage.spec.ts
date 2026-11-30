@@ -23,6 +23,7 @@ const api = vi.hoisted(() => ({
   refunds: vi.fn(),
   createManual: vi.fn(),
   updateManual: vi.fn(),
+  deleteManual: vi.fn(),
 }));
 vi.mock('../../api/calendar', () => ({
   getCalendarSnapshot: api.snapshot,
@@ -33,6 +34,7 @@ vi.mock('../../api/calendar-reminders', () => ({
   listRefundCalendar: api.refunds,
   createManualCalendar: api.createManual,
   updateManualCalendar: api.updateManual,
+  deleteManualCalendar: api.deleteManual,
 }));
 enableAutoUnmount(afterEach);
 
@@ -212,6 +214,36 @@ describe('CalendarPage', () => {
         .text(),
     ).toContain('退费');
   });
+  it('deletes a personal item after an explicit confirmation and refreshes the list', async () => {
+    api.manual.mockResolvedValue([
+      {
+        id: '11111111-1111-4111-8111-111111111111',
+        title: '庭前整理',
+        eventDate: '2026-10-15',
+        note: null,
+        version: 1,
+      },
+    ]);
+    api.deleteManual.mockResolvedValue({
+      id: '11111111-1111-4111-8111-111111111111',
+      deleted: true,
+    });
+    const { wrapper } = await render();
+    const remove = wrapper.get('[data-test="delete-manual-list-item"]');
+    // 第一次点击只进入待确认，不直接删除
+    await remove.trigger('click');
+    await flushPromises();
+    expect(api.deleteManual).not.toHaveBeenCalled();
+    expect(wrapper.get('[data-test="delete-manual-list-item"]').text()).toBe(
+      '确认删除',
+    );
+    await wrapper.get('[data-test="delete-manual-list-item"]').trigger('click');
+    await flushPromises();
+    expect(api.deleteManual).toHaveBeenCalledWith(
+      expect.objectContaining({ id: '11111111-1111-4111-8111-111111111111' }),
+    );
+  });
+
   it('uses only official month data and stable metrics with missing-source labels and server today', async () => {
     const { wrapper } = await render();
     expect(api.snapshot).toHaveBeenCalledWith('2026-10', {

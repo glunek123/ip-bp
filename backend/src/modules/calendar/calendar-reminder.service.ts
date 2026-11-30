@@ -273,6 +273,28 @@ export class CalendarReminderService {
     };
   }
 
+  /**
+   * 删除本人创建的个人事项。
+   * 只覆盖个人日历条目，不触碰案件或客户产生的自动提醒与工作流。
+   */
+  async deleteManual(actor: ActorContext, id: string) {
+    await this.assertCurrent(actor);
+    const deleted = await this.database.calendarManualItem.deleteMany({
+      where: {
+        id,
+        departmentId: actor.departmentId,
+        ownerUserId: actor.userId,
+      },
+    });
+    if (deleted.count === 0)
+      throw new NotFoundException({
+        code: 'PERSONAL_ITEM_NOT_FOUND',
+        message: '个人事项不存在或不属于当前账号',
+      });
+    await this.assertCurrent(actor);
+    return { id, deleted: true };
+  }
+
   async updateManual(
     actor: ActorContext,
     id: string,

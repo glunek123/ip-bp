@@ -16,6 +16,7 @@ import {
 import { ApiError } from '../../api/http';
 import {
   createManualCalendar,
+  deleteManualCalendar,
   listManualCalendar,
   listRefundCalendar,
   updateManualCalendar,
@@ -197,6 +198,31 @@ function openManual(item: ManualCalendarItem | null): void {
   manualError.value = '';
   manualOpen.value = true;
 }
+const manualDeletePending = ref<string | null>(null);
+const manualDeleting = ref(false);
+async function deleteManualItem(item: ManualCalendarItem): Promise<void> {
+  if (manualDeleting.value) return;
+  if (manualDeletePending.value !== item.id) {
+    manualDeletePending.value = item.id;
+    return;
+  }
+  manualDeleting.value = true;
+  manualError.value = '';
+  try {
+    await deleteManualCalendar(item);
+    manualDeletePending.value = null;
+    manualOpen.value = false;
+    manualEditing.value = null;
+    notifyWorkflowChanged();
+    await load();
+  } catch (reason) {
+    manualError.value =
+      reason instanceof ApiError ? reason.message : '删除失败，请稍后重试';
+  } finally {
+    manualDeleting.value = false;
+  }
+}
+
 async function saveManual(): Promise<void> {
   if (manualSaving.value) return;
   manualSaving.value = true;
@@ -344,6 +370,19 @@ onBeforeUnmount(() => {
           <ElButton :loading="manualSaving" type="primary" @click="saveManual"
             >保存</ElButton
           >
+          <ElButton
+            v-if="manualEditing"
+            type="danger"
+            plain
+            :loading="manualDeleting"
+            data-test="delete-manual-item"
+            @click="deleteManualItem(manualEditing)"
+            >{{
+              manualDeletePending === manualEditing.id
+                ? '确认删除'
+                : '删除'
+            }}</ElButton
+          >
           <ElButton @click="manualOpen = false">关闭</ElButton>
         </div>
       </section>
@@ -384,6 +423,16 @@ onBeforeUnmount(() => {
             <span>{{ item.eventDate }} · {{ item.title }}</span>
             <span v-if="item.note">{{ item.note }}</span>
             <ElButton text @click="openManual(item)">编辑</ElButton>
+            <ElButton
+              text
+              type="danger"
+              :loading="manualDeleting"
+              data-test="delete-manual-list-item"
+              @click="deleteManualItem(item)"
+              >{{
+                manualDeletePending === item.id ? '确认删除' : '删除'
+              }}</ElButton
+            >
           </li>
         </ul>
       </section>

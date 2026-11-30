@@ -137,6 +137,22 @@ export async function updateManualCalendar(
     }),
   );
 }
+export async function deleteManualCalendar(
+  item: ManualCalendarItem,
+): Promise<{ id: string; deleted: boolean }> {
+  const value = await requestJson(
+    `/calendar/personal/${encodeURIComponent(item.id)}`,
+    { method: 'DELETE' },
+  );
+  if (
+    !record(value) ||
+    typeof value.id !== 'string' ||
+    value.deleted !== true ||
+    value.id !== item.id
+  )
+    throw new Error('个人事项删除响应无效');
+  return { id: value.id, deleted: true };
+}
 export async function listDueReminders(
   options: RequestOptions = {},
 ): Promise<DueReminder[]> {

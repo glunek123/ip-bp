@@ -42,6 +42,7 @@ function fixture() {
       findMany: jest.fn().mockResolvedValue([]),
       create: jest.fn(),
       updateMany: jest.fn(),
+      deleteMany: jest.fn(),
       findUniqueOrThrow: jest.fn(),
     },
     calendarReminderRead: {
@@ -165,6 +166,26 @@ describe('calendar reminder dates', () => {
       }),
     ).rejects.toThrow(NotFoundException);
   });
+  it('deletes only the current owner personal item and rejects a foreign one', async () => {
+    const { service, database } = fixture();
+    database.calendarManualItem.deleteMany.mockResolvedValue({ count: 1 });
+    await expect(service.deleteManual(actor, manualId)).resolves.toEqual({
+      id: manualId,
+      deleted: true,
+    });
+    expect(database.calendarManualItem.deleteMany).toHaveBeenCalledWith({
+      where: {
+        id: manualId,
+        departmentId: actor.departmentId,
+        ownerUserId: actor.userId,
+      },
+    });
+    database.calendarManualItem.deleteMany.mockResolvedValue({ count: 0 });
+    await expect(service.deleteManual(actor, manualId)).rejects.toThrow(
+      NotFoundException,
+    );
+  });
+
   it('supports own manual item and rejects another owner or stale edit version', async () => {
     const { service, database } = fixture();
     database.calendarManualItem.create.mockResolvedValue({
