@@ -10,8 +10,10 @@ const props = withDefaults(
     action: SectionAction;
     actionLabel?: string;
     defaultExpanded?: boolean;
+    /** 卡片进入编辑态：自动展开，避免编辑区渲染在折叠内容里看不见。 */
+    editing?: boolean;
   }>(),
-  { defaultExpanded: true },
+  { defaultExpanded: true, editing: false },
 );
 const emit = defineEmits<{ edit: [sectionKey: SectionKey] }>();
 const expanded = ref(props.defaultExpanded !== false);
@@ -21,6 +23,14 @@ watch(
   () => props.contextKey,
   () => {
     expanded.value = props.defaultExpanded !== false;
+  },
+  { flush: 'sync' },
+);
+
+watch(
+  () => props.editing,
+  (editing) => {
+    if (editing) expanded.value = true;
   },
   { flush: 'sync' },
 );

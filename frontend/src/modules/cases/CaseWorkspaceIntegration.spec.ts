@@ -45,6 +45,7 @@ const api = vi.hoisted(() => ({
   correctCaseHearingRecord: vi.fn(),
   correctCaseJudgmentRecord: vi.fn(),
   correctCaseClosureRecord: vi.fn(),
+  updateCaseSectionEdits: vi.fn(),
   getSettlementContext: vi.fn(),
   getLitigationRefundWorkspace: vi.fn(),
   listCaseFileCatalog: vi.fn(),
@@ -79,6 +80,7 @@ vi.mock('../../api/cases', async (original) => ({
   correctCaseHearingRecord: api.correctCaseHearingRecord,
   correctCaseJudgmentRecord: api.correctCaseJudgmentRecord,
   correctCaseClosureRecord: api.correctCaseClosureRecord,
+  updateCaseSectionEdits: api.updateCaseSectionEdits,
 }));
 vi.mock('../../api/leads', () => ({ getLead: api.getLead }));
 vi.mock('../../api/settlements', async (original) => ({
@@ -2944,7 +2946,7 @@ describe('UI002 real case workspace host', () => {
     expect(wrapper.text()).not.toContain('测试店铺');
     expect(wrapper.get('.case-workspace-title').text()).toBe('CA-3');
   });
-  it.skip('opens independent case editing without navigating to the source lead', async () => {
+  it('opens independent case editing without navigating to the source lead', async () => {
     api.getLead.mockResolvedValue(sourceLead);
     routineApi.getCaseRoutineProfile.mockResolvedValue({
       revision: 0,
@@ -2982,7 +2984,9 @@ describe('UI002 real case workspace host', () => {
     expect(
       wrapper.find('[data-test="open-detail-early-archive"]').exists(),
     ).toBe(false);
-    await wrapper.get('[data-test="edit-case-routine"]').trigger('click');
+    await wrapper
+      .get('[data-section="lead-info"] .case-workspace-section__edit')
+      .trigger('click');
     expect(wrapper.find('[data-test="case-routine-editor"]').exists()).toBe(
       true,
     );
@@ -3007,7 +3011,9 @@ describe('UI002 real case workspace host', () => {
       .mockResolvedValue(updated);
     routineApi.updateCaseRoutineProfile.mockResolvedValue(undefined);
     const { wrapper } = await render();
-    await wrapper.get('[data-test="edit-case-routine"]').trigger('click');
+    await wrapper
+      .get('[data-section="lead-info"] .case-workspace-section__edit')
+      .trigger('click');
     await wrapper.get('[data-test="routine-shop"]').setValue('案件独立店铺');
     await wrapper
       .get('[data-test="case-routine-editor"] form')
@@ -3041,7 +3047,9 @@ describe('UI002 real case workspace host', () => {
       .mockRejectedValue(new ApiError('无权', 403, 'FORBIDDEN'));
     routineApi.updateCaseRoutineProfile.mockResolvedValue(undefined);
     const { wrapper } = await render();
-    await wrapper.get('[data-test="edit-case-routine"]').trigger('click');
+    await wrapper
+      .get('[data-section="lead-info"] .case-workspace-section__edit')
+      .trigger('click');
     await wrapper.get('[data-test="routine-shop"]').setValue('案件独立店铺');
     await wrapper
       .get('[data-test="case-routine-editor"] form')
@@ -3074,6 +3082,63 @@ describe('UI002 real case workspace host', () => {
       .get('[data-section="timeline"] .case-workspace-section__view')
       .trigger('click');
     await flushPromises();
+  });
+  it('edits judgment card facts in place and submits only that card fields', async () => {
+    routineApi.getCaseRoutineProfile.mockResolvedValue({
+      revision: 0,
+      canEdit: true,
+      shopName: sourceLead.shopName,
+      shopExternalId: sourceLead.shopExternalId,
+      remark: sourceLead.remark,
+      products: sourceLead.products,
+    });
+    api.updateCaseSectionEdits.mockResolvedValue({
+      id: 'case-1',
+      updatedCount: 1,
+      auditEventId: 'audit-1',
+    });
+    const { wrapper } = await render();
+
+    await wrapper
+      .get('[data-section="judgment"] .case-workspace-section__edit')
+      .trigger('click');
+    await flushPromises();
+
+    const editor = wrapper.get('[data-test="case-legacy-inline-editor"]');
+    expect(editor.text()).toContain('一审判赔金额');
+    await editor.get('[data-test="legacy-field-judgmentAmount"]').setValue('1500');
+    await editor.get('[data-test="legacy-reason"]').setValue('判决书更正');
+    await editor
+      .findAll('button')
+      .find((button) => button.text() === '保存补充字段')!
+      .trigger('click');
+    await flushPromises();
+
+    expect(api.updateCaseSectionEdits).toHaveBeenCalledWith(
+      'case-1',
+      expect.objectContaining({
+        section: 'judgment',
+        reason: '判决书更正',
+        fields: expect.objectContaining({ judgmentAmount: '1500' }),
+      }),
+    );
+    const submitted = api.updateCaseSectionEdits.mock.calls[0]![1] as {
+      fields: Record<string, string | null>;
+    };
+    expect(Object.keys(submitted.fields).sort()).toEqual(
+      [
+        'judgmentResult',
+        'judgmentDate',
+        'judgmentEffectiveOn',
+        'judgmentAmount',
+        'secondJudgmentResult',
+        'secondJudgmentDate',
+        'secondJudgmentEffectiveOn',
+        'finalJudgmentAmount',
+        'judgmentRemark',
+      ].sort(),
+    );
+    expect(submitted.fields).not.toHaveProperty('executionNo');
   });
   it('places the density class on the actual teleported drawer root', async () => {
     const item = structuredClone(baseItem);

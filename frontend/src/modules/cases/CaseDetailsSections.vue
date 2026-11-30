@@ -260,6 +260,7 @@ function edit(key: SectionKey): void {
         section.key === 'timeline' ? actions[section.key].label : '编辑'
       "
       :default-expanded="section.key === 'case-info'"
+      :editing="editingSection === section.key"
       @edit="edit"
     >
       <template

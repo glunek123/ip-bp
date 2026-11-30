@@ -101,10 +101,9 @@ import {
 import {
   updateCaseDisclosure,
   deleteCaseDisclosure,
-  updateCaseLegacyFacts,
   updateCaseLegacyProducts,
+  updateCaseSectionEdits,
   type CaseLegacyProductEditItem,
-  type CaseLegacyFactsInput,
   revokeCaseArchive,
 
   archiveCase,
@@ -680,17 +679,6 @@ const recordRegistrationCommands = computed(() =>
 );
 const sectionActions = computed<Record<SectionKey, SectionAction>>(() => {
   const canEditLegacyFacts = routine.value?.canEdit === true;
-  const action = (section: SectionKey): SectionAction => ({
-    enabled: sectionEditCommands.value.some(
-      (command) => command.section === section,
-    ),
-    label: '编辑',
-    hint: sectionEditCommands.value.some(
-      (command) => command.section === section,
-    )
-      ? ''
-      : '没有已登记且当前允许更正的信息；流程办理请使用独立入口。',
-  });
   const hasCommand = (section: SectionKey) =>
     sectionEditCommands.value.some((command) => command.section === section);
   const current = item.value;
@@ -738,8 +726,22 @@ const sectionActions = computed<Record<SectionKey, SectionAction>>(() => {
         ? ''
         : acceptanceEditHint,
     },
-    'second-instance': action('second-instance'),
-    judgment: action('judgment'),
+    'second-instance': {
+      enabled: hasCommand('second-instance') || canEditLegacyFacts,
+      label: '编辑',
+      hint:
+        hasCommand('second-instance') || canEditLegacyFacts
+          ? ''
+          : '当前账号不能编辑本案资料。',
+    },
+    judgment: {
+      enabled: hasCommand('judgment') || canEditLegacyFacts,
+      label: '编辑',
+      hint:
+        hasCommand('judgment') || canEditLegacyFacts
+          ? ''
+          : '当前账号不能编辑本案资料。',
+    },
     execution: {
       enabled: hasCommand('execution') || canEditLegacyFacts,
       label: '编辑',
@@ -755,7 +757,14 @@ const sectionActions = computed<Record<SectionKey, SectionAction>>(() => {
             label: '编辑',
             hint: '请先从原办理入口核对待确认请求，再更正已登记资料。',
           }
-        : action('closure-info'),
+        : {
+            enabled: hasCommand('closure-info') || canEditLegacyFacts,
+            label: '编辑',
+            hint:
+              hasCommand('closure-info') || canEditLegacyFacts
+                ? ''
+                : '当前账号不能编辑本案资料。',
+          },
     timeline: {
       enabled: false,
       label: '只读',
@@ -864,11 +873,14 @@ function editSection(section: SectionKey): void {
   if (routineEditing.value || routineSaving.value) return;
   if (!sectionActions.value[section].enabled) return;
   if (section === 'lead-info') {
+    // 线索卡片与其它卡片互斥进入编辑，避免两套编辑区同时展开造成状态错乱。
+    inlineEditSection.value = null;
     if (routine.value?.canEdit && !drawerOpen.value)
       routineEditing.value = true;
     openLegacyFactsInline('lead-info');
     return;
   }
+  routineEditing.value = false;
   if (
     section === 'case-info' ||
     section === 'judgment' ||
@@ -895,7 +907,10 @@ function editSection(section: SectionKey): void {
     if (
       section === 'case-info' ||
       section === 'first-instance' ||
-      section === 'execution'
+      section === 'second-instance' ||
+      section === 'judgment' ||
+      section === 'execution' ||
+      section === 'closure-info'
     )
       openLegacyFactsInline(section);
     inlineCommand.value =
@@ -1119,7 +1134,10 @@ const legacyFactsSections: readonly CaseLegacyFactsSection[] = [
   'case-info',
   'lead-info',
   'first-instance',
+  'second-instance',
+  'judgment',
   'execution',
+  'closure-info',
 ];
 const legacyFactsInitial = computed<Record<string, string>>(() => {
   const facts = item.value?.legacyFacts as
@@ -1157,7 +1175,10 @@ function closeLegacyFactsInline(): void {
   legacyError.value = '';
 }
 
-async function saveLegacyFacts(values: Record<string, string>): Promise<void> {
+async function saveLegacyFacts(payload: {
+  values: Record<string, string>;
+  reason: string;
+}): Promise<void> {
   const current = item.value;
   const section = legacyInlineSection.value;
   if (!current || !section || legacySaving.value) return;
@@ -1165,12 +1186,16 @@ async function saveLegacyFacts(values: Record<string, string>): Promise<void> {
   legacyError.value = '';
   try {
     // 只提交当前卡片负责的字段，避免用空值覆盖其它卡片的补充信息。
-    const payload: Record<string, string | null> = {};
+    const fields: Record<string, string | null> = {};
     for (const key of caseLegacyFactKeys(section)) {
-      const value = (values[key] ?? '').trim();
-      payload[key] = value === '' ? null : value;
+      const value = (payload.values[key] ?? '').trim();
+      fields[key] = value === '' ? null : value;
     }
-    await updateCaseLegacyFacts(current.id, payload as CaseLegacyFactsInput, {});
+    await updateCaseSectionEdits(current.id, {
+      section,
+      reason: payload.reason || null,
+      fields,
+    });
     legacyInlineSection.value = null;
     await load();
   } catch (error) {
@@ -3153,18 +3178,6 @@ onBeforeUnmount(() => {
         <div class="detail-actions">
           <span class="pill">{{ stageLabel(item.stage) }}</span>
           <ElButton
-            v-if="routine?.canEdit"
-            data-test="edit-case-routine"
-            :disabled="
-              routineSaving ||
-              routineUnknown ||
-              drawerOpen ||
-              additionalActionBusy
-            "
-            @click="routineEditing = true"
-            >编辑资料</ElButton
-          >
-          <ElButton
             v-if="primaryCommand"
             :type="
               primaryCommand.label.startsWith('撤销') ? 'danger' : 'primary'
@@ -3812,6 +3825,15 @@ onBeforeUnmount(() => {
                 @state-change="recordRequestRevision += 1"
               />
             </section>
+            <CaseLegacyFactsInlineEditor
+              v-if="legacyInlineSection === 'judgment'"
+              section="judgment"
+              :initial="legacyFactsInitial"
+              :saving="legacySaving"
+              :error="legacyError"
+              @save="saveLegacyFacts"
+              @cancel="closeLegacyFactsInline"
+            />
           </template>
           <template #edit-first-instance>
             <section
@@ -3960,6 +3982,15 @@ onBeforeUnmount(() => {
                 @cancel="closeInlineEdit"
               />
             </section>
+            <CaseLegacyFactsInlineEditor
+              v-if="legacyInlineSection === 'second-instance'"
+              section="second-instance"
+              :initial="legacyFactsInitial"
+              :saving="legacySaving"
+              :error="legacyError"
+              @save="saveLegacyFacts"
+              @cancel="closeLegacyFactsInline"
+            />
           </template>
           <template #edit-closure-info>
             <section
@@ -4013,6 +4044,15 @@ onBeforeUnmount(() => {
                 @cancel="closeInlineEdit"
               />
             </section>
+            <CaseLegacyFactsInlineEditor
+              v-if="legacyInlineSection === 'closure-info'"
+              section="closure-info"
+              :initial="legacyFactsInitial"
+              :saving="legacySaving"
+              :error="legacyError"
+              @save="saveLegacyFacts"
+              @cancel="closeLegacyFactsInline"
+            />
           </template>
         </CaseDetailsSections>
         <CaseLitigationRefundPanel
