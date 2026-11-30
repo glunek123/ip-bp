@@ -3321,17 +3321,17 @@ onBeforeUnmount(() => {
                   >
                     核对{{ command.label }}原请求
                   </ElDropdownItem>
-                  <ElDropdownItem
-                    command="handling-groups"
-                    divided
-                    data-test="case-handling-groups-entry"
-                  >
-                    案件系列
-                  </ElDropdownItem>
-                  <ElDropdownItem command="refresh" data-test="case-refresh">
-                    刷新
-                  </ElDropdownItem>
                 </template>
+                <ElDropdownItem
+                  command="handling-groups"
+                  divided
+                  data-test="case-handling-groups-entry"
+                >
+                  案件系列
+                </ElDropdownItem>
+                <ElDropdownItem command="refresh" data-test="case-refresh">
+                  刷新
+                </ElDropdownItem>
                 <ElDropdownItem
                   command="delete"
                   divided
