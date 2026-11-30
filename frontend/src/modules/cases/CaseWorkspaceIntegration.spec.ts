@@ -3132,6 +3132,63 @@ describe('UI002 real case workspace host', () => {
     expect(submitted.fields).not.toHaveProperty('executionNo');
     expect(submitted.fields).not.toHaveProperty('judgmentRemark');
   });
+  it('lets the operator switch from the lead card editor to another card editor', async () => {
+    routineApi.getCaseRoutineProfile.mockResolvedValue({
+      revision: 0,
+      canEdit: true,
+      shopName: sourceLead.shopName,
+      shopExternalId: sourceLead.shopExternalId,
+      remark: sourceLead.remark,
+      products: sourceLead.products,
+    });
+    api.updateCaseSectionEdits.mockResolvedValue({
+      id: 'case-1',
+      updatedCount: 1,
+      auditEventId: 'audit-1',
+    });
+    const { wrapper } = await render();
+
+    await wrapper
+      .get('[data-section="lead-info"] .case-workspace-section__edit')
+      .trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-test="case-routine-editor"]').exists()).toBe(
+      true,
+    );
+
+    // 线索编辑区展开时，切到案件信息卡仍要能进入编辑。
+    await wrapper
+      .get('[data-section="case-info"] .case-workspace-section__edit')
+      .trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-test="case-routine-editor"]').exists()).toBe(
+      false,
+    );
+    expect(
+      wrapper.find('[data-test="case-legacy-inline-editor"]').exists(),
+    ).toBe(true);
+
+    // 再点线索卡：切回线索编辑区（补充字段编辑器随之换卡）。
+    await wrapper
+      .get('[data-section="lead-info"] .case-workspace-section__edit')
+      .trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-test="case-routine-editor"]').exists()).toBe(
+      true,
+    );
+
+    // 线索卡正在编辑时再点一次：收起线索编辑区，避免两处编辑区同时存在。
+    await wrapper
+      .get('[data-section="lead-info"] .case-workspace-section__edit')
+      .trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-test="case-routine-editor"]').exists()).toBe(
+      false,
+    );
+    expect(
+      wrapper.find('[data-test="case-legacy-inline-editor"]').exists(),
+    ).toBe(false);
+  });
   it('places the density class on the actual teleported drawer root', async () => {
     const item = structuredClone(baseItem);
     item.canRegisterJudgment = true;

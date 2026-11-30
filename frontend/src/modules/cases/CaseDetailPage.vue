@@ -877,17 +877,27 @@ function reopenPriorEditor(previous: WorkspaceCommand): void {
   drawerOpen.value = true;
 }
 function editSection(section: SectionKey): void {
-  if (routineEditing.value || routineSaving.value) return;
+  if (routineSaving.value) return;
   if (!sectionActions.value[section].enabled) return;
   if (section === 'lead-info') {
     // 线索卡片与其它卡片互斥进入编辑，避免两套编辑区同时展开造成状态错乱。
     inlineEditSection.value = null;
+    if (routineEditing.value) {
+      // 再次点击收起线索编辑区。
+      routineEditing.value = false;
+      closeLegacyFactsInline();
+      return;
+    }
     if (routine.value?.canEdit && !drawerOpen.value)
       routineEditing.value = true;
     openLegacyFactsInline('lead-info');
     return;
   }
-  routineEditing.value = false;
+  // 切到其它卡片时先收起线索编辑区，否则线索编辑态会挡住后续所有编辑入口。
+  if (routineEditing.value) {
+    routineEditing.value = false;
+    closeLegacyFactsInline();
+  }
   if (
     section === 'case-info' ||
     section === 'judgment' ||
@@ -3449,10 +3459,10 @@ onBeforeUnmount(() => {
           width="520px"
         >
           <div class="legacy-form">
-            <label>经营主体<input v-model="disclosureForm.entityName" maxlength="500" /></label>
+            <label>披露经营者<input v-model="disclosureForm.entityName" maxlength="500" /></label>
             <label>营业执照<input v-model="disclosureForm.license" maxlength="500" /></label>
             <label>主体类型<input v-model="disclosureForm.entityType" maxlength="500" /></label>
-            <label>法定代表人<input v-model="disclosureForm.legalPerson" maxlength="500" /></label>
+            <label>披露法人单位名称<input v-model="disclosureForm.legalPerson" maxlength="500" /></label>
             <label>联系电话<input v-model="disclosureForm.phone" maxlength="500" /></label>
             <label>经营地址<input v-model="disclosureForm.address" maxlength="500" /></label>
           </div>
@@ -3665,7 +3675,7 @@ onBeforeUnmount(() => {
                   </dd>
                 </div>
                 <div class="case-workspace-field">
-                  <dt class="case-workspace-field__label">经营主体</dt>
+                  <dt class="case-workspace-field__label">披露经营者</dt>
                   <dd class="case-workspace-field__value">
                     {{ item.disclosure.entityName ?? '未登记' }}
                   </dd>
@@ -3682,7 +3692,7 @@ onBeforeUnmount(() => {
                   </dd>
                 </div>
                 <div class="case-workspace-field">
-                  <dt class="case-workspace-field__label">法定代表人</dt>
+                  <dt class="case-workspace-field__label">披露法人单位名称</dt>
                   <dd class="case-workspace-field__value">
                     {{ item.disclosure.legalPerson ?? '未登记' }}
                   </dd>
