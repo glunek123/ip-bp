@@ -8,7 +8,9 @@
   - 金额比较按两位小数归一（Prisma Decimal 的 `1500.5` 与文本 `1500.50` 视为同值），避免每次保存都产生假变更。
 - **公证详情改卡片式（`84576dc7`）**：删除「编辑公证与寄件信息」独立弹窗，卡片在只读摘要与内联表单之间切换，枚举下拉与历史值兜底逻辑保留。
 - **验证**：`pnpm check:fast:prepared` 通过；Backend `case-section-inline-edit.service.spec.ts`（8/8）与 `case-legacy-facts.service.spec.ts`（9/9）；Frontend cases/leads/settlements/calendar 共 114 文件、1872 通过；新增集成用例覆盖「判决卡原位编辑只提交本卡字段」。
-- **未完成／待办**：新增迁移需在部署时由 `prisma migrate deploy` 落库（本地 Docker 未启动，未在本地库验证）；「操作记录」时间线仍未展示 `case.section.edited`（审计已落库，仅未做前端时间线渲染）。
+- **操作记录展示（`fa183724`）**：新增只读接口 `GET /api/v1/cases/:id/section-edits`（仅内部账号，走 `case.read` 授权），返回卡片更正留痕；时间线按「【卡片更正·判决信息】运营甲 修改内容「改前 → 改后」（原因）」渲染。
+- **自查修复（`0c732df0`）**：金额比较按两位小数归一（Prisma Decimal 的 `1500.5` 与文本 `1500.50` 视为同值，避免每次保存都产生假变更）；卡片编辑器只在卡片切换或服务端值真的变化时重置草稿，页面刷新不再抹掉正在输入的内容。
+- **未完成／待办**：新增迁移需在部署时由 `prisma migrate deploy` 落库（本地 Docker 未启动，未在本地库验证）；本地 `filing-court.service.spec.ts`（立案法院省份断言）与 `case-early-archive-origin-migration.spec.ts`（需要测试库）为既有问题/环境原因，与本轮改动无关。
 
 
 
