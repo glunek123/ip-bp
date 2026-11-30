@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import {
   MONEY_PATTERN,
   normalizeMoneyOrNull,
@@ -41,13 +42,24 @@ const date = (key: string, column: string, label: string) => ({
   kind: 'date' as const,
   parse: parseStrictDateOnly,
 });
+/** NUMERIC(16,2) 最多 14 位整数，比通用金额格式更严格。 */
+const MONEY_COLUMN_PATTERN = /^(0|[1-9]\d{0,13})(\.\d{1,2})?$/u;
+
 const money = (key: string, column: string, label: string) => ({
   key,
   column,
   label,
   kind: 'money' as const,
   maxLength: 18,
-  parse: normalizeMoneyOrNull,
+  parse: (value: string | null | undefined) => {
+    const normalized = normalizeMoneyOrNull(value);
+    if (normalized !== null && !MONEY_COLUMN_PATTERN.test(normalized))
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: `金额「${label}」超出可存储范围（最多 14 位整数、2 位小数）`,
+      });
+    return normalized;
+  },
 });
 
 /**
@@ -55,7 +67,7 @@ const money = (key: string, column: string, label: string) => ({
  * 只包含「事实/联系/备注」类字段，绝不包含 stage、archiveState、closureState 等工作流状态列。
  */
 export const LEGACY_FACT_FIELDS: readonly LegacyFactField[] = [
-  text('submitRegisterOn', 'legacySubmitRegisterOn', '立案提交日'),
+  date('submitRegisterOn', 'legacySubmitRegisterOn', '立案提交日'),
   date('pleadingsApproveOn', 'legacyPleadingsApproveOn', '诉状确认日'),
   date('pleadingsConfirmOn', 'legacyPleadingsConfirmOn', '诉状提交日'),
   date('pleadingsLawyerOn', 'legacyPleadingsLawyerOn', '律师交起诉状日'),
@@ -65,10 +77,10 @@ export const LEGACY_FACT_FIELDS: readonly LegacyFactField[] = [
     'customerSettlement',
     'legacyCustomerSettlement',
     '客户结算进度',
-    2000,
+    500,
   ),
   textarea('customerSettleNote', 'legacyCustomerSettleNote', '客户结算备注'),
-  text('lawyerSettlement', 'legacyLawyerSettlement', '律师结算进度', 2000),
+  text('lawyerSettlement', 'legacyLawyerSettlement', '律师结算进度', 500),
   textarea('lawyerSettleNote', 'legacyLawyerSettleNote', '律师结算备注'),
   text('mediationNo', 'legacyMediationNo', '历史诉调号'),
   date('hearingOn', 'legacyHearingOn', '历史开庭日期'),
@@ -78,7 +90,7 @@ export const LEGACY_FACT_FIELDS: readonly LegacyFactField[] = [
   text('notaryOffice', 'legacyNotaryOffice', '公证处'),
   text('senderName', 'legacySenderName', '寄件人'),
   text('senderPhone', 'legacySenderPhone', '寄件电话'),
-  textarea('senderAddress', 'legacySenderAddress', '寄件地址'),
+  text('senderAddress', 'legacySenderAddress', '寄件地址', 500),
   text('senderTracking', 'legacySenderTracking', '快递单号', 500),
   date('forensicsOpenOn', 'legacyForensicsOpenOn', '取证立案日'),
   date('forensicsConfirmOn', 'legacyForensicsConfirmOn', '取证确认日'),

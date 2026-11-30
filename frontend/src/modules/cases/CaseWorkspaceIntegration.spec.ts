@@ -3126,20 +3126,11 @@ describe('UI002 real case workspace host', () => {
     const submitted = api.updateCaseSectionEdits.mock.calls[0]![1] as {
       fields: Record<string, string | null>;
     };
-    expect(Object.keys(submitted.fields).sort()).toEqual(
-      [
-        'judgmentResult',
-        'judgmentDate',
-        'judgmentEffectiveOn',
-        'judgmentAmount',
-        'secondJudgmentResult',
-        'secondJudgmentDate',
-        'secondJudgmentEffectiveOn',
-        'finalJudgmentAmount',
-        'judgmentRemark',
-      ].sort(),
-    );
+    // 只提交改动过的字段：没动过的键不下发，避免把取不到初值的字段写成 null。
+    expect(Object.keys(submitted.fields)).toEqual(['judgmentAmount']);
+    expect(submitted.fields.judgmentAmount).toBe('1500');
     expect(submitted.fields).not.toHaveProperty('executionNo');
+    expect(submitted.fields).not.toHaveProperty('judgmentRemark');
   });
   it('places the density class on the actual teleported drawer root', async () => {
     const item = structuredClone(baseItem);

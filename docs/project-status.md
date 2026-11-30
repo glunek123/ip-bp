@@ -10,6 +10,12 @@
 - **验证**：`pnpm check:fast:prepared` 通过；Backend `case-section-inline-edit.service.spec.ts`（8/8）与 `case-legacy-facts.service.spec.ts`（9/9）；Frontend cases/leads/settlements/calendar 共 114 文件、1872 通过；新增集成用例覆盖「判决卡原位编辑只提交本卡字段」。
 - **操作记录展示（`fa183724`）**：新增只读接口 `GET /api/v1/cases/:id/section-edits`（仅内部账号，走 `case.read` 授权），返回卡片更正留痕；时间线按「【卡片更正·判决信息】运营甲 修改内容「改前 → 改后」（原因）」渲染。
 - **自查修复（`0c732df0`）**：金额比较按两位小数归一（Prisma Decimal 的 `1500.5` 与文本 `1500.50` 视为同值，避免每次保存都产生假变更）；卡片编辑器只在卡片切换或服务端值真的变化时重置草稿，页面刷新不再抹掉正在输入的内容。
+- **独立审查发现并修复**：
+  - P0：`submitRegisterOn` 在共享字段表里被当成文本解析，但对应列是 `date`，保存会整单失败 —— 改回日期解析并补回归用例。
+  - P0：卡片保存整段全量提交，取不到初值的键会被写成 null 覆盖库里已有值 —— 前端改为**只提交改动过的字段**，没有改动直接提示「没有需要保存的改动」。
+  - P1：外部身份拦截补上公证处账号（`notaryOfficeId`），写接口与只读留痕接口一致。
+  - P1：金额按 `NUMERIC(16,2)` 的真实容量收紧到 14 位整数（超出直接 400，不再等数据库报错）；`legacy_customer_settlement`／`legacy_lawyer_settlement`／`legacy_sender_address` 的长度按库内实际 varchar(500) 收紧。
+  - P2：先比对再写，提交值与库内一致时不再执行 UPDATE，也不写空审计。
 - **未完成／待办**：新增迁移需在部署时由 `prisma migrate deploy` 落库（本地 Docker 未启动，未在本地库验证）；本地 `filing-court.service.spec.ts`（立案法院省份断言）与 `case-early-archive-origin-migration.spec.ts`（需要测试库）为既有问题/环境原因，与本轮改动无关。
 
 

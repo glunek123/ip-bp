@@ -58,7 +58,12 @@ export class CaseSectionInlineEditService {
   ) {}
 
   private async authorizeCaseEdit(actor: ActorContext, caseId: string) {
-    if (actor.lawyerAccountId || actor.clientCustomerId)
+    // 内部账号才能更正案件卡片；律师端、客户端、公证处端一律拒绝。
+    if (
+      actor.lawyerAccountId ||
+      actor.clientCustomerId ||
+      actor.notaryOfficeId
+    )
       throw new ForbiddenException({ code: 'CASE_ACTION_FORBIDDEN' });
     const found = await this.db.case.findFirst({
       where: { id: caseId, departmentId: actor.departmentId },
@@ -87,7 +92,12 @@ export class CaseSectionInlineEditService {
     actor: ActorContext,
     caseId: string,
   ): Promise<CaseSectionEditRecord[]> {
-    if (actor.lawyerAccountId || actor.clientCustomerId)
+    // 内部账号才能更正案件卡片；律师端、客户端、公证处端一律拒绝。
+    if (
+      actor.lawyerAccountId ||
+      actor.clientCustomerId ||
+      actor.notaryOfficeId
+    )
       throw new ForbiddenException({ code: 'CASE_ACTION_FORBIDDEN' });
     const found = await this.db.case.findFirst({
       where: { id: caseId, departmentId: actor.departmentId },
@@ -203,8 +213,8 @@ export class CaseSectionInlineEditService {
           columns.map((column) => [column, true]),
         ) as unknown as Prisma.CaseSelect,
       })) as unknown as Record<string, unknown> | null;
-      await tx.case.update({ where: { id: caseId }, data });
 
+      // 先比对再写：没有实际变化就不落库，也不写空审计。
       const changes: LegacyFactChange[] = [];
       for (const [key] of submitted) {
         const field = LEGACY_FACT_FIELD_BY_KEY.get(key);
@@ -216,6 +226,8 @@ export class CaseSectionInlineEditService {
       }
       if (changes.length === 0)
         return { id: caseId, updatedCount: 0, auditEventId: null };
+
+      await tx.case.update({ where: { id: caseId }, data });
 
       const audit = await tx.auditEvent.create({
         data: {

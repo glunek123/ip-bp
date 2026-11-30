@@ -281,4 +281,58 @@ describe('CaseSectionInlineEditService', () => {
       service.list({ ...actor, lawyerAccountId: 'lawyer-1' }, 'case-1'),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
+  it('rejects notary office accounts as external identities', async () => {
+    const { service } = createService();
+    await expect(
+      service.update(
+        { ...actor, notaryOfficeId: 'office-1' },
+        'case-1',
+        { section: 'judgment', fields: { judgmentRemark: '备注' } },
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      service.list({ ...actor, notaryOfficeId: 'office-1' }, 'case-1'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('parses the submit date as a date instead of free text', async () => {
+    const { db, tx, service } = createService();
+    allowCase(db);
+    await service.update(actor, 'case-1', {
+      section: 'case-info',
+      fields: { submitRegisterOn: '2026-03-04' },
+    });
+    expect(tx.case.update).toHaveBeenCalledWith({
+      where: { id: 'case-1' },
+      data: { legacySubmitRegisterOn: new Date('2026-03-04T00:00:00.000Z') },
+    });
+  });
+
+  it('rejects an amount that does not fit the numeric column', async () => {
+    const { db, service } = createService();
+    allowCase(db);
+    await expect(
+      service.update(actor, 'case-1', {
+        section: 'judgment',
+        fields: { judgmentAmount: '123456789012345' },
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('does not write anything when the submitted values are unchanged', async () => {
+    const { db, tx, service } = createService();
+    allowCase(db);
+    tx.case.findUnique.mockResolvedValueOnce({
+      legacyJudgmentRemark: '原备注',
+    });
+
+    const result = await service.update(actor, 'case-1', {
+      section: 'judgment',
+      fields: { judgmentRemark: '原备注' },
+    });
+
+    expect(result.updatedCount).toBe(0);
+    expect(tx.case.update).not.toHaveBeenCalled();
+    expect(tx.auditEvent.create).not.toHaveBeenCalled();
+  });
 });

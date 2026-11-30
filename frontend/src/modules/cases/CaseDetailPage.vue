@@ -1203,11 +1203,19 @@ async function saveLegacyFacts(payload: {
   legacySaving.value = true;
   legacyError.value = '';
   try {
-    // 只提交当前卡片负责的字段，避免用空值覆盖其它卡片的补充信息。
+    // 只提交「改动过」的字段：
+    // 1) 不会跨卡片清空其它卡片的补充信息；
+    // 2) 取不到初值的键不会被整段写成 null，避免覆盖库里已有值。
+    const initial = legacyFactsInitial.value;
     const fields: Record<string, string | null> = {};
     for (const key of caseLegacyFactKeys(section)) {
       const value = (payload.values[key] ?? '').trim();
+      if (value === (initial[key] ?? '').trim()) continue;
       fields[key] = value === '' ? null : value;
+    }
+    if (Object.keys(fields).length === 0) {
+      legacyError.value = '没有需要保存的改动。';
+      return;
     }
     await updateCaseSectionEdits(current.id, {
       section,
