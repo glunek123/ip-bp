@@ -106,6 +106,22 @@ export function workspaceDate(value: string | null): string {
     hour12: false,
   }).format(new Date(value));
 }
+const EMPTY_FIELD_VALUES = new Set([
+  '未登记',
+  '未记录',
+  '未填写',
+  '未提供',
+  '暂无',
+  '无',
+]);
+
+export function isEmptyFieldValue(value: string | null | undefined): boolean {
+  if (value === null || value === undefined) return true;
+  const text = value.trim();
+  if (text.length === 0) return true;
+  return EMPTY_FIELD_VALUES.has(text);
+}
+
 function field(
   label: string,
   value: string | null,
@@ -157,7 +173,7 @@ function files(label: string, items: readonly CaseFile[]): WorkspaceField[] {
 function actor(id: string | undefined): WorkspaceField[] {
   return id
     ? [
-        field('记录人', '姓名未提供；真实账号标识见关联详情'),
+        field('记录人', null),
         { ...field('记录人标识', id), technical: true },
       ]
     : [];
@@ -716,7 +732,7 @@ export function buildCaseWorkspaceEvents(
     const recorder = event.fields.find((value) => value.label === '记录人');
     if (recorder)
       recorder.value =
-        recorderNames.get(recorderId) ?? '姓名未记录；真实账号标识见关联详情';
+        recorderNames.get(recorderId) ?? '未登记';
   }
   return events.sort((left, right) => {
     const byTime =
@@ -769,6 +785,80 @@ function eventGroup(event: WorkspaceEvent, latest: boolean): WorkspaceGroup {
     fields,
     ...(!latest ? { historical: true } : {}),
   };
+}
+
+/** 顶部速览条：不展开任何卡片也能看到的关键字段。 */
+export type WorkspaceGlance = {
+  key: string;
+  label: string;
+  value: string;
+};
+
+function claimAmountText(item: CaseDetail): string {
+  if (item.filingSubmission?.claimAmount != null)
+    return money('标的额（万元）', 'KNOWN', item.filingSubmission.claimAmount, '万元')
+      .value;
+  if (item.complaintConfirmation)
+    return money(
+      '标的额（万元）',
+      item.complaintConfirmation.amountState,
+      item.complaintConfirmation.amount,
+      '万元',
+    ).value;
+  if (item.complaint)
+    return money(
+      '标的额（万元）',
+      item.complaint.amountState,
+      item.complaint.amount,
+      '万元',
+    ).value;
+  return '未登记';
+}
+
+export function buildCaseWorkspaceGlance(item: CaseDetail): WorkspaceGlance[] {
+  const judge = item.judgeName ?? null;
+  const lawyer = item.lawyers[0]?.fullName ?? null;
+  const claim = item.judgment?.current?.judgmentAmount ?? null;
+  const closed = item.closure?.current?.closeAmt ?? null;
+  return [
+    {
+      key: 'parties',
+      label: '客户／权利主体',
+      value: `${item.customer.name}／${item.rightsHolder.name}`,
+    },
+    {
+      key: 'defendant',
+      label: '第一被告／来源线索',
+      value: `${item.defendants[0]?.name ?? '未登记'}／${
+        item.sourceLead?.businessNo ?? '未登记'
+      }`,
+    },
+    {
+      key: 'court',
+      label: '法院／案号',
+      value: `${item.courtName ?? '未登记'}／${item.courtCaseNo ?? '未登记'}`,
+    },
+    { key: 'claim', label: '标的额（万元）', value: claimAmountText(item) },
+    {
+      key: 'handler',
+      label: '承办法官／承办律师',
+      value: `${judge ?? '未登记'}／${lawyer ?? '未登记'}`,
+    },
+    {
+      key: 'money',
+      label: '判赔／结案金额',
+      value: `${claim ?? '未登记'}／${closed ?? '未登记'}`,
+    },
+  ];
+}
+
+/** 每张卡片的已填字段数（空值不计入），用于快速定位胶囊的角标。 */
+export function countFilledFields(section: WorkspaceSection): number {
+  const fields = [
+    ...section.summary,
+    ...section.groups.flatMap((group) => group.fields),
+  ];
+  return fields.filter((field) => !isEmptyFieldValue(field.value)).length;
 }
 
 export function buildCaseWorkspaceSections(

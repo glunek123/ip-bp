@@ -121,16 +121,17 @@ describe('CaseWorkspaceSection', () => {
     expect(wrapper.get('.case-workspace-section__header').text()).not.toContain(
       '本栏没有可办理的登记命令，只读',
     );
-    const hint = wrapper.get(`#${edit.attributes('aria-describedby')}`);
-    expect(hint.text()).toBe('本栏没有可办理的登记命令，只读');
-    expect(hint.isVisible()).toBe(true);
+    // 不可用原因收进按钮 title，卡片正文不再常驻占位小字。
+    expect(edit.attributes('title')).toBe('本栏没有可办理的登记命令，只读');
+    expect(
+      wrapper.get('.case-workspace-section__body').text(),
+    ).not.toContain('本栏没有可办理的登记命令，只读');
     edit.element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(wrapper.emitted('edit')).toBeUndefined();
     await wrapper.get('.case-workspace-section__toggle').trigger('click');
     expect(wrapper.get('.case-workspace-section__body').isVisible()).toBe(
       false,
     );
-    expect(hint.isVisible()).toBe(false);
   });
 
   it('uses the explicit timeline label without manufacturing a generic action', async () => {

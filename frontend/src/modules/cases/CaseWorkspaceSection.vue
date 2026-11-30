@@ -12,8 +12,22 @@ const props = withDefaults(
     defaultExpanded?: boolean;
     /** 卡片进入编辑态：自动展开，避免编辑区渲染在折叠内容里看不见。 */
     editing?: boolean;
+    /** 外部受控展开：定位胶囊与全部展开／收起使用。 */
+    expanded?: boolean | null;
+    /** 定位命中高亮。 */
+    highlight?: boolean;
+    /** 已填／总字段数，用于卡片标题的紧凑角标。 */
+    filledCount?: number | null;
+    totalCount?: number | null;
   }>(),
-  { defaultExpanded: true, editing: false },
+  {
+    defaultExpanded: true,
+    editing: false,
+    expanded: null,
+    highlight: false,
+    filledCount: null,
+    totalCount: null,
+  },
 );
 const emit = defineEmits<{ edit: [sectionKey: SectionKey] }>();
 const expanded = ref(props.defaultExpanded !== false);
@@ -22,7 +36,19 @@ const id = useId();
 watch(
   () => props.contextKey,
   () => {
-    expanded.value = props.defaultExpanded !== false;
+    expanded.value =
+      props.expanded === null || props.expanded === undefined
+        ? props.defaultExpanded !== false
+        : props.expanded;
+  },
+  { flush: 'sync' },
+);
+
+watch(
+  () => props.expanded,
+  (value) => {
+    if (value === null || value === undefined) return;
+    expanded.value = value;
   },
   { flush: 'sync' },
 );
@@ -41,7 +67,11 @@ function edit(): void {
 </script>
 
 <template>
-  <section class="case-workspace-section" :data-section="sectionKey">
+  <section
+    class="case-workspace-section"
+    :class="{ 'case-workspace-section--highlight': highlight }"
+    :data-section="sectionKey"
+  >
     <div class="case-workspace-section__header">
       <h2 class="case-workspace-section__title">
         <button
@@ -56,6 +86,14 @@ function edit(): void {
             {{ expanded ? '−' : '+' }}
           </span>
           {{ title }}
+          <span
+            v-if="filledCount !== null && totalCount !== null"
+            class="case-workspace-section__count"
+            :class="{ 'case-workspace-section__count--empty': filledCount === 0 }"
+            :data-test="`section-count-${sectionKey}`"
+          >
+            已填 {{ filledCount }}/{{ totalCount }}
+          </span>
         </button>
       </h2>
       <div class="case-workspace-section__tools">
@@ -66,7 +104,6 @@ function edit(): void {
           :disabled="!action.enabled"
           :title="action.enabled ? '' : action.hint || '当前不可编辑'"
           :aria-label="`${title}：${actionLabel ?? action.label}`"
-          :aria-describedby="action.hint ? `${id}-hint` : undefined"
           @click="edit"
         >
           {{ actionLabel ?? action.label }}
@@ -80,13 +117,6 @@ function edit(): void {
       role="region"
       :aria-labelledby="`${id}-toggle`"
     >
-      <p
-        v-if="action.hint"
-        :id="`${id}-hint`"
-        class="case-workspace-field__help"
-      >
-        {{ action.hint }}
-      </p>
       <slot />
     </div>
   </section>

@@ -695,16 +695,16 @@ async function download(row: FileRow | CatalogFile): Promise<void> {
     >
     <p v-if="downloadMessage" role="alert">{{ downloadMessage }}</p>
     <template v-if="catalog">
-      <p data-test="case-file-version-count">
-        本案可读文件共
-        {{ catalogVersionCount }}
-        个材料版本（含其他材料与历史，按材料和版本去重）<template
+      <p
+        class="case-workspace-files__count"
+        data-test="case-file-version-count"
+      >
+        共 {{ catalogVersionCount }} 份文件<template
           v-if="catalog.summary && catalog.summary.legacyCount > 0"
         >
-        ；历史迁移附件
-        {{ catalog.summary.legacyCount }} 份（系统材料
-        {{ catalog.summary.materialCount }} 份）</template
-        >。
+          · 系统 {{ catalog.summary.materialCount }} · 历史
+          {{ catalog.summary.legacyCount }}</template
+        >
       </p>
       <div class="case-file-actions">
         <label
@@ -730,9 +730,29 @@ async function download(row: FileRow | CatalogFile): Promise<void> {
           v-for="group in catalog.groups"
           :key="group.id"
           class="case-file-group"
+          :class="{
+            'case-file-group--empty':
+              !availableGroupFiles(group.files).length &&
+              !legacyFilesOf(group).length,
+          }"
           :data-test="`file-group-${group.id}`"
         >
-          <h3>{{ group.name }}</h3>
+          <h3>
+            {{ group.name }}
+            <span
+              v-if="
+                availableGroupFiles(group.files).length ||
+                legacyFilesOf(group).length
+              "
+              class="case-file-group__count"
+              :data-test="`file-group-count-${group.id}`"
+            >
+              {{
+                availableGroupFiles(group.files).length +
+                legacyFilesOf(group).length
+              }}
+            </span>
+          </h3>
           <p
             v-if="
               !availableGroupFiles(group.files).length &&
@@ -938,11 +958,6 @@ async function download(row: FileRow | CatalogFile): Promise<void> {
         >
           <summary>来源与版本详情</summary>
           <p>关联用途：{{ row.sources.join('；') }}</p>
-          <p>材料标识：{{ row.materialId }}</p>
-          <p>版本标识：{{ row.contentVersionId }}</p>
-          <p v-if="row.technicalSources.length">
-            关联记录标识：{{ row.technicalSources.join('；') }}
-          </p>
           <p>文件类型：{{ row.mimeType }}</p>
         </details>
         <ElButton
@@ -1008,8 +1023,31 @@ async function download(row: FileRow | CatalogFile): Promise<void> {
 }
 .case-file-groups {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+
+@media (max-width: 1023px) {
+  .case-file-groups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.case-file-group__count {
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--color-surface-2);
+  color: var(--color-ink-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 空分类收矮为单行，避免 16 张空卡占满一屏。 */
+.case-file-group--empty {
+  min-height: 44px;
+  border-style: dashed;
+  opacity: 0.75;
 }
 .case-file-group {
   border: 1px solid var(--el-border-color);

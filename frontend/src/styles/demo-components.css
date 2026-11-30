@@ -304,8 +304,20 @@
 .demo-form-grid,
 .demo-detail-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--s-4);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 16px;
+}
+
+@media (max-width: 1279px) {
+  .demo-detail-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1023px) {
+  .demo-detail-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .demo-form-grid > label,
@@ -450,8 +462,6 @@
 
 .demo-detail-grid > div {
   min-width: 0;
-  padding: 0 0 var(--s-4);
-  border-bottom: 1px solid var(--color-hairline);
 }
 
 .demo-detail-grid dt {
@@ -464,7 +474,18 @@
 .demo-detail-grid dd {
   margin: 0;
   overflow-wrap: anywhere;
+  word-break: break-word;
   color: var(--color-ink);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 空值弱化：与工作区同一口径。 */
+.demo-detail-grid dd.field-value--empty {
+  color: var(--color-ink-subtle);
+  font-weight: 400;
 }
 
 .detail-grid__wide {

@@ -44,6 +44,11 @@ import {
   onBeforeRouteUpdate,
 } from 'vue-router';
 import { ElButton } from 'element-plus/es/components/button/index.mjs';
+import {
+  ElDropdown,
+  ElDropdownItem,
+  ElDropdownMenu,
+} from 'element-plus/es/components/dropdown/index.mjs';
 import { ElDrawer } from 'element-plus/es/components/drawer/index.mjs';
 import { ElInput } from 'element-plus/es/components/input/index.mjs';
 import { ApiError, type RequestOptions } from '../../api/http';
@@ -95,9 +100,14 @@ import type {
 } from './case-workspace-contract';
 import {
   buildCaseWorkspaceEvents,
+  buildCaseWorkspaceGlance,
   workspaceDate,
   type LeadState,
 } from './case-workspace-read-model';
+import {
+  displayValue,
+  isEmptyDisplay,
+} from '../../utils/display-value';
 import {
   updateCaseDisclosure,
   deleteCaseDisclosure,
@@ -837,6 +847,9 @@ const moreCommands = computed(() =>
   ),
 );
 const sectionEdits = ref<CaseSectionEditRecord[]>([]);
+const glance = computed(() =>
+  item.value ? buildCaseWorkspaceGlance(item.value) : [],
+);
 const timelineEvents = computed(() =>
   item.value
     ? buildCaseWorkspaceEvents(
@@ -846,6 +859,33 @@ const timelineEvents = computed(() =>
       )
     : [],
 );
+/** 顶栏「更多操作」下拉统一处理。 */
+async function onWorkspaceCommand(command: string): Promise<void> {
+  if (command === 'refresh') {
+    await load();
+    return;
+  }
+  if (command === 'delete') {
+    removeOpen.value = true;
+    return;
+  }
+  if (command === 'handling-groups') {
+    await router.push(handlingGroupsTo.value);
+    return;
+  }
+  if (command.startsWith('recover:')) {
+    const id = command.slice('recover:'.length);
+    const target = recordRecovery.value.commands.find(
+      (entry) => entry.id === id,
+    );
+    if (target) openCommand(target, true);
+    return;
+  }
+  const target = [...moreCommands.value, ...recordRegistrationCommands.value]
+    .find((entry) => entry.id === command);
+  if (target) openCommand(target);
+}
+
 function openCommand(command: WorkspaceCommand, editing = false): void {
   if (routineEditing.value || routineSaving.value) return;
   const permitted = editing
@@ -3240,68 +3280,69 @@ onBeforeUnmount(() => {
             @click="preservationOpen = true"
             >保全</ElButton
           >
-          <ElButton
-            type="danger"
-            plain
-            data-test="case-delete"
-            :disabled="routineEditing || routineSaving || additionalActionBusy"
-            @click="removeOpen = true"
-            >删除</ElButton
+          <ElDropdown
+            trigger="click"
+            :teleported="false"
+            :disabled="
+              routineEditing || routineSaving || additionalActionBusy
+            "
+            @command="onWorkspaceCommand"
           >
-          <details
-            v-if="moreCommands.length > 0"
-            data-test="workspace-more-actions"
-          >
-            <summary>更多操作</summary>
-            <ElButton
-              v-for="command in moreCommands"
-              :key="command.id"
-              :type="command.label.startsWith('撤销') ? 'danger' : 'default'"
-              plain
-              :disabled="
-                routineEditing || routineSaving || additionalActionBusy
-              "
-              :data-command="command.id"
-              @click="openCommand(command)"
-              >{{ command.label }}</ElButton
-            >
-          </details>
-          <template v-if="item.stage !== 'WAITING_ARCHIVE'">
-            <ElButton
-              v-for="command in recordRegistrationCommands"
-              :key="command.id"
-              plain
-              :disabled="
-                routineEditing || routineSaving || additionalActionBusy
-              "
-              data-test="workspace-record-registration"
-              @click="openCommand(command)"
-              >登记二审受理信息</ElButton
-            >
-          </template>
-          <ElButton
-            v-if="item.stage !== 'WAITING_ARCHIVE'"
-            plain
-            data-test="case-refresh"
-            :loading="refreshing"
-            :disabled="additionalActionBusy"
-            @click="load"
-            >刷新</ElButton
-          >
-          <RouterLink
-            v-if="item.stage !== 'WAITING_ARCHIVE'"
-            :to="handlingGroupsTo"
-            data-test="case-handling-groups-entry"
-            >案件系列</RouterLink
-          >
-          <ElButton
-            v-for="command in recordRecovery.commands"
-            :key="command.id"
-            plain
-            :data-test="`recover-${command.id}`"
-            @click="openCommand(command, true)"
-            >核对{{ command.label }}原请求</ElButton
-          >
+            <ElButton plain data-test="workspace-more-actions">
+              更多操作
+            </ElButton>
+            <template #dropdown>
+              <ElDropdownMenu>
+                <ElDropdownItem
+                  v-for="command in moreCommands"
+                  :key="command.id"
+                  :command="command.id"
+                  :divided="command.label.startsWith('撤销')"
+                  :data-command="command.id"
+                  :data-test="`more-action-${command.id}`"
+                >
+                  {{ command.label }}
+                </ElDropdownItem>
+                <template v-if="item.stage !== 'WAITING_ARCHIVE'">
+                  <ElDropdownItem
+                    v-for="command in recordRegistrationCommands"
+                    :key="command.id"
+                    :command="command.id"
+                    divided
+                    data-test="workspace-record-registration"
+                  >
+                    登记二审受理信息
+                  </ElDropdownItem>
+                  <ElDropdownItem
+                    v-for="command in recordRecovery.commands"
+                    :key="command.id"
+                    :command="`recover:${command.id}`"
+                    :data-test="`recover-${command.id}`"
+                  >
+                    核对{{ command.label }}原请求
+                  </ElDropdownItem>
+                  <ElDropdownItem
+                    command="handling-groups"
+                    divided
+                    data-test="case-handling-groups-entry"
+                  >
+                    案件系列
+                  </ElDropdownItem>
+                  <ElDropdownItem command="refresh" data-test="case-refresh">
+                    刷新
+                  </ElDropdownItem>
+                </template>
+                <ElDropdownItem
+                  command="delete"
+                  divided
+                  class="case-workspace-danger"
+                  data-test="case-delete"
+                >
+                  删除
+                </ElDropdownItem>
+              </ElDropdownMenu>
+            </template>
+          </ElDropdown>
           <p v-if="recordRecovery.error" role="alert">
             {{ recordRecovery.error }}
           </p>
@@ -3370,6 +3411,21 @@ onBeforeUnmount(() => {
         </div>
       </template>
       <template #details>
+        <div class="case-workspace-glance" data-test="workspace-glance">
+          <div
+            v-for="entry in glance"
+            :key="entry.key"
+            class="case-workspace-glance__cell"
+          >
+            <span class="case-workspace-glance__label">{{ entry.label }}</span>
+            <span
+              class="case-workspace-glance__value"
+              :class="{ 'field-value--empty': isEmptyDisplay(entry.value) }"
+            >
+              {{ displayValue(entry.value) }}
+            </span>
+          </div>
+        </div>
         <CaseConsolidationTrace
           v-if="accessVerified && state === 'ready'"
           :case-id="item.id"

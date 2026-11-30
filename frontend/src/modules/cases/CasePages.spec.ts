@@ -1,3 +1,7 @@
+import {
+  clickMoreAction,
+  openMoreActions,
+} from './case-workspace-test-helpers';
 import { flushPromises, mount, config } from '@vue/test-utils';
 import type { Component } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
@@ -590,6 +594,7 @@ async function openWorkspaceCommands(wrapper: ReturnType<typeof mount>) {
     await primary.trigger('click');
     await flushPromises();
   }
+  await openMoreActions(wrapper);
   for (const button of wrapper.findAll('[data-command]')) {
     await button.trigger('click');
     await flushPromises();
@@ -1972,7 +1977,7 @@ describe('case pages', () => {
     );
     expect(api.confirmCaseComplaint).toHaveBeenCalledTimes(1);
 
-    await wrapper.get('[data-test="case-refresh"]').trigger('click');
+    await clickMoreAction(wrapper, 'case-refresh');
     await flushPromises();
 
     expect(wrapper.text()).toContain('诉状确认记录');
@@ -2026,7 +2031,7 @@ describe('case pages', () => {
         );
       const { wrapper } = await mountRoutedDetail('/cases/case-a');
 
-      await wrapper.get('[data-test="case-refresh"]').trigger('click');
+      await clickMoreAction(wrapper, 'case-refresh');
       await flushPromises();
 
       expect(api.getCase).toHaveBeenCalledTimes(2);

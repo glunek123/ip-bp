@@ -1,5 +1,12 @@
 <script setup lang="ts">
 
+import FieldValue from '../../components/FieldValue.vue';
+import {
+  ElDropdown,
+  ElDropdownItem,
+  ElDropdownMenu,
+} from 'element-plus/es/components/dropdown/index.mjs';
+import { displayValue, isEmptyDisplay } from '../../utils/display-value';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import {
   RouterLink,
@@ -126,6 +133,44 @@ const hasProcurementColumns = computed(() =>
   ),
 );
 
+const glance = computed(() => {
+  const current = matter.value;
+  if (!current) return [];
+  const legacy = current.legacyNotarization;
+  const certificate = current.certificateSummary;
+  const confirmedTotal = current.detailFacts
+    ? current.detailFacts.feeTotals.confirmedTotal === null
+      ? '尚未完整确认'
+      : `${current.detailFacts.feeTotals.confirmedTotal} 元`
+    : null;
+  return [
+    { key: 'shop', label: '店铺名', value: current.sourceSummary.shopName },
+    {
+      key: 'type',
+      label: '公证类型／平台',
+      value: legacy
+        ? `${legacy.type ? (legacyNotarizationTypeLabels[legacy.type] ?? legacy.type) : '—'}／${
+            legacy.platform
+              ? (legacyNotarizationPlatformLabels[legacy.platform] ??
+                legacy.platform)
+              : '—'
+          }`
+        : '—',
+    },
+    {
+      key: 'number',
+      label: '公证书编号',
+      value: certificate?.certificateNo ?? legacy?.number ?? null,
+    },
+    {
+      key: 'issued',
+      label: '出证日期',
+      value: certificate?.issuedAt ?? legacy?.issueOn ?? null,
+    },
+    { key: 'fees', label: '已确认费用总额', value: confirmedTotal ?? null },
+  ];
+});
+
 const workflowGuidance = computed(() => {
   const current = matter.value;
   if (!current) return { text: '' };
@@ -190,12 +235,12 @@ const workflowGuidance = computed(() => {
 function feeLabel(
   fee: NotaryMatterDetail['fees']['notary'] | undefined,
 ): string {
-  if (!fee) return '未登记';
+  if (!fee) return '—';
   return fee.state === 'KNOWN'
     ? `${fee.amount} 元`
     : fee.state === 'PENDING'
       ? '待定'
-      : '未登记';
+      : '—';
 }
 
 function formatTime(value: string): string {
@@ -717,6 +762,22 @@ function toggleLegacyEditor(): void {
   openLegacyEditor();
 }
 
+async function onNotaryCommand(command: string): Promise<void> {
+  if (command === 'refresh') {
+    await load();
+    return;
+  }
+  if (command === 'delete') {
+    removeReason.value = '';
+    removeError.value = '';
+    removeOpen.value = true;
+    return;
+  }
+  if (command === 'record-edit') {
+    await router.push({ hash: '#notary-record-edit' });
+  }
+}
+
 function openLegacyEditor() {
   void loadNotaryOffices();
   const d = matter.value?.legacyNotarization;
@@ -858,6 +919,25 @@ async function saveLegacyFields() {
             }}</span>
             <h1>{{ matter.businessNo }}</h1>
           </div>
+          <div
+            class="case-workspace-glance"
+            data-test="notary-glance"
+            style="flex: 1"
+          >
+            <div
+              v-for="entry in glance"
+              :key="entry.key"
+              class="case-workspace-glance__cell"
+            >
+              <span class="case-workspace-glance__label">{{ entry.label }}</span>
+              <span
+                class="case-workspace-glance__value"
+                :class="{ 'field-value--empty': isEmptyDisplay(entry.value) }"
+              >
+                {{ displayValue(entry.value) }}
+              </span>
+            </div>
+          </div>
           <ElButton
             v-if="matter.routineRevision !== undefined"
             data-test="edit-notary-routine"
@@ -871,44 +951,61 @@ async function saveLegacyFields() {
             @click="routineEditing = true"
             >编辑资料</ElButton
           >
-          <RouterLink
-            v-if="
-              matter.recordEdits?.evidence?.canCorrect ||
-              matter.recordEdits?.openingSender?.canCorrect
-            "
-            class="button-link"
-            data-test="edit-notary-record"
-            :to="{ hash: '#notary-record-edit' }"
-            >更正取证资料</RouterLink
-          >
-          <ElButton
-            data-test="refresh-matter"
-            text
+          <ElDropdown
+            trigger="click"
+            :teleported="false"
             :disabled="
               routineEditing ||
               routineSaving ||
               workflowState.requestState !== 'idle' ||
               (correctionPanel && !correctionPanel.canLeave())
             "
-            @click="load"
-            >刷新</ElButton
+            @command="onNotaryCommand"
           >
-          <ElButton
-            v-if="auth.session?.principalType === 'INTERNAL'"
-            type="danger"
-            plain
-            data-test="notary-delete"
-            :disabled="
-              routineEditing ||
-              routineSaving ||
-              workflowState.requestState !== 'idle'
-            "
-            @click="
-              removeReason = '';
-              removeError = '';
-              removeOpen = true;
-            "
-            >删除</ElButton
+            <ElButton plain data-test="notary-more-actions">更多操作</ElButton>
+            <template #dropdown>
+              <ElDropdownMenu>
+                <ElDropdownItem
+                  v-if="
+                    matter.recordEdits?.evidence?.canCorrect ||
+                    matter.recordEdits?.openingSender?.canCorrect
+                  "
+                  command="record-edit"
+                  data-test="edit-notary-record"
+                >
+                  更正取证资料
+                </ElDropdownItem>
+                <ElDropdownItem command="refresh" data-test="refresh-matter">
+                  刷新
+                </ElDropdownItem>
+                <ElDropdownItem
+                  v-if="auth.session?.principalType === 'INTERNAL'"
+                  command="delete"
+                  divided
+                  class="case-workspace-danger"
+                  data-test="notary-delete"
+                >
+                  删除
+                </ElDropdownItem>
+              </ElDropdownMenu>
+            </template>
+          </ElDropdown>
+        </div>
+        <div class="notary-head-links" data-test="notary-workflow">
+          <span class="notary-head-links__text">{{ workflowGuidance.text }}</span>
+          <RouterLink
+            v-if="workflowGuidance.anchor"
+            class="button-link"
+            data-test="notary-workflow-action"
+            :to="{ hash: `#${workflowGuidance.anchor}` }"
+            >{{ workflowGuidance.action }}</RouterLink
+          >
+          <RouterLink
+            v-if="matter.linkedCase"
+            class="button-link"
+            data-test="linked-case"
+            :to="`/cases/${matter.linkedCase.id}`"
+            >关联案件 {{ matter.linkedCase.businessNo }}</RouterLink
           >
         </div>
         <section
@@ -938,20 +1035,6 @@ async function saveLegacyFields() {
           >
         </section>
         <section
-          class="demo-card demo-card--pad"
-          data-test="notary-case-summary"
-        >
-          <h2 class="form-section-title">流程推进与诉讼流转</h2>
-          <p data-test="notary-workflow">{{ workflowGuidance.text }}</p>
-          <RouterLink
-            v-if="workflowGuidance.anchor"
-            data-test="notary-workflow-action"
-            :to="{ hash: `#${workflowGuidance.anchor}` }"
-            >{{ workflowGuidance.action }}</RouterLink
-          >
-          <p v-if="!matter.linkedCase">暂无可见案件</p>
-        </section>
-        <section
           v-if="matter.detailFacts"
           class="demo-card demo-card--pad notary-fact-card"
           data-test="notary-source-facts"
@@ -976,7 +1059,7 @@ async function saveLegacyFields() {
                     ? (legacyNotarizationTypeLabels[
                         matter.legacyNotarization.type
                       ] ?? matter.legacyNotarization.type)
-                    : '未登记'
+                    : '—'
                 }}
               </dd></div>
             <div><dt>公证平台</dt><dd>
@@ -985,20 +1068,20 @@ async function saveLegacyFields() {
                     ? (legacyNotarizationPlatformLabels[
                         matter.legacyNotarization.platform
                       ] ?? matter.legacyNotarization.platform)
-                    : '未登记'
+                    : '—'
                 }}
               </dd></div>
-            <div><dt>公证书号</dt><dd class="mono">{{ matter.legacyNotarization.number || '未登记' }}</dd></div>
-            <div><dt>公证处</dt><dd>{{ matter.legacyNotarization.office || '未登记' }}</dd></div>
-            <div><dt>材料上传日</dt><dd class="mono">{{ matter.legacyNotarization.uploadOn || '未登记' }}</dd></div>
-            <div><dt>取证开箱日</dt><dd class="mono">{{ matter.legacyNotarization.openOn || '未登记' }}</dd></div>
-            <div><dt>取证确认日</dt><dd class="mono">{{ matter.legacyNotarization.confirmOn || '未登记' }}</dd></div>
-            <div><dt>取证审核日</dt><dd class="mono">{{ matter.legacyNotarization.approveOn || '未登记' }}</dd></div>
-            <div><dt>出证日期</dt><dd class="mono">{{ matter.legacyNotarization.issueOn || '未登记' }}</dd></div>
-            <div><dt>寄件人</dt><dd>{{ matter.legacyNotarization.senderName || '未登记' }}</dd></div>
-            <div><dt>寄件电话</dt><dd class="mono">{{ matter.legacyNotarization.senderPhone || '未登记' }}</dd></div>
-            <div><dt>寄件快递单号</dt><dd class="mono">{{ matter.legacyNotarization.senderTracking || '未登记' }}</dd></div>
-            <div class="detail-grid__wide"><dt>寄件地址</dt><dd>{{ matter.legacyNotarization.senderAddress || '未登记' }}</dd></div>
+            <div><dt>公证书号</dt><dd class="mono"><FieldValue :value="matter.legacyNotarization.number || '—'" /></dd></div>
+            <div><dt>公证处</dt><dd><FieldValue :value="matter.legacyNotarization.office || '—'" /></dd></div>
+            <div><dt>材料上传日</dt><dd class="mono"><FieldValue :value="matter.legacyNotarization.uploadOn || '—'" /></dd></div>
+            <div><dt>取证开箱日</dt><dd class="mono"><FieldValue :value="matter.legacyNotarization.openOn || '—'" /></dd></div>
+            <div><dt>取证确认日</dt><dd class="mono"><FieldValue :value="matter.legacyNotarization.confirmOn || '—'" /></dd></div>
+            <div><dt>取证审核日</dt><dd class="mono"><FieldValue :value="matter.legacyNotarization.approveOn || '—'" /></dd></div>
+            <div><dt>出证日期</dt><dd class="mono"><FieldValue :value="matter.legacyNotarization.issueOn || '—'" /></dd></div>
+            <div><dt>寄件人</dt><dd><FieldValue :value="matter.legacyNotarization.senderName || '—'" /></dd></div>
+            <div><dt>寄件电话</dt><dd class="mono"><FieldValue :value="matter.legacyNotarization.senderPhone || '—'" /></dd></div>
+            <div><dt>寄件快递单号</dt><dd class="mono"><FieldValue :value="matter.legacyNotarization.senderTracking || '—'" /></dd></div>
+            <div class="detail-grid__wide"><dt>寄件地址</dt><dd><FieldValue :value="matter.legacyNotarization.senderAddress || '—'" /></dd></div>
             <div class="detail-grid__wide"><dt>取证审核意见</dt><dd>
                 {{
                   translateLegacy(
@@ -1165,7 +1248,7 @@ async function saveLegacyFields() {
             <div>
               <dt>店铺 ID（当前线索资料）</dt>
               <dd class="mono">
-                {{ matter.detailFacts.source.shopExternalId.value || '未登记' }}
+                {{ matter.detailFacts.source.shopExternalId.value || '—' }}
               </dd>
             </div>
             <div>
@@ -1215,7 +1298,7 @@ async function saveLegacyFields() {
                 {{
                   matter.detailFacts.source.infringements.values
                     .map((value) => leadInfringementTypeLabels[value])
-                    .join('、') || '未登记'
+                    .join('、') || '—'
                 }}
               </dd>
             </div>
@@ -1324,7 +1407,7 @@ async function saveLegacyFields() {
                 {{
                   matter.detailFacts?.source.shopExternalId.value ??
                   matter.sourceSummary.shopExternalId ??
-                  '未登记'
+                  '—'
                 }}
               </dd>
             </div>
@@ -1334,7 +1417,7 @@ async function saveLegacyFields() {
             </div>
             <div>
               <dt>取证日期</dt>
-              <dd class="mono">{{ matter.evidenceAt ?? '未登记' }}</dd>
+              <dd class="mono"><FieldValue :value="matter.evidenceAt ?? '—'" /></dd>
             </div>
             <div>
               <dt>开箱照片</dt>
@@ -1342,7 +1425,7 @@ async function saveLegacyFields() {
                 {{
                   matter.openingSummary
                     ? `${matter.openingSummary.photoCount} 张`
-                    : '未登记'
+                    : '—'
                 }}
               </dd>
             </div>
@@ -1352,7 +1435,7 @@ async function saveLegacyFields() {
                 {{
                   matter.openingSummary?.senderName ??
                   matter.legacyNotarization?.senderName ??
-                  '未登记'
+                  '—'
                 }}
               </dd>
             </div>
@@ -1362,7 +1445,7 @@ async function saveLegacyFields() {
                 {{
                   matter.openingSummary?.senderPhone ??
                   matter.legacyNotarization?.senderPhone ??
-                  '未登记'
+                  '—'
                 }}
               </dd>
             </div>
@@ -1372,7 +1455,7 @@ async function saveLegacyFields() {
                 {{
                   matter.openingSummary?.senderAddress ??
                   matter.legacyNotarization?.senderAddress ??
-                  '未登记'
+                  '—'
                 }}
               </dd>
             </div>
@@ -1543,46 +1626,10 @@ async function saveLegacyFields() {
                 <dd>{{ matter.fees.sample.amount }} 元</dd>
               </div>
             </dl>
-            <p v-if="matter.stage === 'ARCHIVED'">本事项已出证归档。</p>
           </template>
-          <template
-            v-else-if="
-              matter.legacyNotarization &&
-              (matter.legacyNotarization.number ||
-                matter.legacyNotarization.issueOn ||
-                matter.legacyNotarization.uploadOn)
-            "
-          >
-            <dl class="demo-detail-grid" data-test="notary-certificate-legacy">
-              <div>
-                <dt>历史公证书编号</dt>
-                <dd class="mono">
-                  {{ matter.legacyNotarization.number || '未登记' }}
-                </dd>
-              </div>
-              <div>
-                <dt>历史出证日期</dt>
-                <dd class="mono">
-                  {{ matter.legacyNotarization.issueOn || '未登记' }}
-                </dd>
-              </div>
-              <div>
-                <dt>历史上传日期</dt>
-                <dd class="mono">
-                  {{ matter.legacyNotarization.uploadOn || '未登记' }}
-                </dd>
-              </div>
-              <div>
-                <dt>公证处</dt>
-                <dd>
-                  {{
-                    matter.legacyNotarization.office || matter.notaryOffice.name
-                  }}
-                </dd>
-              </div>
-            </dl>
+          <template v-else>
+            <span class="field-value--empty">—</span>
           </template>
-          <p v-else>未登记公证书</p>
           <ul v-if="matter.certificateFiles.length">
             <li
               v-for="file in matter.certificateFiles"

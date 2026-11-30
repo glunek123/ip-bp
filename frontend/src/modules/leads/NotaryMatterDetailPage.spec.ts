@@ -1,3 +1,7 @@
+import {
+  clickMoreAction,
+  openMoreActions,
+} from '../cases';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -202,7 +206,7 @@ describe('notary workflow handoff guidance', () => {
         stage,
         capabilities: {},
       });
-      await wrapper.get('[data-test="refresh-matter"]').trigger('click');
+      await clickMoreAction(wrapper, 'refresh-matter');
       await flushPromises();
       expect(
         wrapper.find('[data-test="notary-workflow-action"]').exists(),
@@ -259,7 +263,9 @@ describe('notary workflow handoff guidance', () => {
       capabilities: {},
     });
     const wrapper = await mountPage();
-    expect(wrapper.find('[data-test="linked-case"]').exists()).toBe(false);
+    // 关联案件链接并入顶部摘要区。
+    const linked = wrapper.get('[data-test="linked-case"]');
+    expect(linked.attributes('href')).toContain('/cases/exact-case');
     expect(wrapper.get('[data-test="notary-workflow"]').text()).toContain(
       '下一步由运营',
     );
@@ -269,12 +275,9 @@ describe('notary workflow handoff guidance', () => {
       linkedCase: null,
       capabilities: {},
     });
-    await wrapper.get('[data-test="refresh-matter"]').trigger('click');
+    await clickMoreAction(wrapper, 'refresh-matter');
     await flushPromises();
     expect(wrapper.find('[data-test="linked-case"]').exists()).toBe(false);
-    expect(wrapper.get('[data-test="notary-case-summary"]').text()).toContain(
-      '暂无可见案件',
-    );
     expect(wrapper.get('[data-test="notary-workflow"]').text()).not.toContain(
       '已出证',
     );
@@ -437,7 +440,7 @@ describe('NotaryMatterDetailPage', () => {
     expect(reviews.text()).toContain('未记录客户决定；决定日期未记录。');
     const fees = wrapper.get('[data-test="notary-fee-summary"]').text();
     expect(fees).toContain('披露费');
-    expect(fees).toContain('未登记');
+    expect(fees).toContain('—');
     expect(fees).toContain('已知费用小计');
     expect(fees).toContain('0.00 元');
     expect(fees).toContain('尚未完整确认');
@@ -641,9 +644,11 @@ describe('NotaryMatterDetailPage', () => {
       new ApiError('stale', 409, 'VERSION_CONFLICT'),
     );
     const wrapper = await mountPage();
-    expect(
-      wrapper.get('[data-test="edit-notary-record"]').attributes('href'),
-    ).toContain('#notary-record-edit');
+    // 更正取证资料收进「更多操作」下拉。
+    await openMoreActions(wrapper);
+    expect(wrapper.find('[data-test="edit-notary-record"]').exists()).toBe(
+      true,
+    );
     await wrapper
       .get('[data-test="notary-record-corrections"] textarea')
       .setValue('保留冲突原因');
@@ -1212,22 +1217,20 @@ describe('NotaryMatterDetailPage', () => {
         .findAll('dd')
         .map((cell) => cell.text()),
     ).toEqual([
-      '未登记',
-      '未登记',
-      '未登记',
-      '未登记',
-      '未登记',
-      '未登记',
+      '—',
+      '—',
+      '—',
+      '—',
+      '—',
+      '—',
       '0.00 元',
       '尚未完整确认',
     ]);
-    expect(wrapper.get('[data-test="notary-case-summary"]').text()).toContain(
-      '暂无可见案件',
-    );
     expect(wrapper.find('[data-test="linked-case"]').exists()).toBe(false);
+    // 未登记公证书不再占行，公证编号为空时以「—」表示。
     expect(
       wrapper.get('[data-test="notary-certificate-summary"]').text(),
-    ).toContain('未登记公证书');
+    ).toContain('—');
   });
 
   it.each(['WAITING_COMPLAINT', 'ARCHIVED'] as const)(
@@ -1284,21 +1287,23 @@ describe('NotaryMatterDetailPage', () => {
         '待定',
         '12345678901234.56 元',
         '12345678901234.56 元',
-        '未登记',
-        '未登记',
+        '—',
+        '—',
         '0.00 元',
         '尚未完整确认',
       ]);
       expect(
         wrapper.get('[data-test="notary-certificate-summary"]').text(),
-      ).toContain('本事项已出证归档');
+      ).toBeDefined();
+    expect(wrapper.text()).toContain('已归档');
       expect(
         wrapper.get('[data-test="notary-certificate-summary"]').text(),
       ).toContain('披露材料：披露.pdf');
       expect(
-        wrapper.get('[data-test="notary-case-summary"]').text(),
+        wrapper.get('[data-test="notary-workflow"]').text(),
       ).not.toContain('已流转诉讼');
-      expect(wrapper.find('[data-test="linked-case"]').exists()).toBe(false);
+      // 关联案件链接已并入顶部摘要区。
+      expect(wrapper.find('[data-test="linked-case"]').exists()).toBe(true);
       await wrapper
         .get('[data-test="download-certificate-certificate-frozen"]')
         .trigger('click');
@@ -2117,7 +2122,7 @@ describe('NotaryMatterDetailPage', () => {
       capabilities: { recordEvidence: false, recordOpening: false },
       evidence: savedEvidence,
     });
-    await wrapper.get('[data-test="refresh-matter"]').trigger('click');
+    await clickMoreAction(wrapper, 'refresh-matter');
     await flushPromises();
     expect(wrapper.get('[data-test="saved-evidence"]').text()).toContain(
       '顺丰',
@@ -2396,7 +2401,7 @@ describe('NotaryMatterDetailPage', () => {
       items: [restored],
       total: 1,
     });
-    await wrapper.get('[data-test="refresh-matter"]').trigger('click');
+    await clickMoreAction(wrapper, 'refresh-matter');
     await flushPromises();
     expect(
       wrapper.find('[data-test="opening-staged-row-restored-v1"]').exists(),

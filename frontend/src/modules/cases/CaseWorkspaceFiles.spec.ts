@@ -201,7 +201,7 @@ describe('CaseWorkspaceFiles', () => {
     await flushPromises();
     expect(
       wrapper.get('[data-test="case-file-version-count"]').text(),
-    ).toContain('共 1 个材料版本');
+).toContain('共 1 份文件');
     await wrapper.get('.case-file-other summary').trigger('click');
     await wrapper.get('.case-file-other input[type="checkbox"]').setValue(true);
     const createUrl = vi
@@ -395,8 +395,10 @@ describe('CaseWorkspaceFiles', () => {
     expect(details.text()).toContain(
       '关联用途：来源公证书；历史一审判决；起诉状',
     );
-    expect(details.text()).toContain('版本标识：v1');
-    expect(details.text()).toContain('关联记录标识：j-old');
+    // 技术标识不再出现在业务界面。
+    expect(details.text()).not.toContain('版本标识');
+    expect(details.text()).not.toContain('材料标识');
+    expect(details.text()).not.toContain('关联记录标识');
     expect(details.text()).toContain('文件类型：application/pdf');
     expect(list).toHaveBeenCalledWith('case-1', {
       signal: expect.any(AbortSignal),
@@ -832,7 +834,7 @@ describe('CaseWorkspaceFiles', () => {
     ).toContain('download=1');
     expect(
       wrapper.get('[data-test="case-file-version-count"]').text(),
-    ).toContain('历史迁移附件');
+).toContain('历史');
   });
 
   it('keeps 未记录／未接入 for cards without system or migrated files', async () => {

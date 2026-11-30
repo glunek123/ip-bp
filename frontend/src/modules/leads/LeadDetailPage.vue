@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import FieldValue from '../../components/FieldValue.vue';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import {
   RouterLink,
@@ -1261,11 +1262,11 @@ async function confirmRemove(): Promise<void> {
             </div>
             <div>
               <dt>店铺名</dt>
-              <dd>{{ lead.shopName || '未登记' }}</dd>
+              <dd><FieldValue :value="lead.shopName || '—'" /></dd>
             </div>
             <div>
               <dt>店铺 ID</dt>
-              <dd class="mono">{{ lead.shopExternalId || '未登记' }}</dd>
+              <dd class="mono"><FieldValue :value="lead.shopExternalId || '—'" /></dd>
             </div>
             <div>
               <dt>线索发现日期</dt>
@@ -1292,21 +1293,21 @@ async function confirmRemove(): Promise<void> {
                   lead.legacyClueSource
                     ? (legacyClueSourceLabels[lead.legacyClueSource] ??
                       lead.legacyClueSource)
-                    : '未登记'
+                    : '—'
                 }}
               </dd>
             </div>
             <div>
               <dt>审核通过日</dt>
-              <dd class="mono">{{ lead.legacyApprovedOn || '未登记' }}</dd>
+              <dd class="mono"><FieldValue :value="lead.legacyApprovedOn || '—'" /></dd>
             </div>
             <div>
               <dt>客户确认日</dt>
-              <dd class="mono">{{ lead.legacyConfirmedOn || '未登记' }}</dd>
+              <dd class="mono"><FieldValue :value="lead.legacyConfirmedOn || '—'" /></dd>
             </div>
             <div>
               <dt>买样日期</dt>
-              <dd class="mono">{{ lead.legacyPurchasedOn || '未登记' }}</dd>
+              <dd class="mono"><FieldValue :value="lead.legacyPurchasedOn || '—'" /></dd>
             </div>
             <div class="detail-grid__wide">
               <dt>审核意见</dt>
@@ -1695,11 +1696,11 @@ async function confirmRemove(): Promise<void> {
               </div>
               <div>
                 <dt>审核通过日</dt>
-                <dd class="mono">{{ lead.legacyApprovedOn || '未登记' }}</dd>
+                <dd class="mono"><FieldValue :value="lead.legacyApprovedOn || '—'" /></dd>
               </div>
               <div>
                 <dt>客户确认日</dt>
-                <dd class="mono">{{ lead.legacyConfirmedOn || '未登记' }}</dd>
+                <dd class="mono"><FieldValue :value="lead.legacyConfirmedOn || '—'" /></dd>
               </div>
               <div class="detail-grid__wide">
                 <dt>审核备注</dt>

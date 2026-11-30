@@ -25,8 +25,10 @@ import {
   type LeadState,
   type WorkspaceSection,
   type WorkspaceField,
+  type WorkspaceEvent,
   type WorkspaceSectionEdit,
 } from './case-workspace-read-model';
+import { displayValue, isEmptyDisplay } from '../../utils/display-value';
 
 const props = defineProps<{
   item: CaseDetail;
@@ -60,6 +62,8 @@ const props = defineProps<{
   supplementActorKey: string;
   /** 卡片更正留痕，用于「操作记录」展示。 */
   sectionEdits?: WorkspaceSectionEdit[] | null;
+  /** 页内字段搜索：命中的卡片自动展开并高亮。 */
+  searchKeyword?: string;
 }>();
 const emit = defineEmits<{
   edit: [sectionKey: SectionKey];
@@ -89,6 +93,114 @@ const sections = computed(() =>
     props.refundWorkspace,
   ),
 );
+/** 快速定位：胶囊计数、展开收起、只看已填、页内搜索。 */
+const locatorKeyword = ref('');
+const onlyFilled = ref(false);
+const expandedOverride = ref<Partial<Record<SectionKey, boolean>>>({});
+const highlighted = ref<SectionKey | null>(null);
+const sectionRefs = new Map<
+  SectionKey,
+  { scrollIntoView: (options: unknown) => void }
+>();
+
+
+function registerSection(key: SectionKey, element: unknown): void {
+  const node = (element as { $el?: unknown } | null)?.$el ?? null;
+  const scrollable = node as {
+    scrollIntoView?: (options: unknown) => void;
+  } | null;
+  if (scrollable && typeof scrollable.scrollIntoView === 'function')
+    sectionRefs.set(key, {
+      scrollIntoView: (options: unknown) => scrollable.scrollIntoView?.(options),
+    });
+}
+
+function sectionFields(section: WorkspaceSection): WorkspaceField[] {
+  return [
+    ...section.summary,
+    ...section.groups.flatMap((group) => group.fields),
+  ];
+}
+
+function sectionFilledCount(section: WorkspaceSection): number {
+  return sectionFields(section).filter(
+    (field) => !isEmptyDisplay(field.value),
+  ).length;
+}
+
+function sectionTotalCount(section: WorkspaceSection): number {
+  return sectionFields(section).length;
+}
+
+function isSectionExpanded(key: SectionKey): boolean | undefined {
+  return expandedOverride.value[key];
+}
+
+function focusSection(key: SectionKey): void {
+  expandedOverride.value = { ...expandedOverride.value, [key]: true };
+  highlighted.value = key;
+  const target = sectionRefs.get(key);
+  if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  globalThis.setTimeout(() => {
+    if (highlighted.value === key) highlighted.value = null;
+  }, 1000);
+}
+
+function expandAll(): void {
+  const next: Partial<Record<SectionKey, boolean>> = {};
+  for (const section of sections.value) next[section.key] = true;
+  expandedOverride.value = next;
+}
+
+function collapseAll(): void {
+  const next: Partial<Record<SectionKey, boolean>> = {};
+  for (const section of sections.value) next[section.key] = false;
+  expandedOverride.value = next;
+}
+
+const searchMatches = computed(() => {
+  const keyword = locatorKeyword.value.trim().toLowerCase();
+  if (keyword.length === 0) return null;
+  const matched = new Set<SectionKey>();
+  for (const section of sections.value) {
+    const fields = [
+      ...section.summary,
+      ...section.groups.flatMap((group) => group.fields),
+    ];
+    const hit = fields.some(
+      (field) =>
+        field.label.toLowerCase().includes(keyword) ||
+        field.value.toLowerCase().includes(keyword),
+    );
+    if (hit) matched.add(section.key);
+  }
+  return matched;
+});
+
+watch(searchMatches, (matched) => {
+  if (!matched) return;
+  const next: Partial<Record<SectionKey, boolean>> = { ...expandedOverride.value };
+  for (const key of matched) next[key] = true;
+  expandedOverride.value = next;
+});
+
+/** 当前卡片是否应展示该字段：搜索命中优先，其次遵守「只看已填」。 */
+function fieldVisible(
+  section: WorkspaceSection,
+  field: WorkspaceField,
+): boolean {
+  const keyword = locatorKeyword.value.trim().toLowerCase();
+  if (keyword.length > 0) {
+    return (
+      field.label.toLowerCase().includes(keyword) ||
+      field.value.toLowerCase().includes(keyword)
+    );
+  }
+  if (!onlyFilled.value) return true;
+  if (props.editingSection === section.key) return true;
+  return !isEmptyDisplay(field.value);
+}
+
 const events = computed(() =>
   buildCaseWorkspaceEvents(
     props.item,
@@ -205,6 +317,15 @@ function toggleMulti(
     : values.filter((entry) => entry !== option);
   emit('update-field', fieldEditKey(label, groupId), next);
 }
+/** 时间轴单行摘要：取前两条有值的字段，拼成一行可扫读的变更描述。 */
+function timelineSummary(event: WorkspaceEvent): string {
+  return event.fields
+    .filter((value) => !value.technical && !isEmptyDisplay(value.value))
+    .slice(0, 2)
+    .map((value) => `${value.label} ${displayValue(value.value)}`)
+    .join('；');
+}
+
 function inputValue(event: globalThis.Event): string {
   return (
     event.target as globalThis.HTMLInputElement | globalThis.HTMLTextAreaElement
@@ -256,9 +377,66 @@ function edit(key: SectionKey): void {
 
 <template>
   <div class="case-workspace-details">
+    <div class="case-workspace-locator" data-test="workspace-locator">
+      <div class="case-workspace-locator__pills">
+        <button
+          v-for="section in sections"
+          :key="`pill-${section.key}`"
+          type="button"
+          class="case-workspace-locator__pill"
+          :class="{
+            'case-workspace-locator__pill--empty':
+              sectionFilledCount(section) === 0,
+            'case-workspace-locator__pill--active':
+              highlighted === section.key,
+          }"
+          :data-test="`locator-pill-${section.key}`"
+          @click="focusSection(section.key)"
+        >
+          {{ section.title }}
+          <span class="case-workspace-locator__count">
+            {{ sectionFilledCount(section) }}
+          </span>
+        </button>
+      </div>
+      <div class="case-workspace-locator__actions">
+        <button
+          type="button"
+          class="case-workspace-locator__action"
+          data-test="locator-expand-all"
+          @click="expandAll"
+        >
+          全部展开
+        </button>
+        <button
+          type="button"
+          class="case-workspace-locator__action"
+          data-test="locator-collapse-all"
+          @click="collapseAll"
+        >
+          全部收起
+        </button>
+        <label class="case-workspace-locator__toggle">
+          <input
+            v-model="onlyFilled"
+            type="checkbox"
+            data-test="locator-only-filled"
+          />
+          仅看已填
+        </label>
+        <input
+          v-model="locatorKeyword"
+          class="text-input case-workspace-locator__search"
+          type="search"
+          placeholder="搜索字段或值"
+          data-test="locator-search"
+        />
+      </div>
+    </div>
     <CaseWorkspaceSection
       v-for="section in sections"
       :key="section.key"
+      :ref="(element) => registerSection(section.key, element)"
       :section-key="section.key"
       :title="section.title"
       :context-key="contextKey"
@@ -268,6 +446,10 @@ function edit(key: SectionKey): void {
       "
       :default-expanded="section.key === 'case-info'"
       :editing="editingSection === section.key"
+      :expanded="isSectionExpanded(section.key)"
+      :highlight="highlighted === section.key"
+      :filled-count="sectionFilledCount(section)"
+      :total-count="sectionTotalCount(section)"
       @edit="edit"
     >
       <template
@@ -298,7 +480,10 @@ function edit(key: SectionKey): void {
           <dl class="case-workspace-fields">
             <div
               v-for="(field, index) in group.fields"
-              v-show="!hiddenWhileEditing(section.key, field.label)"
+              v-show="
+                !hiddenWhileEditing(section.key, field.label) &&
+                fieldVisible(section, field)
+              "
               :key="`${field.label}:${index}`"
               class="case-workspace-field"
               :class="{ 'case-workspace-field--wide': field.wide }"
@@ -306,7 +491,12 @@ function edit(key: SectionKey): void {
               <dt class="case-workspace-field__label">
                 {{ field.label }}
               </dt>
-              <dd class="case-workspace-field__value">
+              <dd
+                class="case-workspace-field__value"
+                :class="{
+                  'case-workspace-field__value--empty': isEmptyDisplay(field.value),
+                }"
+              >
                 <template v-if="editField(field.label, group.id)">
                   <textarea
                     v-if="editField(field.label, group.id)!.kind === 'textarea'"
@@ -374,7 +564,7 @@ function edit(key: SectionKey): void {
                     "
                   />
                 </template>
-                <template v-else>{{ field.value }}</template>
+                <template v-else>{{ displayValue(field.value) }}</template>
                 <button
                   v-for="file in field.fileVersions ?? []"
                   :key="`${file.materialId}:${file.contentVersionId}`"
@@ -536,8 +726,27 @@ function edit(key: SectionKey): void {
           :key="`${event.source}:${event.id}`"
           class="case-workspace-timeline__event"
         >
-          <h3 class="case-workspace-group__title">{{ event.title }}</h3>
-          <dl class="case-workspace-fields">
+          <div class="case-workspace-timeline__row">
+            <span class="case-workspace-timeline__date">
+              {{ workspaceDate(event.businessAt ?? event.recordedAt) }}
+            </span>
+            <div class="case-workspace-timeline__body">
+              <h3 class="case-workspace-group__title">{{ event.title }}</h3>
+              <p
+                v-if="timelineSummary(event)"
+                class="case-workspace-timeline__summary"
+              >
+                {{ timelineSummary(event) }}
+              </p>
+            </div>
+          </div>
+          <details
+            v-if="event.fields.some((value) => !value.technical)"
+            class="case-workspace-timeline__extra"
+            data-test="workspace-timeline-detail"
+          >
+            <summary>展开明细</summary>
+            <dl class="case-workspace-fields">
             <div class="case-workspace-field">
               <dt class="case-workspace-field__label">业务日期／时间</dt>
               <dd class="case-workspace-field__value">
@@ -559,38 +768,19 @@ function edit(key: SectionKey): void {
               :class="{ 'case-workspace-field--wide': field.wide }"
             >
               <dt class="case-workspace-field__label">{{ field.label }}</dt>
-              <dd class="case-workspace-field__value">
-                {{ field.value }}
+              <dd
+                class="case-workspace-field__value"
+                :class="{
+                  'case-workspace-field__value--empty': isEmptyDisplay(field.value),
+                }"
+              >
+                {{ displayValue(field.value) }}
                 <p v-if="field.help" class="case-workspace-field__help">
                   {{ field.help }}
                 </p>
-                <details
-                  v-if="field.versionId"
-                  class="case-workspace-field__help"
-                  data-test="workspace-file-version"
-                >
-                  <summary>文件版本详情</summary>
-                  <p>版本标识：{{ field.versionId }}</p>
-                </details>
               </dd>
             </div>
           </dl>
-          <details
-            v-if="event.fields.some((field) => field.technical)"
-            class="case-workspace-field__help"
-            data-test="workspace-technical-details"
-          >
-            <summary>记录关联详情</summary>
-            <dl class="case-workspace-fields">
-              <div
-                v-for="field in event.fields.filter((value) => value.technical)"
-                :key="field.label"
-                class="case-workspace-field case-workspace-field--wide"
-              >
-                <dt class="case-workspace-field__label">{{ field.label }}</dt>
-                <dd class="case-workspace-field__value">{{ field.value }}</dd>
-              </div>
-            </dl>
           </details>
         </li>
       </ol>

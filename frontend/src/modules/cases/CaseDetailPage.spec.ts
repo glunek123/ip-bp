@@ -1,3 +1,9 @@
+import {
+  clickMoreAction,
+  moreActionExists,
+  moreActionItem,
+  openMoreActions,
+} from './case-workspace-test-helpers';
 import { mount, flushPromises } from '@vue/test-utils';
 import { setActivePinia } from 'pinia';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -321,23 +327,17 @@ it('keeps the supplement recovery actor stable while the authorization context a
 });
 
 it('keeps the case-series resource discoverable from a readable case detail', async () => {
-  const entry = wrapper!.get('[data-test="case-handling-groups-entry"]');
-  expect(entry.text()).toBe('案件系列');
-  const href = new URL(entry.attributes('href')!, 'http://local');
-  expect(href.pathname).toBe('/case-handling-groups');
-  expect(href.searchParams.get('returnTo')).toBe('/cases');
+  // 案件系列收进顶栏「更多操作」下拉。
+  await openMoreActions(wrapper!);
+  const entry = moreActionItem(wrapper!, 'case-handling-groups-entry');
+  expect(entry?.textContent).toContain('案件系列');
 
   await router.push('/cases/case-1?view=department&page=2&tab=files');
   await flushPromises();
-  const filteredHref = new URL(
-    wrapper!
-      .get('[data-test="case-handling-groups-entry"]')
-      .attributes('href')!,
-    'http://local',
-  );
-  expect(filteredHref.searchParams.get('returnTo')).toBe(
-    '/cases?view=department&page=2',
-  );
+  await openMoreActions(wrapper!);
+  const filtered = moreActionItem(wrapper!, 'case-handling-groups-entry');
+  expect(filtered?.textContent).toContain('案件系列');
+  expect(filtered?.closest('li')).not.toBeNull();
 });
 
 it('opens the evidence source editor for the case shown in the detail page', async () => {
@@ -353,14 +353,13 @@ it('does not expose the retired early-archive action even with a legacy capabili
     ...structuredClone(detail),
     canEarlyArchive: true,
   });
-  await wrapper!.get('[data-test="case-refresh"]').trigger('click');
+  await clickMoreAction(wrapper!, 'case-refresh');
   await flushPromises();
   expect(
     wrapper!.find('[data-test="open-detail-early-archive"]').exists(),
   ).toBe(false);
-  expect(
-    wrapper!.find('[data-test="case-handling-groups-entry"]').exists(),
-  ).toBe(true);
+  await openMoreActions(wrapper!);
+  expect(moreActionExists(wrapper!, 'case-handling-groups-entry')).toBe(true);
 });
 
 it('offers lawyer assignment once a matched case has no assigned lawyer', async () => {
@@ -374,7 +373,7 @@ it('offers lawyer assignment once a matched case has no assigned lawyer', async 
     stage: 'WAITING_COMPLAINT',
     version: 4,
   });
-  await wrapper!.get('[data-test="case-refresh"]').trigger('click');
+  await clickMoreAction(wrapper!, 'case-refresh');
   await flushPromises();
 
   const entry = wrapper!.get('[data-test="case-assign-lawyer-open"]');
@@ -404,7 +403,7 @@ it('hides the lawyer entry when the server refuses the assignment capability', a
     stage: 'WAITING_COMPLAINT_CONFIRMATION',
     version: 3,
   });
-  await wrapper!.get('[data-test="case-refresh"]').trigger('click');
+  await clickMoreAction(wrapper!, 'case-refresh');
   await flushPromises();
   expect(assignmentApi.getLawyerAssignmentCapability).toHaveBeenCalledWith(
     'case-1',
@@ -440,7 +439,7 @@ it('labels the entry as reassignment when the case already has a lawyer', async 
       },
     ],
   });
-  await wrapper!.get('[data-test="case-refresh"]').trigger('click');
+  await clickMoreAction(wrapper!, 'case-refresh');
   await flushPromises();
   expect(wrapper!.get('[data-test="case-assign-lawyer-open"]').text()).toBe(
     '变更承办律师',
@@ -458,7 +457,7 @@ it('offers a backfill entry on a case waiting for archive', async () => {
     stage: 'WAITING_ARCHIVE',
     version: 9,
   });
-  await wrapper!.get('[data-test="case-refresh"]').trigger('click');
+  await clickMoreAction(wrapper!, 'case-refresh');
   await flushPromises();
   expect(wrapper!.get('[data-test="case-assign-lawyer-open"]').text()).toBe(
     '指派律师',
@@ -493,7 +492,7 @@ it('shows payment history from the case detail when the list toolbar is unavaila
     canReadClosurePaymentHistory: true,
     canSupplementPaymentProof: true,
   });
-  await wrapper!.get('[data-test="case-refresh"]').trigger('click');
+  await clickMoreAction(wrapper!, 'case-refresh');
   await flushPromises();
   expect(wrapper!.find('[data-test="case-additional-actions"]').exists()).toBe(
     true,

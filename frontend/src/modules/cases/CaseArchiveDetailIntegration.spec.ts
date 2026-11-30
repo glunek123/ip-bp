@@ -1,3 +1,4 @@
+import { clickMoreAction } from './case-workspace-test-helpers';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { createMemoryHistory, createRouter } from 'vue-router';
@@ -614,7 +615,7 @@ describe('actual CA017 archive detail integration', () => {
       '核实原因',
     );
     expect(api.archiveCase).not.toHaveBeenCalled();
-    await wrapper.get('[data-test="case-refresh"]').trigger('click');
+    await clickMoreAction(wrapper, 'case-refresh');
     await flushPromises();
     expect(wrapper.getComponent(CaseArchivePanel).props('item')).toEqual(fresh);
     expect(fresh.stage).toBe('ARCHIVED');

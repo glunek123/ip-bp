@@ -1,3 +1,4 @@
+import { clickMoreAction } from './case-workspace-test-helpers';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { createMemoryHistory, createRouter } from 'vue-router';
@@ -507,7 +508,7 @@ describe('real CA-016 closure detail integration', () => {
       }),
     );
     const readsBeforeRefresh = api.getCase.mock.calls.length;
-    await next.wrapper.get('[data-test="case-refresh"]').trigger('click');
+    await clickMoreAction(next.wrapper, 'case-refresh');
     await flushPromises();
     expect(api.getCase).toHaveBeenCalledTimes(readsBeforeRefresh + 1);
     expect(next.wrapper.getComponent(CaseClosurePanel).props('item')).toEqual(

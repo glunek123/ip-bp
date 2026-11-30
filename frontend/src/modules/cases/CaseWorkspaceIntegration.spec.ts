@@ -1,3 +1,7 @@
+import {
+  clickMoreAction,
+  openMoreActions,
+} from './case-workspace-test-helpers';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { createMemoryHistory, createRouter } from 'vue-router';
@@ -955,7 +959,7 @@ describe('UXQ-01-C list action intents', () => {
       ...structuredClone(baseItem),
       canRegisterJudgment: true,
     });
-    await wrapper.get('[data-test="case-refresh"]').trigger('click');
+    await clickMoreAction(wrapper, 'case-refresh');
     await flushPromises();
     expect(wrapper.find('[data-test="case-judgment-panel"]').exists()).toBe(
       false,
@@ -1323,7 +1327,7 @@ describe('UI002 real case workspace host', () => {
         .findAll('.case-workspace-group-nav button');
       if (buttons[index]) await buttons[index]!.trigger('click');
       expect(groups[index]!.isVisible()).toBe(true);
-      await wrapper.get('[data-test="case-refresh"]').trigger('click');
+      await clickMoreAction(wrapper, 'case-refresh');
       await flushPromises();
       expect(api.getCase).toHaveBeenCalledTimes(reads + 2);
       expect(
@@ -1573,7 +1577,7 @@ describe('UI002 real case workspace host', () => {
       },
       expect.anything(),
     );
-    await wrapper.get('[data-test="case-refresh"]').trigger('click');
+    await clickMoreAction(wrapper, 'case-refresh');
     await flushPromises();
     expect(wrapper.getComponent(CaseDetailsSections).props('item')).toEqual(
       fresh,
@@ -1659,7 +1663,7 @@ describe('UI002 real case workspace host', () => {
       courtCaseNo: '二审原案号',
     };
     api.getCase.mockResolvedValue(fresh);
-    await wrapper.get('[data-test="case-refresh"]').trigger('click');
+    await clickMoreAction(wrapper, 'case-refresh');
     await flushPromises();
     await wrapper
       .get('[data-section="second-instance"] .case-workspace-section__edit')
@@ -1759,7 +1763,7 @@ describe('UI002 real case workspace host', () => {
       }),
       expect.any(Object),
     );
-    await wrapper.get('[data-test="case-refresh"]').trigger('click');
+    await clickMoreAction(wrapper, 'case-refresh');
     await flushPromises();
     expect(wrapper.getComponent(CaseDetailsSections).props('item')).toEqual(
       fresh,
@@ -2566,6 +2570,7 @@ describe('UI002 real case workspace host', () => {
     expect(wrapper.get('[data-test="workspace-primary-action"]').text()).toBe(
       '提交执行材料',
     );
+    await openMoreActions(wrapper);
     expect(wrapper.get('[data-command="second-instance"]').text()).toBe(
       '撤销二审结果',
     );
@@ -2646,7 +2651,7 @@ describe('UI002 real case workspace host', () => {
       .get('[data-section="first-instance"] [aria-expanded]')
       .trigger('click');
     api.getCase.mockResolvedValue({ ...item, version: 8 });
-    await wrapper.get('[data-test="case-refresh"]').trigger('click');
+    await clickMoreAction(wrapper, 'case-refresh');
     await flushPromises();
     await wrapper
       .get('[data-test="workspace-primary-action"]')
@@ -2713,7 +2718,7 @@ describe('UI002 real case workspace host', () => {
       JSON.stringify(api.matchCase.mock.calls[0]![1]),
     );
     api.getCase.mockResolvedValue({ ...item, version: 8 });
-    await wrapper.get('[data-test="case-refresh"]').trigger('click');
+    await clickMoreAction(wrapper, 'case-refresh');
     await flushPromises();
     late.resolve(undefined);
     await flushPromises();
@@ -2801,7 +2806,7 @@ describe('UI002 real case workspace host', () => {
     await wrapper
       .get('[data-section="case-info"] [aria-expanded]')
       .trigger('click');
-    await wrapper.get('[data-test="case-refresh"]').trigger('click');
+    await clickMoreAction(wrapper, 'case-refresh');
     await flushPromises();
     expect(
       wrapper
@@ -2853,7 +2858,7 @@ describe('UI002 real case workspace host', () => {
       api.getCase.mockRejectedValue(
         new ApiError('案件不可读', status, 'FORBIDDEN'),
       );
-      await wrapper.get('[data-test="case-refresh"]').trigger('click');
+      await clickMoreAction(wrapper, 'case-refresh');
       await flushPromises();
       expect(wrapper.findComponent(CaseDetailsSections).exists()).toBe(false);
       expect(wrapper.findComponent(CaseWorkspaceFiles).exists()).toBe(false);
@@ -2923,7 +2928,7 @@ describe('UI002 real case workspace host', () => {
     const late = deferred<CaseDetail>();
     const lateLead = deferred<LeadDetail>();
     api.getCase.mockReturnValueOnce(late.promise);
-    await wrapper.get('[data-test="case-refresh"]').trigger('click');
+    await clickMoreAction(wrapper, 'case-refresh');
     api.getCase.mockResolvedValue({
       ...baseItem,
       id: 'case-2',
@@ -3065,7 +3070,12 @@ describe('UI002 real case workspace host', () => {
   });
   it('keeps source access denial explicit and all case edit entries controlled', async () => {
     const { wrapper } = await render();
-    expect(wrapper.get('[data-section="lead-info"]').text()).toContain('无权');
+    // 无权原因收进编辑按钮 title，卡片正文不再常驻占位小字。
+    expect(
+      wrapper
+        .get('[data-section="lead-info"] .case-workspace-section__edit')
+        .attributes('title'),
+    ).toContain('无权');
     expect(
       wrapper
         .get('[data-section="lead-info"] .case-workspace-section__edit')

@@ -420,15 +420,24 @@ describe('CaseDetailsSections with the real A2 section shell', () => {
     expect(caseBody.get('.case-workspace-main-summary').text()).toContain(
       'CA-1',
     );
-    expect(caseBody.text()).toContain('未登记');
-    expect(caseBody.text()).toContain('未记录');
+    // 只读态空值统一显示为浅灰短横线。
+    expect(caseBody.text()).toContain('—');
+    expect(caseBody.text()).not.toContain('未登记');
+    expect(caseBody.text()).not.toContain('未记录');
     expect(
       wrapper
         .get('[data-section="judgment"]')
         .findAll('.case-workspace-summary-group h3')
         .map((heading) => heading.text()),
     ).toEqual(['一审判决信息', '二审判决信息', '历史审级与退费归属']);
-    expect(wrapper.find('input, select, textarea, form').exists()).toBe(false);
+    // 定位条自带筛选控件，卡片正文内部不应出现表单控件。
+    expect(
+      wrapper
+        .find(
+          '.case-workspace-section input, .case-workspace-section select, .case-workspace-section textarea, .case-workspace-section form',
+        )
+        .exists(),
+    ).toBe(false);
     expect(wrapper.find('button button').exists()).toBe(false);
     expect(
       wrapper
@@ -452,7 +461,9 @@ describe('CaseDetailsSections with the real A2 section shell', () => {
     expect(
       leadSection.get('.case-workspace-section__edit').attributes('disabled'),
     ).toBeDefined();
-    expect(leadSection.text()).toContain('当前阶段或权限无可办理命令');
+    expect(
+      leadSection.get('.case-workspace-section__edit').attributes('title'),
+    ).toContain('当前阶段或权限无可办理命令');
     await leadSection.get('.case-workspace-section__edit').trigger('click');
     expect(wrapper.emitted('edit')).toHaveLength(1);
   });
