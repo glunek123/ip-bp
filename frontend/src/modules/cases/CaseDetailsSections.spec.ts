@@ -276,10 +276,11 @@ describe('CaseDetailsSections with the real A2 section shell', () => {
     const wrapper = mountSections();
     await wrapper.setProps({ supplementWorkspace: workspace });
     const reopen = async () => {
+      // 补录入口收拢为「+ 补录」下拉：先展开再选类型。
+      await wrapper.get('[data-test="supplement-menu"]').trigger('click');
+      await flushPromises();
       await wrapper
-        .get(
-          '[data-section="timeline"] .case-workspace-supplement-actions button',
-        )
+        .get('[data-test="supplement-kind-MANUAL_ANNOTATION"]')
         .trigger('click');
       await flushPromises();
     };

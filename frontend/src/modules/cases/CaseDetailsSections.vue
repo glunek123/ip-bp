@@ -29,6 +29,12 @@ import {
   type WorkspaceSectionEdit,
 } from './case-workspace-read-model';
 import { displayValue, isEmptyDisplay } from '../../utils/display-value';
+import { ElButton } from 'element-plus/es/components/button/index.mjs';
+import {
+  ElDropdown,
+  ElDropdownItem,
+  ElDropdownMenu,
+} from 'element-plus/es/components/dropdown/index.mjs';
 
 const props = defineProps<{
   item: CaseDetail;
@@ -113,6 +119,10 @@ function registerSection(key: SectionKey, element: unknown): void {
     sectionRefs.set(key, {
       scrollIntoView: (options: unknown) => scrollable.scrollIntoView?.(options),
     });
+}
+
+function onSupplementCommand(kind: string): void {
+  supplementKind.value = kind as CaseSupplementKind;
 }
 
 function sectionFields(section: WorkspaceSection): WorkspaceField[] {
@@ -698,14 +708,27 @@ function edit(key: SectionKey): void {
         "
         class="case-workspace-supplement-actions"
       >
-        <button
-          v-for="kind in supplementsBySection[section.key]"
-          :key="kind"
-          type="button"
-          @click="supplementKind = kind"
+        <ElDropdown
+          trigger="click"
+          :teleported="false"
+          @command="onSupplementCommand"
         >
-          {{ supplementLabels[kind] }}
-        </button>
+          <ElButton plain size="small" data-test="supplement-menu">
+            + 补录
+          </ElButton>
+          <template #dropdown>
+            <ElDropdownMenu>
+              <ElDropdownItem
+                v-for="kind in supplementsBySection[section.key]"
+                :key="kind"
+                :command="kind"
+                :data-test="`supplement-kind-${kind}`"
+              >
+                {{ supplementLabels[kind] }}
+              </ElDropdownItem>
+            </ElDropdownMenu>
+          </template>
+        </ElDropdown>
       </div>
       <CaseSupplementalWorkspacePanel
         v-if="

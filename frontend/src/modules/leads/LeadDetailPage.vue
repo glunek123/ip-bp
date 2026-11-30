@@ -1,5 +1,10 @@
 <script setup lang="ts">
 import FieldValue from '../../components/FieldValue.vue';
+import {
+  ElDropdown,
+  ElDropdownItem,
+  ElDropdownMenu,
+} from 'element-plus/es/components/dropdown/index.mjs';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import {
   RouterLink,
@@ -245,6 +250,19 @@ async function workflowCompleted(result: LeadWorkflowResult) {
     transferSuccess.value = '已创建本次公证取证批次，请打开对应事项继续办理。';
   }
 }
+/** 顶栏「更多操作」下拉：刷新与危险删除。 */
+async function onLeadCommand(command: string): Promise<void> {
+  if (command === 'refresh') {
+    await load();
+    return;
+  }
+  if (command === 'delete') {
+    removeReason.value = '';
+    removeError.value = '';
+    removeOpen.value = true;
+  }
+}
+
 async function reviveArchivedLead() {
   const current = lead.value;
   if (!current?.capabilities.revive || reviveBusy.value) return;
@@ -1092,32 +1110,37 @@ async function confirmRemove(): Promise<void> {
             >
             <ElButton
               v-if="lead.status === 'ARCHIVED' && lead.capabilities.revive"
+              plain
               data-test="revive-lead"
               :loading="reviveBusy"
               :disabled="anyEditing || routineSaving"
               @click="reviveArchivedLead"
               >复活</ElButton
             >
-            <ElButton
-              data-test="refresh"
-              text
+            <ElDropdown
+              trigger="click"
+              :teleported="false"
               :disabled="anyEditing || routineSaving"
-              @click="load"
-              >刷新</ElButton
+              @command="onLeadCommand"
             >
-            <ElButton
-              v-if="auth.session?.principalType === 'INTERNAL'"
-              type="danger"
-              plain
-              data-test="lead-delete"
-              :disabled="anyEditing || routineSaving"
-              @click="
-                removeReason = '';
-                removeError = '';
-                removeOpen = true;
-              "
-              >删除</ElButton
-            >
+              <ElButton plain data-test="lead-more-actions">更多操作</ElButton>
+              <template #dropdown>
+                <ElDropdownMenu>
+                  <ElDropdownItem command="refresh" data-test="refresh">
+                    刷新
+                  </ElDropdownItem>
+                  <ElDropdownItem
+                    v-if="auth.session?.principalType === 'INTERNAL'"
+                    command="delete"
+                    divided
+                    class="case-workspace-danger"
+                    data-test="lead-delete"
+                  >
+                    删除
+                  </ElDropdownItem>
+                </ElDropdownMenu>
+              </template>
+            </ElDropdown>
             <ElButton
               v-if="
                 lead.capabilities.transferToNotary ||
