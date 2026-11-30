@@ -202,6 +202,23 @@ describe('CaseSectionInlineEditService', () => {
     expect(tx.auditEvent.create).not.toHaveBeenCalled();
   });
 
+  it('treats a stored decimal and its two-decimal text as the same value', async () => {
+    const { db, tx, service } = createService();
+    allowCase(db);
+    // Prisma Decimal 的字符串化可能是 1500.5，入库后按两位小数存 1500.50。
+    tx.case.findUnique.mockResolvedValueOnce({
+      legacyJudgmentAmount: { toFixed: () => '1500.50' },
+    });
+
+    const result = await service.update(actor, 'case-1', {
+      section: 'judgment',
+      fields: { judgmentAmount: '1500.50' },
+    });
+
+    expect(result.updatedCount).toBe(0);
+    expect(tx.auditEvent.create).not.toHaveBeenCalled();
+  });
+
   it('defaults the audit reason when none is provided', async () => {
     const { db, tx, service } = createService();
     allowCase(db);

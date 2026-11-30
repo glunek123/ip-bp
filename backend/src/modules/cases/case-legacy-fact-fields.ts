@@ -241,10 +241,15 @@ export type LegacyFactChange = {
   after: string | null;
 };
 
-/** 统一的可比较文本：日期取 yyyy-MM-dd，金额与文本取原值。 */
+/** 统一的可比较文本：日期取 yyyy-MM-dd，金额按两位小数，文本取原值。 */
 export function legacyFactValue(value: unknown): string | null {
   if (value === null || value === undefined) return null;
   if (value instanceof Date) return value.toISOString().slice(0, 10);
+  if (typeof value === 'object') {
+    // Prisma Decimal：统一按两位小数比较，避免 1500.5 与 1500.50 被判成两次变更。
+    const toFixed = (value as { toFixed?: (digits: number) => string }).toFixed;
+    if (typeof toFixed === 'function') return toFixed.call(value, 2);
+  }
   return String(value);
 }
 

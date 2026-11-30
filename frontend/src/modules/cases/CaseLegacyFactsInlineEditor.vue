@@ -22,14 +22,31 @@ const emit = defineEmits<{
 const fields = caseLegacyFactFields[props.section];
 const draft = reactive<Record<string, string>>({});
 const reason = ref('');
+let lastSection = props.section;
+let lastSnapshot = '';
 function reset(): void {
   for (const key of Object.keys(draft)) delete draft[key];
   for (const field of fields)
     draft[field.key] = props.initial[field.key] ?? '';
   reason.value = '';
 }
+function snapshotOf(): string {
+  return JSON.stringify(props.initial);
+}
 reset();
-watch(() => [props.section, props.initial], reset, { deep: true });
+lastSnapshot = snapshotOf();
+// 只有卡片切换或服务端真的改了值时才重置，避免刷新把正在输入的内容抹掉。
+watch(
+  () => [props.section, props.initial] as const,
+  () => {
+    const snapshot = snapshotOf();
+    if (props.section === lastSection && snapshot === lastSnapshot) return;
+    lastSection = props.section;
+    lastSnapshot = snapshot;
+    reset();
+  },
+  { deep: true },
+);
 
 function optionsFor(field: (typeof fields)[number]) {
   if (field.labels) return legacyEnumOptions(field.labels, draft[field.key]);

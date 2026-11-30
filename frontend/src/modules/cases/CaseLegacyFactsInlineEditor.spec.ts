@@ -111,4 +111,37 @@ describe('CaseLegacyFactsInlineEditor', () => {
       [...caseLegacyFactKeys('judgment')].sort(),
     );
   });
+  it('keeps the operator input when the page refreshes with the same values', async () => {
+    const wrapper = mount(CaseLegacyFactsInlineEditor, {
+      props: {
+        section: 'judgment',
+        initial: { judgmentAmount: '100.00' },
+        saving: false,
+        error: '',
+      },
+    });
+    await wrapper.get('[data-test="legacy-field-judgmentAmount"]').setValue('200');
+    await wrapper.setProps({ initial: { judgmentAmount: '100.00' } });
+    expect(
+      (wrapper.get('[data-test="legacy-field-judgmentAmount"]').element as HTMLInputElement)
+        .value,
+    ).toBe('200');
+  });
+
+  it('resets the draft when the server value actually changed', async () => {
+    const wrapper = mount(CaseLegacyFactsInlineEditor, {
+      props: {
+        section: 'judgment',
+        initial: { judgmentAmount: '100.00' },
+        saving: false,
+        error: '',
+      },
+    });
+    await wrapper.get('[data-test="legacy-field-judgmentAmount"]').setValue('200');
+    await wrapper.setProps({ initial: { judgmentAmount: '150.00' } });
+    expect(
+      (wrapper.get('[data-test="legacy-field-judgmentAmount"]').element as HTMLInputElement)
+        .value,
+    ).toBe('150.00');
+  });
 });

@@ -1,4 +1,16 @@
-# 2026-11-30：案件详情/公证/结算/日历六项改进落地（WS1–WS6，本地已过门禁，未部署）
+# 2026-11-30 下午：补齐二审/判决/结案三卡内联编辑、删除详情页「编辑资料」入口、公证详情改卡片式（本地已过门禁，未部署）
+
+- **删除案件详情页头部「编辑资料」按钮（`9684f1aa`）**：该按钮把线索信息卡的例行编辑器打开在一张默认折叠的卡片里，编辑区不可见且与内联编辑状态互相打架。现在编辑入口只保留在各卡片右上角；点「编辑」时 `CaseWorkspaceSection` 自动展开该卡（新增 `editing` 属性），线索卡片与其它卡片互斥进入编辑。
+- **二审／判决／结案三卡原位更正（`629a3bd7`）**：
+  - 新增 `PATCH /api/v1/cases/:id/section-edits`（`case-section-inline-edit.service.ts` + `.controller.ts`）：只接受内部身份，先 `authorizeCase('case.routine.edit')`，`section` 与 `fields` 按分区白名单校验（跨卡字段直接 400），事务内比对改前快照并写 `case.section.edited` 审计事件（逐字段 before/after + 修改原因），**不触碰 stage／archiveState／closureState 等工作流状态字段**。
+  - 新增 `cases` 补充列（二审法院/案号/承办法官/受理日/开庭日/备注、判决结果/日期/生效日/判赔金额、结案方式/日期/和解金额/备注，金额单位为元），迁移 `20261130130000_add_case_section_inline_fact_columns`；读模型在对应卡片新增「补录事实」分组，仅在真正登记过时显示。
+  - 七张卡片共用 `CaseLegacyFactsInlineEditor`，提交时只带本卡字段，并可填写修改原因。
+  - 金额比较按两位小数归一（Prisma Decimal 的 `1500.5` 与文本 `1500.50` 视为同值），避免每次保存都产生假变更。
+- **公证详情改卡片式（`84576dc7`）**：删除「编辑公证与寄件信息」独立弹窗，卡片在只读摘要与内联表单之间切换，枚举下拉与历史值兜底逻辑保留。
+- **验证**：`pnpm check:fast:prepared` 通过；Backend `case-section-inline-edit.service.spec.ts`（8/8）与 `case-legacy-facts.service.spec.ts`（9/9）；Frontend cases/leads/settlements/calendar 共 114 文件、1872 通过；新增集成用例覆盖「判决卡原位编辑只提交本卡字段」。
+- **未完成／待办**：新增迁移需在部署时由 `prisma migrate deploy` 落库（本地 Docker 未启动，未在本地库验证）；「操作记录」时间线仍未展示 `case.section.edited`（审计已落库，仅未做前端时间线渲染）。
+
+
 
 本轮对应《案件详情、公证、结算与日历体验与功能改进技术方案》，基线 `94f0309b`，分支 `codex/case-cards-20261110`。
 
