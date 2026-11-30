@@ -48,6 +48,7 @@ import { ElDrawer } from 'element-plus/es/components/drawer/index.mjs';
 import { ElInput } from 'element-plus/es/components/input/index.mjs';
 import { ApiError, type RequestOptions } from '../../api/http';
 import { getLead, type LeadDetail } from '../../api/leads';
+import { listNotaryOffices } from '../../api/notary';
 import {
   getCaseRoutineProfile,
   updateCaseRoutineProfile,
@@ -58,6 +59,11 @@ import { LeadProductsEditor, RoutineBusinessEditor } from '../leads/index';
 import CaseWorkspaceShell from './CaseWorkspaceShell.vue';
 import { caseListQueryKeys } from './case-list-query';
 import CaseDetailsSections from './CaseDetailsSections.vue';
+import CaseLegacyFactsInlineEditor from './CaseLegacyFactsInlineEditor.vue';
+import {
+  caseLegacyFactKeys,
+  type CaseLegacyFactsSection,
+} from './case-legacy-facts-fields';
 import CaseConsolidationTrace from './CaseConsolidationTrace.vue';
 import CaseWorkspaceFiles from './CaseWorkspaceFiles.vue';
 import ProductLegacyAttachmentsCell from '../../components/ProductLegacyAttachmentsCell.vue';
@@ -98,6 +104,7 @@ import {
   updateCaseLegacyFacts,
   updateCaseLegacyProducts,
   type CaseLegacyProductEditItem,
+  type CaseLegacyFactsInput,
   revokeCaseArchive,
 
   archiveCase,
@@ -672,6 +679,7 @@ const recordRegistrationCommands = computed(() =>
   ),
 );
 const sectionActions = computed<Record<SectionKey, SectionAction>>(() => {
+  const canEditLegacyFacts = routine.value?.canEdit === true;
   const action = (section: SectionKey): SectionAction => ({
     enabled: sectionEditCommands.value.some(
       (command) => command.section === section,
@@ -708,11 +716,10 @@ const sectionActions = computed<Record<SectionKey, SectionAction>>(() => {
           : '\u9009\u62e9\u4e00\u5ba1\u529e\u7406\u6216\u66f4\u6b63\u5df2\u767b\u8bb0\u53d7\u7406\u3002';
   return {
     'case-info': {
-      enabled: hasCommand('case-info'),
+      // 迁入案件没有联系方式和类型版本，补充字段仍需可更正。
+      enabled: hasCommand('case-info') || canEditLegacyFacts,
       label: '编辑',
-      hint: hasCommand('case-info')
-        ? ''
-        : caseEditHint,
+      hint: hasCommand('case-info') || canEditLegacyFacts ? '' : caseEditHint,
     },
     'lead-info': {
       enabled: routine.value?.canEdit === true,
@@ -724,15 +731,23 @@ const sectionActions = computed<Record<SectionKey, SectionAction>>(() => {
           : '当前账号不能编辑本案资料。',
     },
     'first-instance': {
-      enabled: hasCommand('first-instance'),
+      // 有原生受理/开庭记录时走版本更正；没有记录时仍可更正迁入的诉调号与开庭日期。
+      enabled: hasCommand('first-instance') || canEditLegacyFacts,
       label: '编辑',
-      hint: hasCommand('first-instance')
+      hint: hasCommand('first-instance') || canEditLegacyFacts
         ? ''
         : acceptanceEditHint,
     },
     'second-instance': action('second-instance'),
     judgment: action('judgment'),
-    execution: action('execution'),
+    execution: {
+      enabled: hasCommand('execution') || canEditLegacyFacts,
+      label: '编辑',
+      hint:
+        hasCommand('execution') || canEditLegacyFacts
+          ? ''
+          : '当前账号不能编辑本案资料。',
+    },
     'closure-info':
       closurePending.value || archivePending.value
         ? {
@@ -851,6 +866,7 @@ function editSection(section: SectionKey): void {
   if (section === 'lead-info') {
     if (routine.value?.canEdit && !drawerOpen.value)
       routineEditing.value = true;
+    openLegacyFactsInline('lead-info');
     return;
   }
   if (
@@ -863,6 +879,7 @@ function editSection(section: SectionKey): void {
   ) {
     if (inlineEditSection.value === section) {
       inlineEditSection.value = null;
+      closeLegacyFactsInline();
       return;
     }
     inlineEditSection.value = section;
@@ -874,6 +891,13 @@ function editSection(section: SectionKey): void {
       caseDraft.reason = '';
       caseInfoError.value = '';
     }
+    // 迁入案件没有原生子记录时，补充字段仍在同一张卡片内原位更正。
+    if (
+      section === 'case-info' ||
+      section === 'first-instance' ||
+      section === 'execution'
+    )
+      openLegacyFactsInline(section);
     inlineCommand.value =
       sectionEditCommands.value.find((entry) => entry.section === section)
         ?.id ?? '';
@@ -935,9 +959,15 @@ function selectInlineCommand(command: WorkspaceCommand): void {
 }
 function closeInlineEdit(): void {
   inlineEditSection.value = null;
+  closeLegacyFactsInline();
+}
+function closeRoutineEditor(): void {
+  routineEditing.value = false;
+  closeLegacyFactsInline();
 }
 function changedInlineEdit(): void {
   inlineEditSection.value = null;
+  closeLegacyFactsInline();
   void load();
 }
 
@@ -997,49 +1027,8 @@ const revokeDialog = ref(false);
 const revokeReason = ref('');
 const revokeSaving = ref(false);
 const revokeError = ref('');
-const legacyDialog = ref(false);
 const legacySaving = ref(false);
 const legacyError = ref('');
-const legacyForm = ref({
-  submitRegisterOn: '',
-  pleadingsApproveOn: '',
-  pleadingsConfirmOn: '',
-  pleadingsLawyerOn: '',
-  prepayOn: '',
-  courtFeeOn: '',
-  mediationNo: '',
-  hearingOn: '',
-  notarizationNumber: '',
-  notarizationType: '',
-  notarizationPlatform: '',
-  notaryOffice: '',
-  senderName: '',
-  senderPhone: '',
-  senderAddress: '',
-  senderTracking: '',
-  forensicsOpenOn: '',
-  forensicsConfirmOn: '',
-  forensicsApproveOn: '',
-  forensicsCheckOpinion: '',
-  forensicsCheckNote: '',
-  forensicsCheckResult: '',
-  forensicsCheckInfo: '',
-  clueFoundOn: '',
-  clueSource: '',
-  cluePushOn: '',
-  clueConfirmOn: '',
-  clueApproveOn: '',
-  cluePurchaseOn: '',
-  clueCheckOpinion: '',
-  clueCheckNote: '',
-  clueNotes: '',
-  executionNo: '',
-  executionOn: '',
-  customerSettlement: '',
-  customerSettleNote: '',
-  lawyerSettlement: '',
-  lawyerSettleNote: '',
-});
 const legacyAttachments = ref<LegacyAttachmentItem[]>([]);
 const tortAttachmentsByLegacyId = computed(() => {
   const map = new Map<string, LegacyAttachmentItem[]>();
@@ -1123,103 +1112,66 @@ async function confirmRevoke() {
   }
 }
 
-function openLegacyEdit() {
-  const f = item.value?.legacyFacts;
-  legacyForm.value = {
-    submitRegisterOn: f?.submitRegisterOn ?? '',
-    pleadingsApproveOn: f?.pleadingsApproveOn ?? '',
-    pleadingsConfirmOn: f?.pleadingsConfirmOn ?? '',
-    pleadingsLawyerOn: f?.pleadingsLawyerOn ?? '',
-    prepayOn: f?.prepayOn ?? '',
-    courtFeeOn: f?.courtFeeOn ?? '',
-    mediationNo: f?.mediationNo ?? '',
-    hearingOn: f?.hearingOn ?? '',
-    notarizationNumber: f?.notarizationNumber ?? '',
-    notarizationType: f?.notarizationType ?? '',
-    notarizationPlatform: f?.notarizationPlatform ?? '',
-    notaryOffice: f?.notaryOffice ?? '',
-    senderName: f?.senderName ?? '',
-    senderPhone: f?.senderPhone ?? '',
-    senderAddress: f?.senderAddress ?? '',
-    senderTracking: f?.senderTracking ?? '',
-    forensicsOpenOn: f?.forensicsOpenOn ?? '',
-    forensicsConfirmOn: f?.forensicsConfirmOn ?? '',
-    forensicsApproveOn: f?.forensicsApproveOn ?? '',
-    forensicsCheckOpinion: f?.forensicsCheckOpinion ?? '',
-    forensicsCheckNote: f?.forensicsCheckNote ?? '',
-    forensicsCheckResult: f?.forensicsCheckResult ?? '',
-    forensicsCheckInfo: f?.forensicsCheckInfo ?? '',
-    clueFoundOn: f?.clueFoundOn ?? '',
-    clueSource: f?.clueSource ?? '',
-    cluePushOn: f?.cluePushOn ?? '',
-    clueConfirmOn: f?.clueConfirmOn ?? '',
-    clueApproveOn: f?.clueApproveOn ?? '',
-    cluePurchaseOn: f?.cluePurchaseOn ?? '',
-    clueCheckOpinion: f?.clueCheckOpinion ?? '',
-    clueCheckNote: f?.clueCheckNote ?? '',
-    clueNotes: f?.clueNotes ?? '',
-    executionNo: f?.executionNo ?? '',
-    executionOn: f?.executionOn ?? '',
-    customerSettlement: f?.customerSettlement ?? '',
-    customerSettleNote: f?.customerSettleNote ?? '',
-    lawyerSettlement: f?.lawyerSettlement ?? '',
-    lawyerSettleNote: f?.lawyerSettleNote ?? '',
-  };
-  legacyError.value = '';
-  legacyDialog.value = true;
+const legacyInlineSection = ref<CaseLegacyFactsSection | null>(null);
+const notaryOfficeNames = ref<string[]>([]);
+let notaryOfficeRequest: AbortController | undefined;
+const legacyFactsSections: readonly CaseLegacyFactsSection[] = [
+  'case-info',
+  'lead-info',
+  'first-instance',
+  'execution',
+];
+const legacyFactsInitial = computed<Record<string, string>>(() => {
+  const facts = item.value?.legacyFacts as
+    | Record<string, string | null>
+    | undefined;
+  const values: Record<string, string> = {};
+  for (const section of legacyFactsSections)
+    for (const key of caseLegacyFactKeys(section))
+      values[key] = facts?.[key] ?? '';
+  return values;
+});
+
+async function loadNotaryOfficeNames(): Promise<void> {
+  if (notaryOfficeNames.value.length > 0) return;
+  notaryOfficeRequest?.abort();
+  const controller = new AbortController();
+  notaryOfficeRequest = controller;
+  try {
+    const list = await listNotaryOffices({ signal: controller.signal });
+    notaryOfficeNames.value = list.items.map((office) => office.name);
+  } catch {
+    // 主数据不可用时保留当前值选项，不阻断历史字段更正。
+  }
 }
 
-async function saveLegacyFacts() {
-  if (!item.value) return;
+function openLegacyFactsInline(section: CaseLegacyFactsSection): void {
+  if (routine.value?.canEdit !== true) return;
+  legacyError.value = '';
+  legacyInlineSection.value = section;
+  if (section === 'lead-info') void loadNotaryOfficeNames();
+}
+
+function closeLegacyFactsInline(): void {
+  legacyInlineSection.value = null;
+  legacyError.value = '';
+}
+
+async function saveLegacyFacts(values: Record<string, string>): Promise<void> {
+  const current = item.value;
+  const section = legacyInlineSection.value;
+  if (!current || !section || legacySaving.value) return;
   legacySaving.value = true;
   legacyError.value = '';
   try {
-    const f = legacyForm.value;
-    await updateCaseLegacyFacts(
-      item.value.id,
-      {
-        submitRegisterOn: f.submitRegisterOn || null,
-        pleadingsApproveOn: f.pleadingsApproveOn || null,
-        pleadingsConfirmOn: f.pleadingsConfirmOn || null,
-        pleadingsLawyerOn: f.pleadingsLawyerOn || null,
-        prepayOn: f.prepayOn || null,
-        courtFeeOn: f.courtFeeOn || null,
-        mediationNo: f.mediationNo.trim() || null,
-        hearingOn: f.hearingOn || null,
-        notarizationNumber: f.notarizationNumber.trim() || null,
-        notarizationType: f.notarizationType.trim() || null,
-        notarizationPlatform: f.notarizationPlatform.trim() || null,
-        notaryOffice: f.notaryOffice.trim() || null,
-        senderName: f.senderName.trim() || null,
-        senderPhone: f.senderPhone.trim() || null,
-        senderAddress: f.senderAddress.trim() || null,
-        senderTracking: f.senderTracking.trim() || null,
-        forensicsOpenOn: f.forensicsOpenOn || null,
-        forensicsConfirmOn: f.forensicsConfirmOn || null,
-        forensicsApproveOn: f.forensicsApproveOn || null,
-        forensicsCheckOpinion: f.forensicsCheckOpinion.trim() || null,
-        forensicsCheckNote: f.forensicsCheckNote.trim() || null,
-        forensicsCheckResult: f.forensicsCheckResult.trim() || null,
-        forensicsCheckInfo: f.forensicsCheckInfo.trim() || null,
-        clueFoundOn: f.clueFoundOn || null,
-        clueSource: f.clueSource.trim() || null,
-        cluePushOn: f.cluePushOn || null,
-        clueConfirmOn: f.clueConfirmOn || null,
-        clueApproveOn: f.clueApproveOn || null,
-        cluePurchaseOn: f.cluePurchaseOn || null,
-        clueCheckOpinion: f.clueCheckOpinion.trim() || null,
-        clueCheckNote: f.clueCheckNote.trim() || null,
-        clueNotes: f.clueNotes.trim() || null,
-        executionNo: f.executionNo.trim() || null,
-        executionOn: f.executionOn || null,
-        customerSettlement: f.customerSettlement.trim() || null,
-        customerSettleNote: f.customerSettleNote.trim() || null,
-        lawyerSettlement: f.lawyerSettlement.trim() || null,
-        lawyerSettleNote: f.lawyerSettleNote.trim() || null,
-      },
-      {},
-    );
-    legacyDialog.value = false;
+    // 只提交当前卡片负责的字段，避免用空值覆盖其它卡片的补充信息。
+    const payload: Record<string, string | null> = {};
+    for (const key of caseLegacyFactKeys(section)) {
+      const value = (values[key] ?? '').trim();
+      payload[key] = value === '' ? null : value;
+    }
+    await updateCaseLegacyFacts(current.id, payload as CaseLegacyFactsInput, {});
+    legacyInlineSection.value = null;
     await load();
   } catch (error) {
     legacyError.value =
@@ -3450,70 +3402,6 @@ onBeforeUnmount(() => {
             </button>
           </template>
         </ElDialog>
-        <ElDialog v-model="legacyDialog" title="编辑补充信息" width="760px">
-          <div class="legacy-form legacy-form--wide">
-            <fieldset class="legacy-fieldset">
-              <legend>线索与取证沿革</legend>
-              <div class="legacy-fieldset__grid">
-                <label>线索来源<input v-model="legacyForm.clueSource" maxlength="200" /></label>
-                <label>线索发现日<input v-model="legacyForm.clueFoundOn" type="date" /></label>
-                <label>线索推送日<input v-model="legacyForm.cluePushOn" type="date" /></label>
-                <label>客户确认日<input v-model="legacyForm.clueConfirmOn" type="date" /></label>
-                <label>线索审核日<input v-model="legacyForm.clueApproveOn" type="date" /></label>
-                <label>线索买样日<input v-model="legacyForm.cluePurchaseOn" type="date" /></label>
-                <label>线索审核意见<input v-model="legacyForm.clueCheckOpinion" maxlength="500" /></label>
-                <label>线索审核备注<input v-model="legacyForm.clueCheckNote" maxlength="2000" /></label>
-                <label>线索备注<input v-model="legacyForm.clueNotes" maxlength="2000" /></label>
-                <label>取证立案日<input v-model="legacyForm.forensicsOpenOn" type="date" /></label>
-                <label>取证确认日<input v-model="legacyForm.forensicsConfirmOn" type="date" /></label>
-                <label>取证审核日<input v-model="legacyForm.forensicsApproveOn" type="date" /></label>
-                <label>取证审核意见<input v-model="legacyForm.forensicsCheckOpinion" maxlength="1000" /></label>
-                <label>取证审核备注<input v-model="legacyForm.forensicsCheckNote" maxlength="2000" /></label>
-                <label>取证审核结论<input v-model="legacyForm.forensicsCheckResult" maxlength="500" /></label>
-                <label>取证审核说明<input v-model="legacyForm.forensicsCheckInfo" maxlength="2000" /></label>
-              </div>
-            </fieldset>
-            <fieldset class="legacy-fieldset">
-              <legend>公证与收寄信息</legend>
-              <div class="legacy-fieldset__grid">
-                <label>公证书编号<input v-model="legacyForm.notarizationNumber" maxlength="200" /></label>
-                <label>公证方式<input v-model="legacyForm.notarizationType" maxlength="200" /></label>
-                <label>公证平台<input v-model="legacyForm.notarizationPlatform" maxlength="100" /></label>
-                <label>公证处<input v-model="legacyForm.notaryOffice" maxlength="200" /></label>
-                <label>寄件人<input v-model="legacyForm.senderName" maxlength="200" /></label>
-                <label>寄件电话<input v-model="legacyForm.senderPhone" maxlength="200" /></label>
-                <label>快递单号<input v-model="legacyForm.senderTracking" maxlength="500" /></label>
-                <label>寄件地址<input v-model="legacyForm.senderAddress" maxlength="500" /></label>
-              </div>
-            </fieldset>
-            <fieldset class="legacy-fieldset">
-              <legend>立案、审理、执行与结算</legend>
-              <div class="legacy-fieldset__grid">
-                <label>立案提交日<input v-model="legacyForm.submitRegisterOn" type="date" /></label>
-                <label>诉状确认日<input v-model="legacyForm.pleadingsApproveOn" type="date" /></label>
-                <label>诉状提交日<input v-model="legacyForm.pleadingsConfirmOn" type="date" /></label>
-                <label>律师交起诉状日<input v-model="legacyForm.pleadingsLawyerOn" type="date" /></label>
-                <label>预交费日期<input v-model="legacyForm.prepayOn" type="date" /></label>
-                <label>诉讼费日期<input v-model="legacyForm.courtFeeOn" type="date" /></label>
-                <label>历史诉调号<input v-model="legacyForm.mediationNo" maxlength="200" /></label>
-                <label>历史开庭日期<input v-model="legacyForm.hearingOn" type="date" /></label>
-                <label>历史执行案号<input v-model="legacyForm.executionNo" maxlength="200" /></label>
-                <label>历史执行日期<input v-model="legacyForm.executionOn" type="date" /></label>
-                <label>客户结算进度<input v-model="legacyForm.customerSettlement" maxlength="500" /></label>
-                <label>客户结算备注<input v-model="legacyForm.customerSettleNote" maxlength="2000" /></label>
-                <label>律师结算进度<input v-model="legacyForm.lawyerSettlement" maxlength="500" /></label>
-                <label>律师结算备注<input v-model="legacyForm.lawyerSettleNote" maxlength="2000" /></label>
-              </div>
-            </fieldset>
-          </div>
-          <p v-if="legacyError" class="submit-error" role="alert">{{ legacyError }}</p>
-          <template #footer>
-            <button type="button" class="legacy-btn" :disabled="legacySaving" @click="legacyDialog = false">取消</button>
-            <button type="button" class="legacy-btn legacy-btn--primary" :disabled="legacySaving" @click="saveLegacyFacts">
-              {{ legacySaving ? '保存中…' : '保存' }}
-            </button>
-          </template>
-        </ElDialog>
         <ElDialog
           v-model="disclosureDialog"
           title="编辑披露信息"
@@ -3582,13 +3470,6 @@ onBeforeUnmount(() => {
         >
           <template #tools-case-info>
             <button
-              type="button"
-              class="case-workspace-section__view"
-              @click="openLegacyEdit"
-            >
-              编辑补充信息
-            </button>
-            <button
               v-if="item.stage === 'ARCHIVED'"
               type="button"
               class="case-workspace-section__view"
@@ -3619,13 +3500,6 @@ onBeforeUnmount(() => {
                     @click="legacyProductsEditing = !legacyProductsEditing"
                   >
                     {{ legacyProductsEditing ? '取消编辑商品' : '编辑涉案商品' }}
-                  </button>
-                  <button
-                    type="button"
-                    class="case-workspace-section__view"
-                    @click="openLegacyEdit"
-                  >
-                    编辑线索与公证补充字段
                   </button>
                 </div>
               </div>
@@ -3837,7 +3711,7 @@ onBeforeUnmount(() => {
                 :products="routine.products"
                 :pending="routineSaving || routineUnknown"
                 @save="saveRoutine"
-                @cancel="routineEditing = false"
+                @cancel="closeRoutineEditor"
               />
               <p v-if="routineError" role="alert" class="submit-error">
                 {{ routineError }}
@@ -3848,6 +3722,16 @@ onBeforeUnmount(() => {
                 >刷新核对</ElButton
               >
             </section>
+            <CaseLegacyFactsInlineEditor
+              v-if="legacyInlineSection === 'lead-info'"
+              section="lead-info"
+              :initial="legacyFactsInitial"
+              :saving="legacySaving"
+              :error="legacyError"
+              :notary-offices="notaryOfficeNames"
+              @save="saveLegacyFacts"
+              @cancel="closeLegacyFactsInline"
+            />
           </template>
           <template #edit-case-info>
             <section
@@ -3899,6 +3783,15 @@ onBeforeUnmount(() => {
                 @changed="changedInlineEdit"
               />
             </section>
+            <CaseLegacyFactsInlineEditor
+              v-if="legacyInlineSection === 'case-info'"
+              section="case-info"
+              :initial="legacyFactsInitial"
+              :saving="legacySaving"
+              :error="legacyError"
+              @save="saveLegacyFacts"
+              @cancel="closeLegacyFactsInline"
+            />
           </template>
           <template #edit-judgment>
             <section
@@ -3967,6 +3860,15 @@ onBeforeUnmount(() => {
                 @state-change="recordRequestRevision += 1"
               />
             </section>
+            <CaseLegacyFactsInlineEditor
+              v-if="legacyInlineSection === 'first-instance'"
+              section="first-instance"
+              :initial="legacyFactsInitial"
+              :saving="legacySaving"
+              :error="legacyError"
+              @save="saveLegacyFacts"
+              @cancel="closeLegacyFactsInline"
+            />
           </template>
           <template #edit-execution>
             <section
@@ -4032,6 +3934,15 @@ onBeforeUnmount(() => {
                 @state-change="recordRequestRevision += 1"
               />
             </section>
+            <CaseLegacyFactsInlineEditor
+              v-if="legacyInlineSection === 'execution'"
+              section="execution"
+              :initial="legacyFactsInitial"
+              :saving="legacySaving"
+              :error="legacyError"
+              @save="saveLegacyFacts"
+              @cancel="closeLegacyFactsInline"
+            />
           </template>
           <template #edit-second-instance>
             <section

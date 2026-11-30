@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+import { mount } from '@vue/test-utils';
+import CaseLegacyFactsInlineEditor from './CaseLegacyFactsInlineEditor.vue';
+import { caseLegacyFactKeys } from './case-legacy-facts-fields';
+
+const leadInitial = {
+  notarizationType: '1',
+  notarizationPlatform: '9',
+  notaryOffice: '明川公证处',
+  forensicsCheckOpinion: '2',
+  clueSource: '1',
+  clueNotes: '原线索备注',
+};
+const caseInitial = {
+  submitRegisterOn: '2026-01-05',
+  customerSettlement: '1',
+  customerSettleNote: '已发账单',
+  mediationNo: '',
+};
+
+describe('CaseLegacyFactsInlineEditor', () => {
+  it('renders lead-info fields as selects and keeps out-of-dictionary values', () => {
+    const wrapper = mount(CaseLegacyFactsInlineEditor, {
+      props: {
+        section: 'lead-info',
+        initial: leadInitial,
+        saving: false,
+        error: '',
+        notaryOffices: ['明川公证处', '另一公证处'],
+      },
+    });
+
+    const typeSelect = wrapper.get('[data-test="legacy-field-notarizationType"]');
+    expect(typeSelect.element.tagName).toBe('SELECT');
+    expect(typeSelect.text()).toContain('网页公证');
+    expect(typeSelect.text()).toContain('未登记');
+
+    // '9' 不在平台字典里，作为兜底选项保留，避免打开编辑就丢原值。
+    const platformSelect = wrapper.get(
+      '[data-test="legacy-field-notarizationPlatform"]',
+    );
+    const platformValues = platformSelect
+      .findAll('option')
+      .map((option) => option.attributes('value'));
+    expect(platformValues).toContain('9');
+
+    const officeSelect = wrapper.get('[data-test="legacy-field-notaryOffice"]');
+    expect(officeSelect.findAll('option').map((o) => o.text())).toEqual([
+      '未登记',
+      '明川公证处',
+      '另一公证处',
+    ]);
+  });
+
+  it('submits only the fields owned by its section', async () => {
+    const wrapper = mount(CaseLegacyFactsInlineEditor, {
+      props: {
+        section: 'case-info',
+        initial: caseInitial,
+        saving: false,
+        error: '',
+      },
+    });
+
+    await wrapper.get('[data-test="legacy-field-customerSettleNote"]').setValue(
+      ' 已开票 ',
+    );
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text() === '保存补充字段')!
+      .trigger('click');
+
+    const payload = wrapper.emitted('save')?.[0]?.[0] as Record<string, string>;
+    expect(Object.keys(payload).sort()).toEqual(
+      [...caseLegacyFactKeys('case-info')].sort(),
+    );
+    expect(payload.customerSettleNote).toBe('已开票');
+    expect(payload.submitRegisterOn).toBe('2026-01-05');
+    expect(payload).not.toHaveProperty('notarizationType');
+  });
+});

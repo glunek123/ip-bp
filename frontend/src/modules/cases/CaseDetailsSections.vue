@@ -176,13 +176,27 @@ function editField(label: string, groupId?: string) {
   }
   return props.editFields?.[label] ?? null;
 }
-function toggleMulti(label: string, option: string, checked: boolean): void {
-  const current = editField(label);
+/**
+ * 编辑回写的字段键：被告分组必须带 @被告ID，否则父级无法识别是谁的资料，
+ * 多被告同名联系方式会互相覆盖。
+ */
+function fieldEditKey(label: string, groupId?: string): string {
+  if (groupId?.startsWith('defendant:'))
+    return `${label}@${groupId.slice('defendant:'.length)}`;
+  return label;
+}
+function toggleMulti(
+  label: string,
+  option: string,
+  checked: boolean,
+  groupId?: string,
+): void {
+  const current = editField(label, groupId);
   const values = Array.isArray(current?.value) ? [...current.value] : [];
   const next = checked
     ? [...new Set([...values, option])]
     : values.filter((entry) => entry !== option);
-  emit('update-field', label, next);
+  emit('update-field', fieldEditKey(label, groupId), next);
 }
 function inputValue(event: globalThis.Event): string {
   return (
@@ -293,7 +307,7 @@ function edit(key: SectionKey): void {
                     :data-test="`edit-field-${field.label}`"
                     :value="String(editField(field.label, group.id)!.value ?? '')"
                     @input="
-                      emit('update-field', field.label, inputValue($event))
+                      emit('update-field', fieldEditKey(field.label, group.id), inputValue($event))
                     "
                   />
                   <select
@@ -302,7 +316,7 @@ function edit(key: SectionKey): void {
                     :data-test="`edit-field-${field.label}`"
                     :value="String(editField(field.label, group.id)!.value ?? '')"
                     @change="
-                      emit('update-field', field.label, inputValue($event))
+                      emit('update-field', fieldEditKey(field.label, group.id), inputValue($event))
                     "
                   >
                     <option
@@ -335,6 +349,7 @@ function edit(key: SectionKey): void {
                             field.label,
                             option.value,
                             ($event.target as HTMLInputElement).checked,
+                            group.id,
                           )
                         "
                       />
@@ -347,7 +362,7 @@ function edit(key: SectionKey): void {
                     :data-test="`edit-field-${field.label}`"
                     :value="String(editField(field.label, group.id)!.value ?? '')"
                     @input="
-                      emit('update-field', field.label, inputValue($event))
+                      emit('update-field', fieldEditKey(field.label, group.id), inputValue($event))
                     "
                   />
                 </template>

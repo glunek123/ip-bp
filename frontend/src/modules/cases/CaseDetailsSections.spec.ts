@@ -681,3 +681,54 @@ describe('CaseDetailsSections with the real A2 section shell', () => {
     expect(signal.aborted).toBe(true);
   });
 });
+describe('CaseDetailsSections defendant inline edit keys', () => {
+  it('writes the defendant id into the edited field key so multiple defendants do not collide', async () => {
+    const item = caseFixture();
+    item.defendants = [
+      {
+        id: 'defendant-1',
+        kind: 'ORGANIZATION',
+        name: '甲公司',
+        idNo: null,
+        phone: null,
+        address: null,
+        legalRepresentative: null,
+      },
+      {
+        id: 'defendant-2',
+        kind: 'PERSON',
+        name: '乙',
+        idNo: null,
+        phone: null,
+        address: null,
+        legalRepresentative: null,
+      },
+    ];
+    const wrapper = mount(CaseDetailsSections, {
+      attachTo: document.body,
+      props: {
+        item,
+        lead: null,
+        leadState: 'idle',
+        actions: actions(),
+        contextKey: 'case-1:user-1:revision-1',
+        supplementActorKey: 'INTERNAL:user-1:department-1',
+        editingSection: 'case-info',
+        editFields: {
+          '联系电话@defendant-1': { kind: 'text', value: '' },
+          '联系电话@defendant-2': { kind: 'text', value: '' },
+        },
+      },
+    });
+    wrappers.push(wrapper);
+
+    const inputs = wrapper.findAll('[data-test="edit-field-联系电话"]');
+    expect(inputs).toHaveLength(2);
+    await inputs[1].setValue('13900000000');
+
+    expect(wrapper.emitted('update-field')?.at(-1)).toEqual([
+      '联系电话@defendant-2',
+      '13900000000',
+    ]);
+  });
+});
