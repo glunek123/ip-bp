@@ -101,7 +101,23 @@ const sections = computed(() =>
 );
 /** 快速定位：胶囊计数、展开收起、只看已填、页内搜索。 */
 const locatorKeyword = ref('');
-const onlyFilled = ref(false);
+const ONLY_FILLED_KEY = 'dev_cor.case.onlyFilled';
+/** 「仅看已填」记住上次选择：勾过一次后下次进页面仍是勾选状态。 */
+function readOnlyFilledPreference(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(ONLY_FILLED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+const onlyFilled = ref(readOnlyFilledPreference());
+watch(onlyFilled, (value) => {
+  try {
+    globalThis.localStorage?.setItem(ONLY_FILLED_KEY, value ? '1' : '0');
+  } catch {
+    // 隐私模式等场景下不持久化，不影响本次会话内的过滤。
+  }
+});
 const expandedOverride = ref<Partial<Record<SectionKey, boolean>>>({});
 const highlighted = ref<SectionKey | null>(null);
 const sectionRefs = new Map<
