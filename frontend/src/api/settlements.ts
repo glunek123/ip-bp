@@ -5,6 +5,8 @@ export type SettlementCapabilities = {
   read: boolean;
   termsUpdate: boolean;
   launch: boolean;
+  /** 撤回结算发起：仅内部运营可用。 */
+  launchWithdraw: boolean;
   billCreate: boolean;
   billCancel: boolean;
   feeRead: boolean;
@@ -323,6 +325,7 @@ export async function getSettlementContext(
     read: boolean(row.read),
     termsUpdate: boolean(row.termsUpdate),
     launch: boolean(row.launch),
+    launchWithdraw: boolean(row.launchWithdraw),
     billCreate: boolean(row.billCreate),
     billCancel: boolean(row.billCancel),
     feeRead: boolean(row.feeRead),
@@ -424,6 +427,43 @@ export async function updateCaseSettlementTerms(
     ),
   );
   return { caseId: string(row.caseId), termsVersion: number(row.termsVersion) };
+}
+
+/** 撤回一笔结算发起：只写入撤回事实，原发起行保留不改。 */
+export type SettlementLaunchWithdrawal = {
+  id: string;
+  launchId: string;
+  caseId: string;
+  side: SettlementSide;
+  amount: string;
+  nth: number;
+  withdrawnAt: string;
+  auditEventId: string;
+  /** 同侧已登记实际收付：仅提示与财务核对，不阻断撤回。 */
+  actualFactNotice: boolean;
+};
+
+export async function withdrawSettlementLaunch(
+  launchId: string,
+  body: { reason: string; idempotencyKey: string },
+): Promise<SettlementLaunchWithdrawal> {
+  const row = record(
+    await requestJson(
+      `/settlements/launches/${encodeURIComponent(launchId)}/withdraw`,
+      { method: 'POST', body },
+    ),
+  );
+  return {
+    id: string(row.id),
+    launchId: string(row.launchId),
+    caseId: string(row.caseId),
+    side: row.side === 'LAWYER' ? 'LAWYER' : 'CUSTOMER',
+    amount: string(row.amount),
+    nth: number(row.nth),
+    withdrawnAt: string(row.withdrawnAt),
+    auditEventId: string(row.auditEventId),
+    actualFactNotice: row.actualFactNotice === true,
+  };
 }
 
 export async function launchSettlement(

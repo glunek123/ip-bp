@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
-import { ApiError } from '../../api/http';
 import {
   cancelSettlementBill,
   createSettlementBill,
@@ -9,6 +8,7 @@ import {
   getSettlementContext,
   listSettlementBills,
   listSettlementLaunches,
+  withdrawSettlementLaunch,
   type CenterLaunch,
   type Page,
   type SettlementBill,
@@ -28,6 +28,7 @@ import {
   ElOption,
 } from 'element-plus/es/components/select/index.mjs';
 import { ElCheckbox } from 'element-plus/es/components/checkbox/index.mjs';
+import { ApiError } from '../../api/http';
 import SettlementActualRegisterDialog from './SettlementActualRegisterDialog.vue';
 import { previewSettlementBillNumber } from '../../api/settlements';
 import {
@@ -341,6 +342,53 @@ function toggleAll(): void {
   selected.value = next;
 }
 const billConfirmArmed = ref(false);
+/** 撤回结算发起：先点「撤回」进入确认态，填写原因后提交。 */
+const withdrawTarget = ref<CenterLaunch | null>(null);
+const withdrawReason = ref('');
+const withdrawing = ref(false);
+const withdrawNotice = ref('');
+const withdrawError = ref('');
+
+function requestWithdraw(row: CenterLaunch): void {
+  withdrawTarget.value = row;
+  withdrawReason.value = '';
+  withdrawNotice.value = '';
+  withdrawError.value = '';
+}
+
+function cancelWithdraw(): void {
+  withdrawTarget.value = null;
+  withdrawReason.value = '';
+}
+
+async function submitWithdraw(): Promise<void> {
+  const row = withdrawTarget.value;
+  if (row === null || withdrawing.value) return;
+  const reason = withdrawReason.value.trim();
+  if (reason.length === 0) {
+    withdrawError.value = '请填写撤回原因。';
+    return;
+  }
+  withdrawing.value = true;
+  withdrawError.value = '';
+  try {
+    const result = await withdrawSettlementLaunch(row.id, {
+      reason,
+      idempotencyKey: globalThis.crypto.randomUUID(),
+    });
+    withdrawNotice.value = result.actualFactNotice
+      ? `已撤回 ${row.businessNo} 第${row.nth}次 ${result.amount} 元；该侧已登记实际收付，请与财务核对。`
+      : `已撤回 ${row.businessNo} 第${row.nth}次 ${result.amount} 元。`;
+    withdrawTarget.value = null;
+    withdrawReason.value = '';
+    await load();
+  } catch (error) {
+    withdrawError.value =
+      error instanceof ApiError ? error.message : '撤回结算发起失败，请稍后重试。';
+  } finally {
+    withdrawing.value = false;
+  }
+}
 const billSelectedTotal = computed(() => {
   const cents = visible.value
     .filter((row) => selected.value.has(row.id))
@@ -737,6 +785,7 @@ async function cancelBill(): Promise<void> {
                   <th v-if="side === 'CUSTOMER'">已开票</th>
                   <th>{{ side === 'CUSTOMER' ? '实际回款' : '实际打款' }}</th>
                   <th>{{ side === 'CUSTOMER' ? '回款日期' : '打款日期' }}</th>
+                  <th>操作</th>
                 </tr>
               </thead>
               <tbody>
@@ -779,10 +828,69 @@ async function cancelBill(): Promise<void> {
                     }}
                   </td>
                   <td>{{ row.actualPaymentDate ?? '—' }}</td>
+                  <td>
+                    <span v-if="row.withdrawn" class="field-help" data-test="launch-withdrawn">已撤回</span>
+                    <ElButton
+                      v-else-if="
+                        capabilities.launchWithdraw &&
+                        row.billId === null
+                      "
+                      text
+                      class="action-size--standard"
+                      data-test="launch-withdraw"
+                      :disabled="withdrawing"
+                      @click="requestWithdraw(row)"
+                      >撤回</ElButton
+                    >
+                    <span v-else class="field-help">—</span>
+                  </td>
                 </tr>
               </tbody>
             </table>
           </div>
+          <div
+            v-if="withdrawTarget !== null"
+            class="settlement-center__note"
+            data-test="withdraw-confirm"
+            role="status"
+          >
+            撤回 {{ withdrawTarget.businessNo }} 第{{ withdrawTarget.nth }} 次
+            {{ withdrawTarget.amount }} 元（{{ side === 'CUSTOMER' ? '客户侧' : '律师侧'
+            }}）：撤回后该笔不再占用余额，需重新发起。
+            <label class="field-help"
+              >撤回原因
+              <ElInput
+                v-model="withdrawReason"
+                type="textarea"
+                :rows="2"
+                maxlength="500"
+                show-word-limit
+                data-test="withdraw-reason"
+              />
+            </label>
+            <ElButton
+              type="primary"
+              native-type="button"
+              data-test="withdraw-submit"
+              :loading="withdrawing"
+              :disabled="withdrawReason.trim().length === 0"
+              @click="submitWithdraw"
+              >确认撤回</ElButton
+            >
+            <ElButton
+              native-type="button"
+              data-test="withdraw-cancel"
+              :disabled="withdrawing"
+              @click="cancelWithdraw"
+              >取消</ElButton
+            >
+            <p v-if="withdrawError" role="alert" class="submit-error">
+              {{ withdrawError }}
+            </p>
+          </div>
+          <p v-if="withdrawNotice" role="status" data-test="withdraw-notice">
+            {{ withdrawNotice }}
+          </p>
           <div
             v-if="showLaunchPagination"
             class="operation-bar settlement-center__pager"

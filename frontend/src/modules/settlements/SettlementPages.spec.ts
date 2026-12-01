@@ -117,6 +117,7 @@ const capabilities: SettlementCapabilities = {
   read: true,
   termsUpdate: true,
   launch: true,
+  launchWithdraw: true,
   billCreate: true,
   billCancel: true,
   feeRead: false,
