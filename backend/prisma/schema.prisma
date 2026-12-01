@@ -5416,8 +5416,8 @@ model SettlementLaunchWithdrawal {
   actorMembership    DepartmentMembership @relation("SettlementLaunchWithdrawalInternalActor", fields: [actorUserId, departmentId], references: [userId, departmentId], onDelete: Restrict, onUpdate: Restrict, map: "settlement_launch_withdrawal_actor_membership_fk")
 
   @@unique([launchId])
-  @@unique([departmentId, actorUserId, idempotencyKey])
-  @@index([caseId, side, createdAt])
+  @@unique([departmentId, actorUserId, idempotencyKey], map: "settlement_launch_withdrawals_idem_key")
+  @@index([caseId, side, createdAt], map: "settlement_launch_withdrawals_case_idx")
   @@map("settlement_launch_withdrawals")
 }
 

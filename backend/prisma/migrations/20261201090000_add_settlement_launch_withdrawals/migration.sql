@@ -5,7 +5,7 @@ CREATE TABLE "settlement_launch_withdrawals" (
     "id" UUID NOT NULL,
     "case_id" UUID NOT NULL,
     "department_id" UUID NOT NULL,
-    "side" "SettlementSide" NOT NULL,
+    "side" "settlement_side" NOT NULL,
     "launch_id" UUID NOT NULL,
     "amount" DECIMAL(30, 2) NOT NULL,
     "nth" INTEGER NOT NULL,
@@ -22,10 +22,10 @@ CREATE TABLE "settlement_launch_withdrawals" (
 CREATE UNIQUE INDEX "settlement_launch_withdrawals_launch_id_key"
     ON "settlement_launch_withdrawals" ("launch_id");
 
-CREATE UNIQUE INDEX "settlement_launch_withdrawals_department_id_actor_user_id_idempotency_key_key"
+CREATE UNIQUE INDEX "settlement_launch_withdrawals_idem_key"
     ON "settlement_launch_withdrawals" ("department_id", "actor_user_id", "idempotency_key");
 
-CREATE INDEX "settlement_launch_withdrawals_case_id_side_created_at_idx"
+CREATE INDEX "settlement_launch_withdrawals_case_idx"
     ON "settlement_launch_withdrawals" ("case_id", "side", "created_at");
 
 ALTER TABLE "settlement_launch_withdrawals"
@@ -52,6 +52,6 @@ ALTER TABLE "settlement_launch_withdrawals"
     REFERENCES "department_memberships" ("user_id", "department_id")
     ON DELETE RESTRICT ON UPDATE RESTRICT;
 
-ALTER TYPE "permission_action" ADD VALUE 'settlement.launch.withdraw';
+ALTER TYPE "permission_action" ADD VALUE IF NOT EXISTS 'settlement.launch.withdraw';
 
 COMMIT;
