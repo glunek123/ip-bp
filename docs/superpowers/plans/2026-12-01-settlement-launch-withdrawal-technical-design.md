@@ -241,9 +241,17 @@ ERROR: invalid input value for enum permission_scope: "department"
 - 浏览器只读验收 **6/6 通过**：结算明细出现「撤回」入口（3 行可撤回）、进入确认态、必填原因、未填原因时确认按钮不可用、取消不产生任何撤回、无 JS 运行时错误；
 - **未在 UAT 执行真实撤回**：可撤回的 3 行是既有财务记录，真实写入留待「用合成测试数据验收」环节，避免污染运营正在核对的数据。
 
-### S5 剩余项（下一轮）
+### S5 完成情况（2026-12-01 下午）
 
-1. 真实 PostgreSQL 端到端：撤回成功落库、撤回与生成账单竞争同一笔（谁先拿锁谁成功）、同笔并发撤回、撤回后旧勾选行不能再入单；
-2. 独立 Review：外部 Reviewer 通道（ai-hive）当前不可用，需以同模型隔离审查替代并显式披露独立性限制；
-3. UAT 合成数据验收：造一件可发起两侧结算的测试案件，走「发起 → 撤回 → 再发起 → 次数为 2」完整闭环；
-4. 同步 `docs/spec/v0.1/modules/settlement.md` 的撤回规则（首版口径已确认，待落 Spec）。
+1. **真实 PostgreSQL 端到端** ✅ —— 新增 `scripts/verify-settlement-withdrawal.mjs`（`pnpm verify:withdrawal`），在隔离测试库用**真实服务层**（真实 Prisma、真实 AccessControl/Organization、真实行锁）跑 10 项断言：发起、撤回落库、余额释放、重新发起次数为 2、撤回后旧勾选行不能再入单、撤回与生成账单竞争同一笔（只有一个成功且不出现既入单又撤回）、同笔并发撤回只有一次成功、同键重放不重复写入。**本地测试库与 UAT 服务器均 10/10 通过**（UAT 用合成测试数据，脚本自带清理，不触碰既有财务记录）。
+2. **UAT 合成数据验收** ✅ —— 见上，服务器端同一脚本 10/10 通过。
+3. **Spec 同步** ✅ —— `docs/spec/v0.1/modules/settlement.md` 新增 `REQ-ST-008 结算发起撤回`（含首版口径与 AC-ST-008），`pnpm spec:check` 通过（62 REQ / 72 AC）。
+4. **独立 Review** 🔄 —— 外部 Reviewer 通道（ai-hive）当前不可用，以同模型隔离审查替代，独立���限制需显式披露。
+
+### 该验证脚本抓出的真实缺陷（已修，`4a3a067a`）
+
+`launch()` 计算已用额度时**没有排除已撤回的发起行** → 撤回后额度不回升，运营撤回后无法再次发起。修复：余额只按有效发起（`withdrawals: { none: {} }`）计算，而发起次数 `nth` 仍按**全部历史**最大值递增（不回退）。这条路径此前只有 mock 单测覆盖不到，真实 PG 验证才暴露出来。
+
+### 门禁补充
+
+`pnpm verify:withdrawal` 作为结算撤回专项门禁接入 `package.json`，要求 `DATABASE_URL` 指向隔离测试库（远端库需显式 `WITHDRAWAL_VERIFY_ALLOW_REMOTE=1`）。
