@@ -342,6 +342,32 @@ async function main() {
     `rows=${replayRows} amount=${replay.amount}`,
   );
 
+  // 6. 撤回后旧发起幂等请求不得复活该记录
+  const reviveTarget = await launchCaseSettlement(
+    '15.00',
+    'withdraw-verify-13',
+  );
+  await service.withdraw(actor, reviveTarget.id, {
+    reason: '撤回后验证幂等复活',
+    idempotencyKey: 'withdraw-verify-14',
+  });
+  let reviveError = null;
+  try {
+    await launchCaseSettlement('15.00', 'withdraw-verify-13');
+  } catch (error) {
+    reviveError = error;
+  }
+  check(
+    '撤回后旧发起幂等请求被拒（不复活记录）',
+    reviveError !== null,
+    reviveError === null
+      ? '旧键仍然成功'
+      : String(reviveError?.response?.code ?? reviveError?.message).slice(
+          0,
+          60,
+        ),
+  );
+
   await cleanup();
   await database.$disconnect();
 

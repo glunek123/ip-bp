@@ -3,7 +3,10 @@ import type { AccessControlSnapshot } from '../../access-control/access-control.
 import { DatabaseService } from '../../database/database.service';
 import { OrganizationService } from '../../access-control/organization.service';
 import type { Prisma } from '../../generated/prisma/client';
-import { SettlementService } from './settlement.service';
+import {
+  SettlementService,
+  withdrawalAvailability,
+} from './settlement.service';
 import { financialFingerprint } from './settlement-input';
 
 const actor = {
@@ -255,5 +258,41 @@ describe('SettlementService.withdraw', () => {
     ).rejects.toMatchObject({
       response: { code: 'SETTLEMENT_LAUNCH_NOT_WITHDRAWABLE' },
     });
+  });
+});
+
+describe('withdrawalAvailability', () => {
+  it('allows a launch that is neither billed nor withdrawn in a withdrawable stage', () => {
+    expect(
+      withdrawalAvailability(null, false, false, 'WAITING_ARCHIVE'),
+    ).toEqual({
+      withdrawable: true,
+      reason: null,
+    });
+    expect(withdrawalAvailability(null, false, false, 'ARCHIVED')).toEqual({
+      withdrawable: true,
+      reason: null,
+    });
+  });
+
+  it('refuses a billed launch and explains why', () => {
+    expect(
+      withdrawalAvailability('bill-1', false, false, 'WAITING_ARCHIVE').reason,
+    ).toContain('已入过账单');
+    expect(
+      withdrawalAvailability(null, false, true, 'WAITING_ARCHIVE').reason,
+    ).toContain('已入过账单');
+  });
+
+  it('refuses an already withdrawn launch', () => {
+    expect(
+      withdrawalAvailability(null, true, false, 'WAITING_ARCHIVE').reason,
+    ).toBe('该笔结算发起已撤回');
+  });
+
+  it('refuses a launch outside the withdrawable stages', () => {
+    expect(
+      withdrawalAvailability(null, false, false, 'EXECUTING').reason,
+    ).toContain('当前案件阶段不支持撤回');
   });
 });

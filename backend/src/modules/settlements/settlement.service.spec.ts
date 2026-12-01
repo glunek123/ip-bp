@@ -280,6 +280,7 @@ describe('financial current authorization before command receipts', () => {
       launchDate: new Date('2026-10-17T00:00:00.000Z'),
       note: null,
       lawyerId: null,
+      withdrawals: [],
     };
     Object.assign(test.tx, {
       caseSettlementLaunch: {
@@ -709,6 +710,9 @@ describe('settlement center source selection and receipts', () => {
         findMany,
         aggregate,
         count: jest.fn().mockResolvedValue(120),
+      },
+      settlementBillItem: {
+        findMany: jest.fn(async () => []),
       },
     });
     const query = Object.assign(new SettlementPageDto(), {

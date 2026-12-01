@@ -41,6 +41,27 @@ function bad(code: string, message: string): BadRequestException {
   return new BadRequestException({ code, message });
 }
 
+/** 可撤回判定：与写入路径同一套规则，前端只消费结论。 */
+export function withdrawalAvailability(
+  billId: string | null,
+  withdrawn: boolean,
+  hasBilledRow: boolean,
+  stage: string,
+): { withdrawable: boolean; reason: string | null } {
+  if (withdrawn) return { withdrawable: false, reason: '该笔结算发起已撤回' };
+  if (billId !== null || hasBilledRow)
+    return {
+      withdrawable: false,
+      reason: '该笔结算发起已入过账单，请先核对账单历史',
+    };
+  if (!['WAITING_ARCHIVE', 'ARCHIVED'].includes(stage))
+    return {
+      withdrawable: false,
+      reason: '当前案件阶段不支持撤回结算发起',
+    };
+  return { withdrawable: true, reason: null };
+}
+
 function changed(): ConflictException {
   return new ConflictException({
     code: 'SETTLEMENT_CHANGED',
@@ -463,6 +484,7 @@ export class SettlementService {
                 idempotencyKey: input.idempotencyKey,
               },
             },
+            include: { withdrawals: { select: { id: true }, take: 1 } },
           });
           if (prior !== null) {
             if (
@@ -475,6 +497,8 @@ export class SettlementService {
               prior.lawyerId !== (input.lawyerId ?? null)
             )
               throw changed();
+            // 已撤回的发起不能被旧的幂等请求复活。
+            if (prior.withdrawals.length > 0) throw changed();
             await loadFinancialAuditReceipt(
               tx,
               {
@@ -686,7 +710,26 @@ export class SettlementService {
           await this.authorizeWrite(tx, actor, 'settlement.launch.withdraw', [
             target.caseId,
           ]);
-          if (!['WAITING_ARCHIVE', 'ARCHIVED'].includes(target.case.stage))
+          // 案件行锁已拿到：重读目标行，避免用加锁前的快照判定入单状态。
+          const locked = await tx.caseSettlementLaunch.findUnique({
+            where: { id: launchId },
+            select: {
+              id: true,
+              caseId: true,
+              departmentId: true,
+              side: true,
+              nth: true,
+              amount: true,
+              billId: true,
+              case: { select: { stage: true } },
+            },
+          });
+          if (locked === null || locked.departmentId !== actor.departmentId)
+            throw new NotFoundException({
+              code: 'SETTLEMENT_LAUNCH_NOT_FOUND',
+              message: '结算发起记录不存在或已不可访问',
+            });
+          if (!['WAITING_ARCHIVE', 'ARCHIVED'].includes(locked.case.stage))
             throw bad(
               'SETTLEMENT_LAUNCH_NOT_WITHDRAWABLE',
               '当前案件阶段不支持撤回结算发起',
@@ -704,10 +747,10 @@ export class SettlementService {
             where: {
               launchId,
               departmentId: actor.departmentId,
-              side: target.side,
+              side: locked.side,
             },
           });
-          if (target.billId !== null || billedRows > 0)
+          if (locked.billId !== null || billedRows > 0)
             throw bad(
               'SETTLEMENT_LAUNCH_NOT_WITHDRAWABLE',
               '该笔结算发起已入过账单，请先核对账单历史',
@@ -715,9 +758,9 @@ export class SettlementService {
           // 实际收付事实无法逐笔关联发起行：只按同案同侧提示，不拦截撤回。
           const actualFacts = await tx.settlementActualFact.count({
             where: {
-              sourceCaseId: target.caseId,
+              sourceCaseId: locked.caseId,
               departmentId: actor.departmentId,
-              side: target.side,
+              side: locked.side,
             },
           });
           const audit = await tx.auditEvent.create({
@@ -726,13 +769,13 @@ export class SettlementService {
               actorUserId: actor.userId,
               internalActorUserId: actor.userId,
               resourceType: 'CASE',
-              resourceId: target.caseId,
+              resourceId: locked.caseId,
               action: 'settlement.launch.withdrawn',
               details: {
                 launchId,
-                side: target.side,
-                nth: target.nth,
-                amount: target.amount.toFixed(2),
+                side: locked.side,
+                nth: locked.nth,
+                amount: locked.amount.toFixed(2),
                 reason,
                 requestFingerprint: fingerprint,
                 actualFactCount: actualFacts,
@@ -741,12 +784,12 @@ export class SettlementService {
           });
           const withdrawal = await tx.settlementLaunchWithdrawal.create({
             data: {
-              caseId: target.caseId,
+              caseId: locked.caseId,
               departmentId: actor.departmentId,
-              side: target.side,
+              side: locked.side,
               launchId,
-              amount: target.amount,
-              nth: target.nth,
+              amount: locked.amount,
+              nth: locked.nth,
               reason,
               actorUserId: actor.userId,
               idempotencyKey: input.idempotencyKey,
@@ -757,10 +800,10 @@ export class SettlementService {
           return {
             id: withdrawal.id,
             launchId,
-            caseId: target.caseId,
-            side: target.side,
-            amount: target.amount.toFixed(2),
-            nth: target.nth,
+            caseId: locked.caseId,
+            side: locked.side,
+            amount: locked.amount.toFixed(2),
+            nth: locked.nth,
             withdrawnAt: withdrawal.createdAt.toISOString(),
             auditEventId: audit.id,
             actualFactNotice: actualFacts > 0,
@@ -879,6 +922,15 @@ export class SettlementService {
           select: { id: true },
           orderBy: { id: 'asc' },
         });
+        // 历史账单行：用于在明细里给出「可撤回」判定，前端不再自行推断。
+        const billedLaunchIds = new Set(
+          (
+            await tx.settlementBillItem.findMany({
+              where: { departmentId: actor.departmentId, side },
+              select: { launchId: true },
+            })
+          ).map((row) => row.launchId),
+        );
         const partners = await tx.caseSettlementLaunch.findMany({
           where: { ...scope, ...effectiveScope },
           distinct: [side === 'CUSTOMER' ? 'customerId' : 'lawyerId'],
@@ -894,6 +946,14 @@ export class SettlementService {
           items: rows.map((row) => {
             const assignedLawyer = row.case.lawyers[0] ?? null;
             const resolvedLawyer = row.lawyer ?? assignedLawyer?.lawyer ?? null;
+            const withdrawalState = withdrawalAvailability(
+              row.billId,
+              row.withdrawals.length > 0,
+              billedLaunchIds.has(row.id),
+              row.case.stage,
+            );
+            const withdrawable = withdrawalState.withdrawable;
+            const disabledReason = withdrawalState.reason;
             return {
               id: row.id,
               caseId: row.caseId,
@@ -922,6 +982,9 @@ export class SettlementService {
               withdrawn: row.withdrawals.length > 0,
               withdrawalReason: row.withdrawals[0]?.reason ?? null,
               withdrawnAt: row.withdrawals[0]?.createdAt.toISOString() ?? null,
+              // 可撤回与否由服务端判定，前端只消费结论。
+              canWithdraw: withdrawable,
+              withdrawDisabledReason: withdrawable ? null : disabledReason,
             };
           }),
           total: filteredCount,

@@ -345,6 +345,8 @@ const billConfirmArmed = ref(false);
 /** 撤回结算发起：先点「撤回」进入确认态，填写原因后提交。 */
 const withdrawTarget = ref<CenterLaunch | null>(null);
 const withdrawReason = ref('');
+/** 幂等键在确认态打开时生成一次，重试复用同一把键。 */
+const withdrawIdempotencyKey = ref('');
 const withdrawing = ref(false);
 const withdrawNotice = ref('');
 const withdrawError = ref('');
@@ -354,11 +356,13 @@ function requestWithdraw(row: CenterLaunch): void {
   withdrawReason.value = '';
   withdrawNotice.value = '';
   withdrawError.value = '';
+  withdrawIdempotencyKey.value = globalThis.crypto.randomUUID();
 }
 
 function cancelWithdraw(): void {
   withdrawTarget.value = null;
   withdrawReason.value = '';
+  withdrawIdempotencyKey.value = '';
 }
 
 async function submitWithdraw(): Promise<void> {
@@ -374,7 +378,7 @@ async function submitWithdraw(): Promise<void> {
   try {
     const result = await withdrawSettlementLaunch(row.id, {
       reason,
-      idempotencyKey: globalThis.crypto.randomUUID(),
+      idempotencyKey: withdrawIdempotencyKey.value,
     });
     withdrawNotice.value = result.actualFactNotice
       ? `已撤回 ${row.businessNo} 第${row.nth}次 ${result.amount} 元；该侧已登记实际收付，请与财务核对。`
@@ -838,15 +842,22 @@ async function cancelBill(): Promise<void> {
                       >已撤回</span
                     >
                     <ElButton
-                      v-else-if="
-                        capabilities.launchWithdraw && row.billId === null
-                      "
+                      v-else-if="capabilities.launchWithdraw && row.canWithdraw"
                       text
                       class="action-size--standard"
                       data-test="launch-withdraw"
                       :disabled="withdrawing"
                       @click="requestWithdraw(row)"
                       >撤回</ElButton
+                    >
+                    <span
+                      v-else-if="
+                        capabilities.launchWithdraw &&
+                        row.withdrawDisabledReason
+                      "
+                      class="field-help"
+                      data-test="launch-withdraw-disabled"
+                      >{{ row.withdrawDisabledReason }}</span
                     >
                     <span v-else class="field-help">—</span>
                   </td>

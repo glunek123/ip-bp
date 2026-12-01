@@ -69,6 +69,9 @@ export type SettlementLaunch = {
   withdrawn?: boolean;
   withdrawalReason?: string | null;
   withdrawnAt?: string | null;
+  /** 是否可撤回：由服务端判定，前端不自行推断。 */
+  canWithdraw?: boolean;
+  withdrawDisabledReason?: string | null;
 };
 export type CenterLaunch = SettlementLaunch & {
   businessNo: string;
@@ -535,6 +538,8 @@ export async function listSettlementLaunches(
       withdrawn: row.withdrawn === true,
       withdrawalReason: nullableString(row.withdrawalReason),
       withdrawnAt: nullableString(row.withdrawnAt),
+      canWithdraw: row.canWithdraw === true,
+      withdrawDisabledReason: nullableString(row.withdrawDisabledReason),
     };
   });
   return {
