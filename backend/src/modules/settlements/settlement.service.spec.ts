@@ -513,6 +513,7 @@ describe('effective closure amount through the settlement read service', () => {
               billId: null,
               customerId: 'customer',
               lawyerId: null,
+              withdrawals: [],
             },
           ]),
         },
@@ -686,7 +687,12 @@ describe('settlement center source selection and receipts', () => {
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ id: 'launch-off-page' }])
       .mockResolvedValueOnce([
-        { customerId: 'customer', lawyerId: null, lawyer: null },
+        {
+          customerId: 'customer',
+          lawyerId: null,
+          lawyer: null,
+          withdrawals: [],
+        },
       ]);
     const aggregate = jest
       .fn()
@@ -767,6 +773,7 @@ describe('settlement center source selection and receipts', () => {
         billId: null,
         customerId: 'customer-b',
         lawyerId: null,
+        withdrawals: [],
         customer: { name: '客户乙' },
         lawyer: null,
         nth: 2,
@@ -779,6 +786,7 @@ describe('settlement center source selection and receipts', () => {
         billId: null,
         customerId: 'customer-a',
         lawyerId: null,
+        withdrawals: [],
         customer: { name: '客户甲' },
         lawyer: null,
         nth: 1,
@@ -867,6 +875,7 @@ describe('settlement center source selection and receipts', () => {
       lawyer:
         side === SettlementSideDtoValue.LAWYER ? { fullName: '律师' } : null,
       nth: 1,
+      withdrawals: [],
     };
     const findMany = jest.fn().mockResolvedValue([row]);
     const findUnique = jest.fn().mockResolvedValue(null);

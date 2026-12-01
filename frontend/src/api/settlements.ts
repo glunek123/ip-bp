@@ -65,6 +65,10 @@ export type SettlementLaunch = {
   billId: string | null;
   customerId: string | null;
   lawyerId: string | null;
+  /** 已撤回的发起：仍在案内留痕，但不占用余额。旧响应缺字段时按未撤回处理。 */
+  withdrawn?: boolean;
+  withdrawalReason?: string | null;
+  withdrawnAt?: string | null;
 };
 export type CenterLaunch = SettlementLaunch & {
   businessNo: string;
@@ -79,10 +83,6 @@ export type CenterLaunch = SettlementLaunch & {
   receivedAmount: string | null;
   paidAmount: string | null;
   actualPaymentDate: string | null;
-  /** 已撤回的发起：仍留痕展示，但不再计入统计与余额。 */
-  withdrawn: boolean;
-  withdrawalReason: string | null;
-  withdrawnAt: string | null;
 };
 export type SettlementBill = {
   id: string;
@@ -221,6 +221,9 @@ function launch(value: unknown): SettlementLaunch {
     billId: nullableString(row.billId),
     customerId: nullableString(row.customerId),
     lawyerId: nullableString(row.lawyerId),
+    withdrawn: row.withdrawn === true,
+    withdrawalReason: nullableString(row.withdrawalReason),
+    withdrawnAt: nullableString(row.withdrawnAt),
   };
 }
 function bill(value: unknown): SettlementBill {

@@ -189,15 +189,21 @@ export class SettlementService {
           tx,
         );
         const record = await this.caseFacts(tx, actor, caseId);
-        const launches = await tx.caseSettlementLaunch.findMany({
-          where: {
-            caseId,
-            departmentId: actor.departmentId,
-            // 已撤回的发起不再占用余额。
-            withdrawals: { none: {} },
+        const allLaunches = await tx.caseSettlementLaunch.findMany({
+          where: { caseId, departmentId: actor.departmentId },
+          include: {
+            withdrawals: {
+              select: { reason: true, createdAt: true },
+              take: 1,
+              orderBy: { createdAt: 'desc' },
+            },
           },
           orderBy: [{ side: 'asc' }, { nth: 'asc' }, { id: 'asc' }],
         });
+        // 明细保留撤回痕迹，但余额只按有效发起计算。
+        const launches = allLaunches.filter(
+          (item) => item.withdrawals.length === 0,
+        );
         const figures = this.figures(record);
         return {
           caseId: record.id,
@@ -238,7 +244,7 @@ export class SettlementService {
               .filter((item) => item.side === 'LAWYER')
               .map((item) => ({ amount: item.amount.toString() })),
           ),
-          launches: launches.map((item) => ({
+          launches: allLaunches.map((item) => ({
             id: item.id,
             caseId: item.caseId,
             side: item.side,
@@ -249,6 +255,10 @@ export class SettlementService {
             billId: item.billId,
             customerId: item.customerId,
             lawyerId: item.lawyerId,
+            // 已撤回的发起仍在案内留痕，但不参与余额。
+            withdrawn: item.withdrawals.length > 0,
+            withdrawalReason: item.withdrawals[0]?.reason ?? null,
+            withdrawnAt: item.withdrawals[0]?.createdAt.toISOString() ?? null,
           })),
         };
       },

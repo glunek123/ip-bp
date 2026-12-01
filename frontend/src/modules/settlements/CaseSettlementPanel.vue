@@ -140,7 +140,9 @@ function openTerms(target: SettlementSide): void {
   const element = operationsRef.value;
   if (!element) return;
   element.open = true;
-  void nextTick(() => element.scrollIntoView?.({ behavior: 'smooth', block: 'start' }));
+  void nextTick(() =>
+    element.scrollIntoView?.({ behavior: 'smooth', block: 'start' }),
+  );
 }
 
 const manual = computed(() => {
@@ -534,14 +536,19 @@ async function launch(targetSide?: SettlementSide): Promise<void> {
           <p class="pair-side__meta">
             已发起
             {{
-              detail.launches.filter((row) => row.side === summarySide).length
+              detail.launches.filter(
+                (row) => row.side === summarySide && !row.withdrawn,
+              ).length
             }}
             次 · 已关联账单
             {{
               new Set(
                 detail.launches
                   .filter(
-                    (row) => row.side === summarySide && row.billId !== null,
+                    (row) =>
+                      row.side === summarySide &&
+                      !row.withdrawn &&
+                      row.billId !== null,
                   )
                   .map((row) => row.billId),
               ).size
@@ -619,7 +626,7 @@ async function launch(targetSide?: SettlementSide): Promise<void> {
             <span class="pair-side__label">结算日期</span>
             <span>{{
               detail.launches
-                .filter((row) => row.side === summarySide)
+                .filter((row) => row.side === summarySide && !row.withdrawn)
                 .sort((a, b) => b.launchDate.localeCompare(a.launchDate))[0]
                 ?.launchDate ?? '—'
             }}</span>
@@ -740,9 +747,7 @@ async function launch(targetSide?: SettlementSide): Promise<void> {
           </h3>
           <label v-if="side === 'LAWYER'"
             >结算律师<template v-if="detail.lawyers.length"
-              ><ElSelect
-                v-model="lawyerId"
-                :disabled="uncertain || saving"
+              ><ElSelect v-model="lawyerId" :disabled="uncertain || saving"
                 ><ElOption
                   v-for="lawyer in detail.lawyers"
                   :key="lawyer.id"
@@ -815,8 +820,20 @@ async function launch(targetSide?: SettlementSide): Promise<void> {
                 <td>{{ row.nth }}</td>
                 <td>{{ row.launchDate }}</td>
                 <td class="money">{{ row.amount }}</td>
-                <td>{{ row.billId ? '已入单' : '未入单' }}</td>
-                <td>{{ row.note ?? '—' }}</td>
+                <td>
+                  {{
+                    row.withdrawn ? '已撤回' : row.billId ? '已入单' : '未入单'
+                  }}
+                </td>
+                <td>
+                  {{ row.note ?? '—' }}
+                  <span
+                    v-if="row.withdrawn"
+                    class="field-help"
+                    data-test="launch-withdrawn"
+                    >{{ row.withdrawalReason ?? '已撤回' }}</span
+                  >
+                </td>
               </tr>
             </tbody>
           </table>
