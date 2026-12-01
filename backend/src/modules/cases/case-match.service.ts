@@ -367,8 +367,13 @@ export class CaseMatchService {
               throw this.invalidState();
             if (record.version !== normalized.expectedVersion)
               throw this.versionConflict();
+            // 当前主办只看未结束的承办关系：已结束的历史指派不构成冲突。
             const assignments = await tx.caseLawyerAssignment.findMany({
-              where: { caseId, departmentId: actor.departmentId },
+              where: {
+                caseId,
+                departmentId: actor.departmentId,
+                endedAt: null,
+              },
               select: {
                 id: true,
                 role: true,
@@ -379,18 +384,20 @@ export class CaseMatchService {
                 },
               },
             });
+            const active = assignments.filter(
+              (assignment) => assignment.endedAt === null,
+            );
             if (
-              assignments.length > 1 ||
-              assignments.some(
+              active.length > 1 ||
+              active.some(
                 (assignment) =>
                   assignment.role !== 'PRIMARY' ||
-                  assignment.endedAt !== null ||
                   assignment.lawyer.departmentId !== actor.departmentId ||
                   assignment.lawyer.status !== 'ACTIVE',
               )
             )
               throw this.invalidState();
-            const assigned = assignments[0];
+            const assigned = active[0];
             // 承办主体是律师档案；账号只决定线上办理，无账号律师同样可匹配。
             const target = await this.resolveMatchLawyer(
               tx,

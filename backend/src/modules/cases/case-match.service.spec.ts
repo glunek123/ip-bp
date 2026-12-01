@@ -291,6 +291,57 @@ describe('CaseMatchService', () => {
     expect(f.tx.case.updateMany).not.toHaveBeenCalled();
   });
 
+  it('keeps a finished relationship as history and still matches with a new primary lawyer', async () => {
+    const f = fixture();
+    // 已结束的历史指派不再阻断匹配：没有当前主办，可按既有新建逻辑匹配。
+    f.tx.caseLawyerAssignment.findMany.mockResolvedValue([
+      {
+        id: '66666666-6666-4666-8666-666666666666',
+        role: 'PRIMARY',
+        endedAt: new Date('2026-11-04T01:00:00Z'),
+        lawyerId: '66666666-6666-4666-8666-666666666666',
+        lawyer: {
+          departmentId: actor.departmentId,
+          status: 'ACTIVE',
+        },
+      },
+    ]);
+    const result = await f.service.match(actor, caseId, input);
+    expect(result.stage).toBe('WAITING_COMPLAINT');
+    expect(f.tx.caseLawyerAssignment.create).toHaveBeenCalled();
+    expect(f.tx.case.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects an anomalous state with two open primary relationships', async () => {
+    const f = fixture();
+    f.tx.caseLawyerAssignment.findMany.mockResolvedValue([
+      {
+        id: '66666666-6666-4666-8666-666666666666',
+        role: 'PRIMARY',
+        endedAt: null,
+        lawyerId: lawyerProfileId,
+        lawyer: {
+          departmentId: actor.departmentId,
+          status: 'ACTIVE',
+        },
+      },
+      {
+        id: '77777777-7777-4777-8777-777777777777',
+        role: 'PRIMARY',
+        endedAt: null,
+        lawyerId: '88888888-8888-4888-8888-888888888888',
+        lawyer: {
+          departmentId: actor.departmentId,
+          status: 'ACTIVE',
+        },
+      },
+    ]);
+    await expect(f.service.match(actor, caseId, input)).rejects.toMatchObject({
+      response: { code: 'INVALID_STATE' },
+    });
+    expect(f.tx.case.updateMany).not.toHaveBeenCalled();
+  });
+
   it('rejects an independently matched merged child and matches a main case by its own defendants', async () => {
     const f = fixture();
     const base = await f.tx.case.findFirst();

@@ -87,8 +87,9 @@ export class CaseLawyerAssignmentService {
         caseVersion: record.version,
         currentAssignment: null,
       };
+    // 当前主办只看未结束的承办关系：已结束的历史指派不构成冲突。
     const assignments = await this.database.caseLawyerAssignment.findMany({
-      where: { caseId, departmentId: actor.departmentId },
+      where: { caseId, departmentId: actor.departmentId, endedAt: null },
       select: {
         id: true,
         lawyerId: true,
@@ -104,13 +105,14 @@ export class CaseLawyerAssignmentService {
         },
       },
     });
+    // 当前主办只看未结束的关系：已结束的历史指派不构成冲突。
+    const active = assignments.filter((item) => item.endedAt === null);
     // 承办门禁只看档案：账号有无、账号启停不再构成冲突（P-01）。
     if (
-      assignments.length > 1 ||
-      assignments.some(
+      active.length > 1 ||
+      active.some(
         (item) =>
           item.role !== 'PRIMARY' ||
-          item.endedAt !== null ||
           item.lawyer.departmentId !== actor.departmentId ||
           item.lawyer.status !== 'ACTIVE',
       )
@@ -121,7 +123,7 @@ export class CaseLawyerAssignmentService {
         caseVersion: record.version,
         currentAssignment: null,
       };
-    const current = assignments[0];
+    const current = active[0];
     // 已有承办律师时只在原变更窗口内可改派；空缺则可随时补指派。
     if (
       current
@@ -279,8 +281,9 @@ export class CaseLawyerAssignmentService {
               request.expectedVersion,
               target.profileId,
             );
+            // 当前主办只看未结束的承办关系：已结束的历史指派允许继续改派。
             const assignments = await tx.caseLawyerAssignment.findMany({
-              where: { caseId, departmentId: actor.departmentId },
+              where: { caseId, departmentId: actor.departmentId, endedAt: null },
               select: {
                 id: true,
                 lawyerId: true,
@@ -297,13 +300,14 @@ export class CaseLawyerAssignmentService {
               },
               orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
             });
+            // 当前主办只看未结束的关系：已结束的历史指派允许继续改派。
+            const active = assignments.filter((item) => item.endedAt === null);
             if (
-              assignments.some((item) => item.role !== 'PRIMARY') ||
-              assignments.length > 1 ||
-              assignments.some((item) => item.endedAt !== null)
+              active.some((item) => item.role !== 'PRIMARY') ||
+              active.length > 1
             )
               throw this.relationshipConflict();
-            const current = assignments[0];
+            const current = active[0];
             // 账号有无、账号启停不再判冲突；只校验档案本身同部门且启用（P-01）。
             if (
               current &&

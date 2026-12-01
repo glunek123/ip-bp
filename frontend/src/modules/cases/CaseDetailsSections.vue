@@ -244,7 +244,9 @@ function cancelFileDownloads(): void {
   for (const controller of fileDownloads) controller.abort();
   fileDownloads.clear();
 }
-function isFileField(label: string): boolean {
+function isFileField(sectionKey: SectionKey, label: string): boolean {
+  // 「律师交起诉状日」是日期字段，被「起诉状」字样误判成文件字段。
+  if (sectionKey === 'case-info' && label === '律师交起诉状日') return false;
   return (
     label === '公证书' ||
     /文件|文书|截图|照片|起诉状|通知书|判决书/u.test(label)
@@ -608,7 +610,7 @@ function edit(key: SectionKey): void {
                 </button>
                 <button
                   v-if="
-                    isFileField(field.label) &&
+                    isFileField(section.key, field.label) &&
                     !field.fileVersions?.length &&
                     !['未登记', '未记录'].includes(field.value) &&
                     !field.value.includes('暂不可读取') &&

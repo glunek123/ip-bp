@@ -21,9 +21,28 @@ vi.mock('../../api/case-supplements', async (importOriginal) => ({
   getCaseSupplementRequest: supplementApi.request,
 }));
 
+/** 旧库事实的完整形状：用真实字段类型占位，测试只覆盖关心的字段。 */
+const baseLegacyFacts = {
+  submitRegisterOn: null,
+  pleadingsApproveOn: null,
+  pleadingsConfirmOn: null,
+  pleadingsLawyerOn: null,
+  prepayOn: null,
+  courtFeeOn: null,
+  customerSettlement: null,
+  customerSettleNote: null,
+  lawyerSettlement: null,
+  lawyerSettleNote: null,
+  closureRemark: null,
+} as unknown as CaseDetail['legacyFacts'];
+
 function caseFixture(): CaseDetail {
   return {
     id: 'case-1',
+    legacyFacts: {
+      ...baseLegacyFacts,
+      pleadingsLawyerOn: '2026-10-05',
+    } as CaseDetail['legacyFacts'],
     businessNo: 'CA-1',
     stage: 'PENDING_MATCH',
     version: 1,
@@ -208,6 +227,15 @@ function mountSections() {
 }
 
 describe('CaseDetailsSections with the real A2 section shell', () => {
+  it('keeps the complaint date without a file jump entry', async () => {
+    const wrapper = mountSections();
+    const caseInfo = wrapper.get('[data-section="case-info"]');
+    expect(caseInfo.text()).toContain('律师交起诉状日');
+    expect(caseInfo.text()).toContain('2026-10-05');
+    // 日期字段旁不再出现「查看文件管理中的版本」跳转。
+    expect(caseInfo.text()).not.toContain('查看文件管理中的版本');
+  });
+
   it('uses a readable current refund workspace when the legacy closure workspace is unavailable', async () => {
     const wrapper = mountSections();
     const refundWorkspace: RefundWorkspace = {

@@ -449,13 +449,34 @@ describe('CaseLawyerAssignmentService', () => {
 
   it('rejects an anomalous prior relationship without replacing it', async () => {
     const f = fixture();
+    // 两条未结束的主办关系属于数据异常，必须拒绝改派。
     f.tx.caseLawyerAssignment.findMany.mockResolvedValue([
-      { ...assignment, endedAt: new Date('2026-11-04T01:00:00Z') },
+      assignment,
+      {
+        ...assignment,
+        id: '77777777-7777-4777-8777-777777777777',
+        lawyerId: '88888888-8888-4888-8888-888888888888',
+      },
     ]);
     await expect(f.service.assign(actor, caseId, input)).rejects.toMatchObject({
       response: { code: 'LAWYER_ASSIGNMENT_CONFLICT' },
     });
     expect(f.tx.case.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('keeps a finished relationship as history and still allows the assignment', async () => {
+    const f = fixture();
+    // 已结束的历史指派不再阻断：当前主办为空，可直接建立新的主办关系。
+    f.tx.caseLawyerAssignment.findMany.mockResolvedValue([
+      { ...assignment, endedAt: new Date('2026-11-04T01:00:00Z') },
+    ]);
+    const result = await f.service.assign(actor, caseId, input);
+    expect(result).toMatchObject({
+      outcome: 'ASSIGNED',
+      previousAssignment: null,
+      currentAssignment: { lawyerProfileId },
+    });
+    expect(f.tx.caseLawyerAssignment.create).toHaveBeenCalled();
   });
 
   it('assigns a lawyer profile that has no login account', async () => {

@@ -1132,6 +1132,10 @@ async function download(
   await downloadMaterialVersion(file.materialId, file.contentVersionId, signal);
 }
 
+/** 已指派但尚未匹配的当前主办律师：匹配沿用该律师，不在匹配时换人。 */
+const currentPrimaryLawyer = computed(
+  () => item.value.lawyers?.[0] ?? null,
+);
 const candidates = ref<api.LawyerMatchCandidate[]>([]);
 const candidatesError = ref('');
 const lawyerQuery = ref('');
@@ -1167,6 +1171,8 @@ watch(
 function loadCandidates() {
   if (!current() || busy.value || pending.value || props.action !== 'match')
     return;
+  // 已有当前主办律师时直接沿用，不再拉候选列表，避免在匹配时换人。
+  if (currentPrimaryLawyer.value) return;
   const revision = ++candidateRevision;
   void api
     .listLawyerMatchCandidates(item.value.id, lawyerQuery.value, {
@@ -1215,9 +1221,10 @@ async function prepareDefendants() {
   }
 }
 async function match() {
-  const selected = candidates.value.find(
-    (entry) => entry.lawyerProfileId === lawyer.value,
-  );
+  const assigned = currentPrimaryLawyer.value;
+  const selected = assigned
+    ? { lawyerProfileId: assigned.id, lawyerAccountId: null }
+    : candidates.value.find((entry) => entry.lawyerProfileId === lawyer.value);
   if (
     !selected ||
     item.value.defendants.length === 0 ||
@@ -1642,13 +1649,26 @@ async function complaint() {
         >
           添加被告
         </button>
-        <label v-if="item.defendants.length"
+        <p
+          v-if="item.defendants.length && currentPrimaryLawyer"
+          class="field-help"
+          data-test="lawyer-current-assignment"
+        >
+          当前承办律师：{{ currentPrimaryLawyer.fullName
+          }}{{
+            currentPrimaryLawyer.lawFirm
+              ? `（${currentPrimaryLawyer.lawFirm}）`
+              : ''
+          }}
+          ；匹配将沿用该律师，如需更换请先使用「变更承办律师」。
+        </p>
+        <label v-else-if="item.defendants.length"
           >输入姓名搜索承办律师<input
             v-model="lawyerQuery"
             data-test="lawyer-query"
         /></label>
         <fieldset
-          v-if="item.defendants.length"
+          v-if="item.defendants.length && !currentPrimaryLawyer"
           class="lawyer-candidates"
           data-test="lawyer-select"
         >
@@ -1682,7 +1702,13 @@ async function complaint() {
           没有匹配的律师，可换姓氏或名字里的一个字再试。
         </p>
         <button type="submit">
-          {{ item.defendants.length ? '匹配律师' : '保存被告' }}
+          {{
+            item.defendants.length
+              ? currentPrimaryLawyer
+                ? '完成匹配'
+                : '匹配律师'
+              : '保存被告'
+          }}
         </button>
       </form>
       <CaseComplaintSubmissionForm

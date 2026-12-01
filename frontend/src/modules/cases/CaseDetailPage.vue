@@ -1842,6 +1842,12 @@ const defendants = ref<DefendantDraft[]>([
   },
 ]);
 const lawyerQuery = ref('');
+/** 已指派但尚未匹配的当前主办律师：匹配沿用该律师，不在匹配时换人。 */
+const currentPrimaryLawyer = computed(() => {
+  const assigned = item.value?.lawyers ?? [];
+  return assigned.length > 0 ? assigned[0] : null;
+});
+
 const lawyerCandidates = ref<LawyerMatchCandidate[]>([]);
 const selectedLawyer = ref<LawyerMatchCandidate>();
 const settlementMode = ref<'' | 'FULL_RISK' | 'HALF_RISK' | 'FIXED_FEE'>('');
@@ -2694,6 +2700,23 @@ watch(
       !item.value.canMatch
     )
       return;
+    // 已有当前主办律师时直接沿用，不再拉候选列表，避免在匹配时换人。
+    const assigned = item.value?.lawyers?.[0] ?? null;
+    if (assigned) {
+      selectedLawyer.value = {
+        lawyerProfileId: assigned.id,
+        lawyerAccountId: null,
+        hasAccount: false,
+        accountStatus: null,
+        username: null,
+        displayName: assigned.fullName,
+        phone: assigned.phone,
+        lawFirm: assigned.lawFirm,
+        address: null,
+        region: null,
+      } as LawyerMatchCandidate;
+      return;
+    }
     lawyerCandidatesLoading.value = true;
     try {
       const candidates = await listLawyerMatchCandidates(
@@ -4607,7 +4630,13 @@ onBeforeUnmount(() => {
             "
           >
             <h2 class="form-section-title">
-              {{ item.defendants.length ? '匹配律师' : '补充被告' }}
+              {{
+                item.defendants.length
+                  ? currentPrimaryLawyer
+                    ? '完成匹配'
+                    : '匹配律师'
+                  : '补充被告'
+              }}
             </h2>
             <div v-if="item.defendants.length" class="demo-form-grid">
               <label
@@ -4683,13 +4712,27 @@ onBeforeUnmount(() => {
             >
             <div v-if="item.defendants.length" class="demo-form-grid">
               <h3>承办律师</h3>
-              <label
+              <p
+                v-if="currentPrimaryLawyer"
+                class="field-help"
+                data-test="lawyer-current-assignment"
+              >
+                当前承办律师：{{ currentPrimaryLawyer.fullName
+                }}{{
+                  currentPrimaryLawyer.lawFirm
+                    ? `（${currentPrimaryLawyer.lawFirm}）`
+                    : ''
+                }}
+                ；匹配将沿用该律师，如需更换请先使用「变更承办律师」。
+              </p>
+              <label v-else
                 >输入姓名搜索<input
                   v-model="lawyerQuery"
                   class="text-input"
                   autocomplete="off"
               /></label>
               <label
+                v-if="!currentPrimaryLawyer"
                 >承办律师 <span aria-hidden="true">*</span
                 ><select
                   v-model="selectedLawyer"
@@ -4718,7 +4761,16 @@ onBeforeUnmount(() => {
                   </option>
                 </select></label
               >
-              <p class="field-help" data-test="lawyer-contact">
+              <p
+                v-if="currentPrimaryLawyer"
+                class="field-help"
+                data-test="lawyer-contact"
+              >
+                律师电话：{{ currentPrimaryLawyer.phone ?? '—' }} · 律所名称：{{
+                  currentPrimaryLawyer.lawFirm ?? '—'
+                }}
+              </p>
+              <p v-else class="field-help" data-test="lawyer-contact">
                 律师电话：{{ selectedLawyer?.phone ?? '—' }} · 律所名称：{{
                   selectedLawyer?.lawFirm ?? '—'
                 }}
@@ -4802,7 +4854,7 @@ onBeforeUnmount(() => {
               :loading="submitting"
               :disabled="submitting"
               @click="submitMatch"
-              >匹配律师</ElButton
+              >{{ currentPrimaryLawyer ? '完成匹配' : '匹配律师' }}</ElButton
             >
           </section>
           <ElButton

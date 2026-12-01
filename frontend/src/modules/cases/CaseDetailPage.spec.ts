@@ -397,6 +397,55 @@ it('offers lawyer assignment once a matched case has no assigned lawyer', async 
   expect(form!.textContent).toContain('确认指派');
 });
 
+it('matches with the already assigned lawyer instead of asking to pick another', async () => {
+  api.getCase.mockResolvedValue({
+    ...structuredClone(detail),
+    stage: 'PENDING_MATCH',
+    canMatch: true,
+    version: 4,
+    defendants: [
+      {
+        id: 'defendant-1',
+        kind: 'PERSON',
+        name: '被告甲',
+        idNo: null,
+        phone: null,
+        address: null,
+      },
+    ],
+    lawyers: [
+      {
+        id: 'lawyer-profile-1',
+        fullName: '律师甲',
+        lawFirm: '甲律师事务所',
+        phone: '13800000000',
+        role: 'PRIMARY',
+        assignedAt: '2026-11-01T00:00:00.000Z',
+      },
+    ],
+  });
+  await clickMoreAction(wrapper!, 'case-refresh');
+  await flushPromises();
+
+  // 进入匹配表单。
+  const primary = wrapper!.get('[data-test="workspace-primary-action"]');
+  expect(primary.text()).toContain('匹配律师');
+  await primary.trigger('click');
+  await flushPromises();
+
+  const current = document.body.querySelector<HTMLElement>(
+    '[data-test="lawyer-current-assignment"]',
+  );
+  expect(current).not.toBeNull();
+  expect(current!.textContent).toContain('律师甲');
+  expect(current!.textContent).toContain('甲律师事务所');
+  // 已指派时不再要求运营挑人：直接给出「完成匹配」。
+  const submit = Array.from(
+    document.body.querySelectorAll('button'),
+  ).find((button) => button.textContent?.trim() === '完成匹配');
+  expect(submit).toBeDefined();
+});
+
 it('hides the lawyer entry when the server refuses the assignment capability', async () => {
   api.getCase.mockResolvedValue({
     ...structuredClone(detail),
