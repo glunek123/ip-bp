@@ -1,0 +1,157 @@
+# 技术方案 · 客户与律师结算发起记录可撤回（图二／图三）
+
+对应实施计划：`docs/superpowers/plans/2026-12-01-case-settlement-operations-fixes.md` 第 2 节。本方案给出可直接施工的实现路径、影响面清单与风险处置；**实施需按 Level 3 走独立 Review 与完整 `pnpm verify`**。
+
+## 0. 现状（源码实证）
+
+| 位置 | 现状 |
+| --- | --- |
+| `backend/prisma/schema.prisma` `CaseSettlementLaunch` | 发起即事实：`amount` / `nth` / `side` / `billId`，`@@unique([caseId, side, nth])`、`@@unique([departmentId, actorUserId, idempotencyKey])` |
+| `SettlementBillItem` | 入单即占用：`launchId` 唯一挂到账单上，`@@unique([billId, launchId])` |
+| `SettlementActualFact` / `CaseSettlementActualAllocation` | 真实收付与分配事实，与发起行**无法直接关联**（只有同案同侧） |
+| `settlement.service.ts` | `launch()` 写发起；`launches()` 读明细；`createBill()` 生成账单；`cancelBill()` 撤销账单（解除当前关联，**发起行仍有效**） |
+| `settlement-ledger.ts` | `settlementBalance(total, launches)` 算占用与余额；`billSelection(side, ids, rows)` 决定可入单行 |
+| `settlement-write-context.ts` | `lockFinancialCases()` 用 `SELECT ... FOR UPDATE` 锁案件行；`lockFinancialWriteContext()` 锁授权上下文；`FinancialWriteAction` 从 `PermissionAction` 派生 |
+| 权限目录 | `access-control.service.ts` 的 `PermissionAction` 联合类型 + Prisma 枚举 + `prisma-access-control.store.ts` 的 `actionMap`；`settlement.launch` / `settlement.bill.create` / `settlement.bill.cancel` 已存在 |
+
+**根因**：发起记录一旦写入就永久占用余额，唯一「解除」路径是账单撤销，而账单撤销不回收发起行 → 案内余额被永久吃掉，「发起结算」入口变灰。
+
+## 1. 首版业务口径（建议，需业务确认后写入 Spec）
+
+**可撤回**，且必须同时满足：
+
+1. 该笔发起**从未入单**：不存在有效 `SettlementBillItem`；历史入单已全部撤销（账单当前不再关联该发起）；
+2. **同案同侧**没有实际收付／开票事实及分配（`SettlementActualFact` + `CaseSettlementActualAllocation`）。因事实无法与发起行直接关联，本期按**整侧**拦截；
+3. 案件处于可发起阶段（沿用现有「发起结算」允许的阶段：待归档、已归档）；
+4. 操作者具备新动作 `settlement.launch.withdraw` 且在案件部门范围内。
+
+**不可撤回**（返回明确原因，界面只读展示）：
+
+- 已入单未撤销 / 历史入单后账单已撤销但存在账单行历史 → 「该笔已入过账单，请先核对账单历史」
+- 同侧存在实际财务事实或分配 → 「该侧已有实际收付事实，需财务核对后处理」
+- 案件阶段不允许 / 只读用户 / 跨部门记录 → 对应原因
+
+**撤回不改变**：另一侧数据、案件阶段、结案金额、实际收付记录、历史发起行的金额与次数。
+
+## 2. 数据模型：一张审计事实表（非破坏性增量迁移）
+
+```prisma
+model SettlementLaunchWithdrawal {
+  id                 String   @id @default(uuid()) @db.Uuid
+  caseId             String   @map("case_id") @db.Uuid
+  departmentId       String   @map("department_id") @db.Uuid
+  side               SettlementSide
+  launchId           String   @map("launch_id") @db.Uuid
+  amount             Decimal  @db.Decimal(30, 2)
+  nth                Int
+  reason             String   @db.VarChar(500)
+  actorUserId        String   @map("actor_user_id") @db.Uuid
+  idempotencyKey     String   @map("idempotency_key") @db.VarChar(128)
+  requestFingerprint String   @map("request_fingerprint") @db.Char(64)
+  auditEventId       String   @unique @map("audit_event_id") @db.Uuid
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  case               Case     @relation(fields: [caseId, departmentId], references: [id, departmentId], onDelete: Restrict, onUpdate: Restrict)
+  launch             CaseSettlementLaunch @relation(fields: [launchId, departmentId, side], references: [id, departmentId, side], onDelete: Restrict, onUpdate: Restrict)
+  actor              UserAccount @relation("SettlementLaunchWithdrawalActor", fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "settlement_launch_withdrawal_actor_user_fk")
+  actorMembership    DepartmentMembership @relation("SettlementLaunchWithdrawalInternalActor", fields: [actorUserId, departmentId], references: [userId, departmentId], onDelete: Restrict, onUpdate: Restrict, map: "settlement_launch_withdrawal_actor_membership_fk")
+
+  @@unique([launchId])
+  @@unique([departmentId, actorUserId, idempotencyKey])
+  @@index([caseId, side, createdAt])
+  @@map("settlement_launch_withdrawals")
+}
+```
+
+要点：
+
+- **原发起行保留**，金额、次数、`nth` 不改；撤回只新增事实 → 历史可查、可回滚（关闭写入口即回到旧口径）。
+- `@@unique([launchId])` 保证一笔发起最多撤回一次。
+- 迁移需两件事：建表 + `ALTER TYPE "PermissionAction" ADD VALUE 'SETTLEMENT_LAUNCH_WITHDRAW'`（枚举新增在 Prisma 迁移里单独成语句，PostgreSQL 要求枚举值在**事务外**或使用 `IF NOT EXISTS` 兼容写法，先核对既有枚举迁移的写法）。
+- `scripts/prisma-model-owners.mjs` 登记模型归属；`demo-migration-safety.spec.ts` 涉及 `case_settlement_launches` 的表名映射，按既有模式补齐。
+
+## 3. 写接口
+
+`POST /api/v1/settlements/launches/:launchId/withdraw`
+
+- 请求体：`{ reason: string(1–500), idempotencyKey: string }`；金额沿用现有 `Decimal(30,2)` 口径。
+- 权限：新增 `settlement.launch.withdraw`（`PermissionAction` + Prisma 枚举 + `actionMap` 三处同步；`FinancialWriteAction` 自动纳入，无需额外改造）。
+- 事务内步骤（复用既有财务写骨架）：
+
+```
+1. authorizeWrite(tx, actor, 'settlement.launch.withdraw', [caseId])
+     └─ lockFinancialWriteContext（授权事实锁）+ lockFinancialCases（案件行 FOR UPDATE）
+2. 重读并判定（都在锁内）：
+   a. 目标发起行（按 launchId + 部门 + 侧）
+   b. 该发起行的账单行历史（SettlementBillItem）：存在且账单未撤销 → 拒绝
+   c. 同案同侧 SettlementActualFact + CaseSettlementActualAllocation：存在 → 拒绝
+   d. 案件阶段在可发起阶段内 → 否则拒绝
+3. 写 SettlementLaunchWithdrawal + 审计（settlement.launch.withdrawn）+ 幂等回执
+4. 提交
+```
+
+- **并发**：撤回与「生成账单」共用 `lockFinancialCases` 的同一把案件行锁，且锁内二次读取 → 两者不可能同时占用同一笔；谁先拿到锁谁成功，另一个在锁内重读后看到已撤回／已入单而失败。
+- **幂等**：同键同内容 → 返回原结果（沿用 `loadFinancialAuditReceipt` 既有回执模式）；同键异参 → 冲突；同笔不同键重复撤回 → 冲突。
+- **旧发起幂等不得复活已撤回记录**：`launch()` 的幂等命中分支需增加判断——若目标发起已被撤回，返回冲突而不是重新激活。
+- 响应 DTO：`{ launchId, caseId, side, amount, nth, withdrawnAt, auditEventId }`；错误码沿用既有风格（如 `SETTLEMENT_LAUNCH_NOT_WITHDRAWABLE` + 原因文案）。
+
+## 4. 读口径改动（最容易漏、也最关键）
+
+引入统一谓词，所有「有效发起」口径一致使用：
+
+```ts
+// settlement.service.ts 内部
+const withdrawnLaunchIds = new Set(
+  (await tx.settlementLaunchWithdrawal.findMany({ where: { caseId, side } })).map(r => r.launchId)
+);
+```
+
+需要逐处排除已撤回行的读路径：
+
+| 读路径 | 改动 |
+| --- | --- |
+| `settlement-ledger.ts` `settlementBalance(total, launches)` | 传入前过滤撤回行 → 已撤回不计入占用与余额 |
+| `settlement-ledger.ts` `billSelection(side, ids, rows)` | rows 过滤撤回行；且**旧勾选行**在 `createBill` 事务内再次校验时拒绝（已撤回行不得被提交进账单） |
+| `launches()` 明细查询 | 每行附带 `withdrawn: boolean` + `withdrawalReason` + `withdrawnAt`（历史行仍返回原金额与次数） |
+| `caseDetail()` 案内余额 | 排除撤回行 → 撤回后余额回升 |
+| 发起次数 `nth` | **仍按全部历史最大值加一**（撤回不回退序号），撤回后重新发起得到新行 `nth+1` |
+| 待入单额 / 可选 ID / 合作方统计 | 一律按有效（未撤回）行计算 |
+| `case-delete.service.ts` 历史保护 | 继续计入全部财务历史（含撤回行） |
+| 账单页 | 沿用原「撤销账单」入口，不与撤回混用 |
+
+## 5. 前端
+
+- `frontend/src/api/settlements.ts`：新增 `withdrawSettlementLaunch(launchId, { reason, idempotencyKey })` + 类型与严格解码（沿用 `requestJson` / `ApiError` 惯例）；`SettlementLaunch` 增加撤回字段。
+- `SettlementCenterPage.vue`（客户/律师两侧共用明细表）：每行右侧加「撤回」按钮。后端在明细里返回 `canWithdraw` 与 `withdrawDisabledReason`，前端据此给按钮态与禁用原因文案（**前端不自行推断规则**）。
+- 点击后确认框显示：案件号、侧别（客户侧/律师侧）、金额、撤回后余额影响，并要求填写原因（必填）。
+- 成功后刷新：明细列表、统计、可勾选集合、案内余额；案内历史把该行标为「已撤回」。
+- 未授权用户不渲染写按钮（后端不返回能力即不显示）。
+
+## 6. 实施切片（每片可独立验证）
+
+| 切片 | 内容 | 验证 |
+| --- | --- | --- |
+| S1 | 迁移：建表 + 枚举新增 + 模型归属登记 | 空库部署、旧测试库升级、迁移专项用例 |
+| S2 | **只读口径**：过滤撤回行（此时无撤回数据，行为不变） | 既有结算用例全绿；新增「已撤回行不占余额/不入单」的纯函数用例 |
+| S3 | 写接口：事务、幂等、审计、并发 | 服务单测 + 真实 PG 并发用例（撤回 vs 生成账单） |
+| S4 | 前端入口与确认流程 | `SettlementPages.spec.ts` + 浏览器用例 |
+| S5 | Level 3：独立 Review、修复、`pnpm verify`、UAT 合成数据验收 | 全量门禁 + UAT 证据 |
+
+S1→S2 与写接口解耦：先落读口径（无行为变化），再开写入口，任何一步出问题都能单独回退。
+
+## 7. 风险与处置
+
+| 风险 | 处置 |
+| --- | --- |
+| 读口径与写口径版本错配（旧算法重新占用余额） | 撤回功能与读口径**必须同批发布**；发布时先上读口径（S2），再授权写动作（S3/S4）；写入口可按权限单独关闭 |
+| 实际财务事实无法按发起行关联 | 本期整侧拦截并提示「需财务核对」；若后续要细化，需要在事实登记时回填 `launchId`（另立合同） |
+| 并发撤回与生成账单 | 共用案件行锁 + 锁内重读；数据库并发用例覆盖两种先后顺序 |
+| 幂等旧请求复活 | `launch()` 幂等命中时检查撤回状态；撤回自身幂等回执独立 |
+| 金额与精度 | 全部沿用 `Decimal(30,2)`，比较用 `toFixed(2)`，禁止浮点 |
+| 越权与跨部门 | 复用 `authorizeWrite` + `lockFinancialCases`（部门范围），跨部门记录直接 404 |
+| 迁移在枚举上 | `ALTER TYPE ... ADD VALUE` 与既有枚举迁移写法对齐，先在空库与旧库各跑一次 |
+
+## 8. 待业务确认（3 项，确认后即可开工）
+
+1. **可撤回阶段**：仅「待归档、已归档」两种现有可发起阶段，还是也允许其它阶段？
+2. **同侧已有实际收付事实时的处理**：本期按整侧拦截并提示「需财务核对」，是否接受？还是有明确的冲正规则可依？
+3. **权限归属**：`settlement.launch.withdraw` 给哪个内部角色模板（品维/知产运营、准入主管、财务角色）？是否需要独立授权，还是并入现有结算写权限？
