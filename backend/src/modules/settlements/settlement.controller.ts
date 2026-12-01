@@ -24,6 +24,7 @@ import {
   CancelSettlementBillDto,
   CreateSettlementBillDto,
   LaunchCaseSettlementDto,
+  WithdrawSettlementLaunchDto,
   SettlementPageDto,
   SettlementSideDtoValue,
   UpdateCaseSettlementTermsDto,
@@ -72,6 +73,16 @@ export class SettlementController {
     @Body() input: LaunchCaseSettlementDto,
   ) {
     return this.service.launch(actor, caseId, input);
+  }
+
+  @Post('launches/:launchId/withdraw')
+  @ApiCreatedResponse({ schema: responses.withdrawalReceipt })
+  withdrawLaunch(
+    @CurrentActor() actor: ActorContext,
+    @Param('launchId', new ParseUUIDPipe()) launchId: string,
+    @Body() input: WithdrawSettlementLaunchDto,
+  ) {
+    return this.service.withdraw(actor, launchId, input);
   }
 
   @Get('launches')

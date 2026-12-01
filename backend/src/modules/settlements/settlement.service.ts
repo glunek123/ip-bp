@@ -34,6 +34,7 @@ import type {
   LaunchCaseSettlementDto,
   SettlementPageDto,
   UpdateCaseSettlementTermsDto,
+  WithdrawSettlementLaunchDto,
 } from './settlement.dto';
 
 function bad(code: string, message: string): BadRequestException {
@@ -567,6 +568,181 @@ export class SettlementService {
             id: launch.id,
             nth: launch.nth,
             amount: launch.amount.toFixed(2),
+          };
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      );
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        ['P2002', 'P2034'].includes(error.code)
+      )
+        throw changed();
+      throw error;
+    }
+  }
+
+  /**
+   * 撤回一笔结算发起：只写入撤回事实，原发起行保留不改。
+   *
+   * 判定顺序（都在案件行锁内重读，避免与生成账单并发争抢同一笔）：
+   * 1. 目标发起必须存在且属于本部门；
+   * 2. 该发起从未入单：既没有当前账单关联，也没有历史账单行；
+   * 3. 案件仍处于可发起结算的阶段（待归档、已归档）；
+   * 4. 同侧存在实际收付事实时不拦截，只在结果里提示与财务核对。
+   */
+  async withdraw(
+    actor: ActorContext,
+    launchId: string,
+    input: WithdrawSettlementLaunchDto,
+  ) {
+    assertFinancialKey(input.idempotencyKey);
+    const reason = input.reason.trim();
+    if (reason.length === 0)
+      throw bad('INVALID_WITHDRAW_REASON', '撤回原因不能为空');
+    const fingerprint = financialFingerprint({
+      command: 'WITHDRAW',
+      launchId,
+      reason,
+    });
+    try {
+      return await this.database.$transaction(
+        async (tx) => {
+          const prior = await tx.settlementLaunchWithdrawal.findUnique({
+            where: {
+              departmentId_actorUserId_idempotencyKey: {
+                departmentId: actor.departmentId,
+                actorUserId: actor.userId,
+                idempotencyKey: input.idempotencyKey,
+              },
+            },
+          });
+          if (prior !== null) {
+            if (prior.launchId !== launchId || prior.reason !== reason)
+              throw changed();
+            await loadFinancialAuditReceipt(
+              tx,
+              {
+                departmentId: actor.departmentId,
+                actorUserId: actor.userId,
+                resourceType: 'CASE',
+                resourceId: prior.caseId,
+                action: 'settlement.launch.withdrawn',
+                launchId: prior.launchId,
+              },
+              fingerprint,
+            );
+            return {
+              id: prior.id,
+              launchId: prior.launchId,
+              caseId: prior.caseId,
+              side: prior.side,
+              amount: prior.amount.toFixed(2),
+              nth: prior.nth,
+              withdrawnAt: prior.createdAt.toISOString(),
+              auditEventId: prior.auditEventId,
+              actualFactNotice: false,
+            };
+          }
+          const target = await tx.caseSettlementLaunch.findUnique({
+            where: { id: launchId },
+            select: {
+              id: true,
+              caseId: true,
+              departmentId: true,
+              side: true,
+              nth: true,
+              amount: true,
+              billId: true,
+              case: { select: { stage: true } },
+            },
+          });
+          if (target === null || target.departmentId !== actor.departmentId)
+            throw new NotFoundException({
+              code: 'SETTLEMENT_LAUNCH_NOT_FOUND',
+              message: '结算发起记录不存在或已不可访问',
+            });
+          await this.authorizeWrite(tx, actor, 'settlement.launch.withdraw', [
+            target.caseId,
+          ]);
+          if (!['WAITING_ARCHIVE', 'ARCHIVED'].includes(target.case.stage))
+            throw bad(
+              'SETTLEMENT_LAUNCH_NOT_WITHDRAWABLE',
+              '当前案件阶段不支持撤回结算发起',
+            );
+          const existing = await tx.settlementLaunchWithdrawal.findUnique({
+            where: { launchId },
+            select: { id: true },
+          });
+          if (existing !== null)
+            throw bad(
+              'SETTLEMENT_LAUNCH_NOT_WITHDRAWABLE',
+              '该笔结算发起已撤回',
+            );
+          const billedRows = await tx.settlementBillItem.count({
+            where: {
+              launchId,
+              departmentId: actor.departmentId,
+              side: target.side,
+            },
+          });
+          if (target.billId !== null || billedRows > 0)
+            throw bad(
+              'SETTLEMENT_LAUNCH_NOT_WITHDRAWABLE',
+              '该笔结算发起已入过账单，请先核对账单历史',
+            );
+          // 实际收付事实无法逐笔关联发起行：只按同案同侧提示，不拦截撤回。
+          const actualFacts = await tx.settlementActualFact.count({
+            where: {
+              sourceCaseId: target.caseId,
+              departmentId: actor.departmentId,
+              side: target.side,
+            },
+          });
+          const audit = await tx.auditEvent.create({
+            data: {
+              departmentId: actor.departmentId,
+              actorUserId: actor.userId,
+              internalActorUserId: actor.userId,
+              resourceType: 'CASE',
+              resourceId: target.caseId,
+              action: 'settlement.launch.withdrawn',
+              details: {
+                launchId,
+                side: target.side,
+                nth: target.nth,
+                amount: target.amount.toFixed(2),
+                reason,
+                requestFingerprint: fingerprint,
+                actualFactCount: actualFacts,
+              },
+            },
+          });
+          const withdrawal = await tx.settlementLaunchWithdrawal.create({
+            data: {
+              caseId: target.caseId,
+              departmentId: actor.departmentId,
+              side: target.side,
+              launchId,
+              amount: target.amount,
+              nth: target.nth,
+              reason,
+              actorUserId: actor.userId,
+              idempotencyKey: input.idempotencyKey,
+              requestFingerprint: fingerprint,
+              auditEventId: audit.id,
+            },
+          });
+          return {
+            id: withdrawal.id,
+            launchId,
+            caseId: target.caseId,
+            side: target.side,
+            amount: target.amount.toFixed(2),
+            nth: target.nth,
+            withdrawnAt: withdrawal.createdAt.toISOString(),
+            auditEventId: audit.id,
+            actualFactNotice: actualFacts > 0,
           };
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },

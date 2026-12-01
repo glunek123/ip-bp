@@ -195,6 +195,17 @@ export const settlementResponses = {
   }),
   termsReceipt: object({ caseId: uuid, termsVersion: positive }),
   launchReceipt: object({ id: uuid, nth: positive, amount: money }),
+  withdrawalReceipt: object({
+    id: uuid,
+    launchId: uuid,
+    caseId: uuid,
+    side,
+    amount: money,
+    nth: positive,
+    withdrawnAt: timestamp,
+    auditEventId: uuid,
+    actualFactNotice: bool,
+  }),
   launches: page(centerLaunch, {
     matchingIds: array(uuid),
     summary: object({

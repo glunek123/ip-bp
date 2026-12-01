@@ -175,6 +175,21 @@ export class LaunchCaseSettlementDto {
   idempotencyKey!: string;
 }
 
+export class WithdrawSettlementLaunchDto {
+  @ApiProperty({ maxLength: 500, description: '撤回原因，写入撤回留痕' })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(500)
+  reason!: string;
+
+  @ApiProperty({ maxLength: 128 })
+  @IsString()
+  @MinLength(1)
+  @Matches(/\S/u)
+  @MaxLength(128)
+  idempotencyKey!: string;
+}
+
 export class CreateSettlementBillDto {
   @ApiProperty({ enum: SettlementSideDtoValue })
   @IsEnum(SettlementSideDtoValue)
