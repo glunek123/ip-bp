@@ -44,14 +44,16 @@ function target(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function setup(options: {
-  grants?: AccessControlSnapshot['grants'];
-  launch?: Record<string, unknown> | null;
-  withdrawal?: Record<string, unknown> | null;
-  existingWithdrawal?: Record<string, unknown> | null;
-  billRows?: number;
-  actualFacts?: number;
-} = {}) {
+function setup(
+  options: {
+    grants?: AccessControlSnapshot['grants'];
+    launch?: Record<string, unknown> | null;
+    withdrawal?: Record<string, unknown> | null;
+    existingWithdrawal?: Record<string, unknown> | null;
+    billRows?: number;
+    actualFacts?: number;
+  } = {},
+) {
   const events: string[] = [];
   const raw = jest.fn(
     async (strings: TemplateStringsArray, ...values: unknown[]) => {
@@ -164,7 +166,9 @@ describe('SettlementService.withdraw', () => {
 
   it('refuses a launch that already entered a bill', async () => {
     const f = setup({ billRows: 1 });
-    await expect(f.service.withdraw(actor, launchId, input)).rejects.toMatchObject({
+    await expect(
+      f.service.withdraw(actor, launchId, input),
+    ).rejects.toMatchObject({
       response: { code: 'SETTLEMENT_LAUNCH_NOT_WITHDRAWABLE' },
     });
   });
@@ -173,7 +177,9 @@ describe('SettlementService.withdraw', () => {
     const f = setup({
       launch: target({ case: { stage: 'EXECUTING' } }),
     });
-    await expect(f.service.withdraw(actor, launchId, input)).rejects.toMatchObject({
+    await expect(
+      f.service.withdraw(actor, launchId, input),
+    ).rejects.toMatchObject({
       response: { code: 'SETTLEMENT_LAUNCH_NOT_WITHDRAWABLE' },
     });
   });
@@ -200,7 +206,9 @@ describe('SettlementService.withdraw', () => {
     const f = setup({
       launch: target({ departmentId: 'department-2' }),
     });
-    await expect(f.service.withdraw(actor, launchId, input)).rejects.toMatchObject({
+    await expect(
+      f.service.withdraw(actor, launchId, input),
+    ).rejects.toMatchObject({
       response: { code: 'SETTLEMENT_LAUNCH_NOT_FOUND' },
     });
   });
@@ -242,7 +250,9 @@ describe('SettlementService.withdraw', () => {
         launchId,
       },
     });
-    await expect(f.service.withdraw(actor, launchId, input)).rejects.toMatchObject({
+    await expect(
+      f.service.withdraw(actor, launchId, input),
+    ).rejects.toMatchObject({
       response: { code: 'SETTLEMENT_LAUNCH_NOT_WITHDRAWABLE' },
     });
   });

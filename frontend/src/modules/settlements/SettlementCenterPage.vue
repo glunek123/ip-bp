@@ -384,7 +384,9 @@ async function submitWithdraw(): Promise<void> {
     await load();
   } catch (error) {
     withdrawError.value =
-      error instanceof ApiError ? error.message : '撤回结算发起失败，请稍后重试。';
+      error instanceof ApiError
+        ? error.message
+        : '撤回结算发起失败，请稍后重试。';
   } finally {
     withdrawing.value = false;
   }
@@ -685,7 +687,7 @@ async function cancelBill(): Promise<void> {
               </dd>
             </div>
           </dl>
-          
+
           <form
             v-if="capabilities.billCreate"
             :id="billCreateFormId"
@@ -829,11 +831,15 @@ async function cancelBill(): Promise<void> {
                   </td>
                   <td>{{ row.actualPaymentDate ?? '—' }}</td>
                   <td>
-                    <span v-if="row.withdrawn" class="field-help" data-test="launch-withdrawn">已撤回</span>
+                    <span
+                      v-if="row.withdrawn"
+                      class="field-help"
+                      data-test="launch-withdrawn"
+                      >已撤回</span
+                    >
                     <ElButton
                       v-else-if="
-                        capabilities.launchWithdraw &&
-                        row.billId === null
+                        capabilities.launchWithdraw && row.billId === null
                       "
                       text
                       class="action-size--standard"
@@ -855,7 +861,8 @@ async function cancelBill(): Promise<void> {
             role="status"
           >
             撤回 {{ withdrawTarget.businessNo }} 第{{ withdrawTarget.nth }} 次
-            {{ withdrawTarget.amount }} 元（{{ side === 'CUSTOMER' ? '客户侧' : '律师侧'
+            {{ withdrawTarget.amount }} 元（{{
+              side === 'CUSTOMER' ? '客户侧' : '律师侧'
             }}）：撤回后该笔不再占用余额，需重新发起。
             <label class="field-help"
               >撤回原因

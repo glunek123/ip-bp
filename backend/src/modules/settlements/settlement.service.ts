@@ -894,8 +894,7 @@ export class SettlementService {
               unassignedLawyer:
                 row.lawyerId === null && assignedLawyer !== null,
               assignedLawyerId: assignedLawyer?.lawyerId ?? null,
-              payeeName:
-                row.customer?.name ?? resolvedLawyer?.fullName ?? null,
+              payeeName: row.customer?.name ?? resolvedLawyer?.fullName ?? null,
               lawFirm: resolvedLawyer?.lawFirm ?? null,
               invoiceAmount: null,
               receivedAmount: null,
@@ -904,8 +903,7 @@ export class SettlementService {
               // 撤回的发起仍留痕展示，但不再计入统计与余额。
               withdrawn: row.withdrawals.length > 0,
               withdrawalReason: row.withdrawals[0]?.reason ?? null,
-              withdrawnAt:
-                row.withdrawals[0]?.createdAt.toISOString() ?? null,
+              withdrawnAt: row.withdrawals[0]?.createdAt.toISOString() ?? null,
             };
           }),
           total: filteredCount,
