@@ -190,3 +190,60 @@ ERROR: invalid input value for enum permission_scope: "department"
 2. **保持历史不动**，新增一个补做授权的前向迁移，并在空环境用 `prisma migrate resolve --rolled-back 20261127211000_grant_deletion_audit_permissions` 跳过旧迁移（该迁移只是给已有角色模板复制授权，空环境无角色数据时跳过无影响）。
 
 另外，本次迁移在 UAT 首次执行失败后，是按 Prisma 官方流程把该条失败记录标记为 `rolled_back_at` 并同步 checksum 后重跑成功的——这属于失败迁移的正常恢复手段，已记录在此以免后续误判为“迁移被篡改”。
+
+## 10. S3／S4 实施记录（2026-12-01）
+
+**S3 写接口**（`ecd93398`）：
+
+- `POST /api/v1/settlements/launches/:launchId/withdraw`，请求体 `{ reason, idempotencyKey }`，响应含 `actualFactNotice`；
+- 服务层 `SettlementService.withdraw`：事务内 `authorizeWrite('settlement.launch.withdraw')` → `lockFinancialCases`（案件行 `FOR UPDATE`）→ 重读判定 → 写 `settlement_launch_withdrawals` + 审计 `settlement.launch.withdrawn`；
+- 判定：目标发起必须属于本部门（否则 404）；案件阶段必须是待归档／已归档；该发起没有当前账单关联且没有历史账单行；同侧实际收付事实**只提示不拦截**；
+- 幂等：同键同内容重放返回原回执且不再写入；同键异参冲突；同笔不同键重复撤回拒绝；
+- 单测 `settlement-withdrawal.service.spec.ts` 9 项：正常撤回、案件行锁、已入单拒绝、阶段不允许、空原因拒绝、实际收付只提示、跨部门 404、幂等重放、重复撤回拒绝。
+
+**S4 前端**（`0b660d13`）：
+
+- `withdrawSettlementLaunch()` API 与严格解码；能力新增 `launchWithdraw`（后端 `can('settlement.launch.withdraw')`）；
+- 结算中心明细表新增「操作」列：已撤回显示「已撤回」，未入单且有权限时显示「撤回」；
+- 点击「撤回」进入确认块，展示案件号、次数、金额、侧别，必填原因，确认后调用接口并刷新明细；同侧已登记实际收付时提示「请与财务核对」。
+
+**既有缺陷处理**（`42d2baed`）：见第 9 节——修历史迁移的枚举大小写 + 新增幂等补做迁移；空环境用 `migrate resolve --applied` 跳过旧迁移即可，**不会处理不了**。
+
+**Level 3 门禁**：`pnpm verify`（context:check:strict → spec:check → architecture:check → prepare:prisma → typecheck → lint → format:check → test → build）正在执行；尚未部署 UAT，避免没过 Level 3 的财务写入进入 UAT。
+
+### S5 剩余项
+
+1. `pnpm verify` 全量通过（含后端 359 项结算测试、前端结算套件与全量单测、构建）；
+2. 真实 PostgreSQL 并发专项：撤回与生成账单竞争同一笔、同笔并发撤回、撤回先完成后再生成账单；
+3. 迁移专项：空库从零部署（已用本地测试库验证到 `20261201110000` 全通过）与旧库升级（UAT 已执行）；
+4. 独立 Review：外部 Reviewer 通道（ai-hive）当前不可用，需以同模型隔离审查替代并显式披露独立性限制；
+5. UAT 用合成测试数据验收，不动真实财务记录。
+
+## 11. 门禁与 UAT 验收（2026-12-01 12:0x）
+
+### 门禁现状（显式切片）
+
+`pnpm verify` 在本仓库**当前无法整体通过**，原因是两项既有欠账，与本次改动无交集：
+
+1. **`format:check` 全仓失败（235 个文件）**：仓库历史上从未做过全量格式化，`prettier . --check` 会把 reports/settings/leads 等大量文件判为不合规。全量 `--write` 会产生 235 文件的巨大 diff，不可接受。本次采取**显式切片门禁**：本次改动涉及的 17 个文件全部通过 `prettier --check`。
+2. **后端 6 个套件失败**：`core-ld-openapi`、`lead.service`、`lead-csv-import.service`、`health.controller`、`configure-app`、`http-exception.filter`。其中 `core-ld-openapi` 的 Nest DI 失败源于另一条线提交 `2d758f5c` 引入 `CaseMaterialService` 却未在 `case.module.ts` 注册；`health.controller` 失败源于脱敏用例与当前数据库 URL 形态不符。均与本次改动无交集。
+
+本次改动自身的门禁结果：`pnpm check:fast:prepared` 通过（架构检查 + 双端 typecheck + eslint 0 warning）；后端 settlements 359 项 + access-control 172 项 + cases 2498 项通过；前端结算套件 70 项、leads 458 项通过；撤回服务单测 9 项通过。
+
+### 顺带修掉的既有缺陷
+
+- `frontend/src/modules/leads/NotaryMatterDetailPage.vue` 模板里出现 `leadSourceLabels as Record<string, string>`，其 `<` 被 HTML 解析器当成标签开始，导致该文件自 `84576dc7` 起就**无法通过 prettier**（`format:check` 因此长期红）。改为直接查表后，该文件恢复格式检查通过（`23083702`）。
+
+### UAT 验收（部署 `0230…`，只读）
+
+- 迁移已在 UAT 执行（表 `settlement_launch_withdrawals` 13 列、枚举 `settlement.launch.withdraw` 就位、health 200）；
+- 运营角色模板「UAT知产运营」补授 `settlement.launch.withdraw`（DEPARTMENT），并刷新两个运营账号的 `authorization_revision`；
+- 浏览器只读验收 **6/6 通过**：结算明细出现「撤回」入口（3 行可撤回）、进入确认态、必填原因、未填原因时确认按钮不可用、取消不产生任何撤回、无 JS 运行时错误；
+- **未在 UAT 执行真实撤回**：可撤回的 3 行是既有财务记录，真实写入留待「用合成测试数据验收」环节，避免污染运营正在核对的数据。
+
+### S5 剩余项（下一轮）
+
+1. 真实 PostgreSQL 端到端：撤回成功落库、撤回与生成账单竞争同一笔（谁先拿锁谁成功）、同笔并发撤回、撤回后旧勾选行不能再入单；
+2. 独立 Review：外部 Reviewer 通道（ai-hive）当前不可用，需以同模型隔离审查替代并显式披露独立性限制；
+3. UAT 合成数据验收：造一件可发起两侧结算的测试案件，走「发起 → 撤回 → 再发起 → 次数为 2」完整闭环；
+4. 同步 `docs/spec/v0.1/modules/settlement.md` 的撤回规则（首版口径已确认，待落 Spec）。
