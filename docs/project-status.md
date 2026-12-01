@@ -8,7 +8,8 @@
 - **独立审查的独立性限制**：外部 Reviewer 通道（ai-hive）余额为 0 不可用，本轮改用**隔离上下文的同模型子代理**完成审查（同一模型家族，非 gpt-6-sol）。审查给出「需修复后再交付」，其阻断与重要项已逐条修复并在 `docs/superpowers/plans/2026-12-01-settlement-launch-withdrawal-technical-design.md` 第 12 节留痕；**该审查不等同于方案要求的 Level 3 独立 Review**。
 - **顺带修复的既有缺陷**：公证详情页模板中的泛型断言 `as Record<string, string>` 让 HTML 解析器把 `<` 当成标签，该文件自 `84576dc7` 起无法通过 `prettier`（`23083702`）；删除留痕授权迁移 `20261127211000` 的 `permission_scope` 大小写错误使空环境部署必失败——已恢复该迁移原始内容，改由 `20261201110000` 幂等补做授权，空环境用 `migrate resolve --applied` 跳过旧迁移。
 - **顺带修复的既有回归**：测试模块未提供 `CaseMaterialService` 导致 `core-ld-openapi` 无法启动；错误日志把任意异常消息原样写入 `databaseMessage` 导致请求内容与凭据外泄——现仅数据库类错误留痕并做凭据脱敏。
-- **仍存在的既有欠账**：`prettier . --check` 全仓 235 个文件不合规（仓库从不做全量格式化），本次改动文件已全部通过；`lead.service` 与 `lead-csv-import.service` 两个套件因线索字段漂移仍红，属另一条线在途改动，未擅自改动业务语义。
+- **格式欠账已清零**（`c76ed7a3`）：仓库历史上从未做全量格式化，235 个已跟踪文件与 Prettier 规则漂移，`pnpm verify` 的 `format:check` 因此长期红、完整门禁无法跑通。现已对全部已跟踪文件执行格式化（140 个文件入库，纯排版、不改行为），并把不属于项目源码的 `.workbuddy` AI 私有目录加入 `.prettierignore`（它不受版本控制，永远无法被修好）。后端套件在格式化前后一致（4495/4501），前端 4043 项全绿。
+- **完整门禁现状**：`pnpm verify` 首次一路跑通 `context:check:strict`、`spec:check`、`architecture:check`、`prepare:prisma`、`typecheck`、`lint`、`format:check`，最终停在 `test` 阶段——仅剩 `lead.service` 与 `lead-csv-import.service` 两个套件的 6 项断言（期望含 `orderStatus`／`orderTracking`／`returnAmount`／`returnShipping`／`tortNotes` 而实现未返回），属另一条线在途改动，未擅自改动业务语义。
 
 # 2026-11-30 提前结案金额输入简化
 
