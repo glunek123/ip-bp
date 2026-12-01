@@ -255,3 +255,24 @@ ERROR: invalid input value for enum permission_scope: "department"
 ### 门禁补充
 
 `pnpm verify:withdrawal` 作为结算撤回专项门禁接入 `package.json`，要求 `DATABASE_URL` 指向隔离测试库（远端库需显式 `WITHDRAWAL_VERIFY_ALLOW_REMOTE=1`）。
+
+## 12. 独立 Review 与修复（2026-12-01 傍晚）
+
+外部 Reviewer 通道（ai-hive）余额为 0 不可用，改用**隔离上下文的审查子代理**完成独立审查（同一模型家族，非 gpt-6-sol → **独立性受限，已披露**）。审查结论「需修复后再交付」，逐条核对后处理如下：
+
+| 审查项 | 级别 | 处理 |
+| --- | --- | --- |
+| 撤回后余额未释放 | 阻断 | 已在 `4a3a067a` 修（真实 PG 验证抓到） |
+| 案内明细隐藏撤回行 | 重要 | 已在 `96edf0fe` 修（案内留痕 + 标记） |
+| 权限目录长度断言 | 阻断 | 断言已随目录条数同步为 118 |
+| 外键名与 schema `map:` 不一致 + 漏建 `audit_event_id` 唯一索引 | 阻断 | 新增 `20261201120000_align_settlement_withdrawal_constraints`：RENAME 两个外键约束、建唯一索引、加 `amount>0 / nth>0 / key 非空 / reason 非空` CHECK |
+| 回改已应用迁移破坏 checksum | 重要 | `20261127211000` **恢复原始内容**；UAT 与本地测试库把该记录标记为 applied 并同步 checksum；空环境用 `migrate resolve --applied` 跳过（由 `20261201110000` 幂等补做授权） |
+| `ALTER TYPE ADD VALUE` 位于事务内 | 阻断 | 该迁移已在 UAT 执行且执行成功，**不能再改**（改了即 checksum 失配）；PG 12+ 允许事务内 ADD VALUE（仅限制同事务内使用），本迁移未使用新值 → 记录为已知偏差，不再拆 |
+| `launch()` 幂等复活已撤回记录 | 重要 | 幂等命中分支增加撤回检查 → 冲突（真实 PG 新增断言覆盖） |
+| 新权限无任何角色默认授权 | 重要 | 新增 `20261201130000_grant_settlement_launch_withdraw`：继承「发起案件结算」的部门级授权 |
+| 前端凭 `billId === null` 自行推断可撤回 | 重要 | 后端明细新增 `canWithdraw` + `withdrawDisabledReason`（纯函数 `withdrawalAvailability` 统一判定），前端只消费结论 |
+| `withdraw()` 锁前读目标行、锁后不复查 | 重要 | 加锁后用同一事务重读目标行，再判 `billId`／阶段／账单行 |
+| 前端幂等键每次点击新生成 | 建议 | 确认态打开时生成一次并固定，重试复用 |
+| 撤回表缺 DB CHECK | 建议 | 随约束对齐迁移补上 |
+
+**验证**：后端结算 359 项、前端结算 70 项通过；`check:fast:prepared` 通过；**真实 PostgreSQL 验证 11/11**（本地测试库与 UAT 服务器各一遍，新增「撤回后旧发起幂等请求被拒」断言）；UAT 浏览器只读验收 6/6。
