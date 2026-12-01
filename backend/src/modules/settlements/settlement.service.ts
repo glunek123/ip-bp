@@ -521,11 +521,19 @@ export class SettlementService {
               departmentId: actor.departmentId,
               side: input.side,
             },
-            select: { amount: true, nth: true },
+            select: {
+              amount: true,
+              nth: true,
+              withdrawals: { select: { id: true }, take: 1 },
+            },
           });
+          // 余额只按有效发起计算：已撤回的记录不再占用额度。
+          const effective = previous.filter(
+            (item) => item.withdrawals.length === 0,
+          );
           const balance = settlementBalance(
             total,
-            previous.map((item) => ({ amount: item.amount.toString() })),
+            effective.map((item) => ({ amount: item.amount.toString() })),
           );
           if (
             balance.remaining === null ||
