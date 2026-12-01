@@ -304,8 +304,10 @@ function diagnosticFields(exception: unknown) {
     errorCode: safeCode(record.code),
     databaseErrorCode:
       safeCode(meta.code) ?? safeCode(adapterCause.originalCode),
-    // 数据库拒绝写入时，只有原始 message 带得出约束名与表名。
+    // 数据库拒绝写入时，只有原始 message 带得出约束名与表名；
+    // 其它异常的消息可能带请求内容或凭据，不进日志。
     databaseMessage: (() => {
+      if (!isDatabaseError(cause)) return undefined;
       const fromCause =
         cause instanceof Error
           ? cause.message
@@ -313,13 +315,31 @@ function diagnosticFields(exception: unknown) {
             ? (asRecord(cause).message as string)
             : '';
       const text = fromCause || String(exception);
-      return text.slice(0, 400);
+      return redactSecrets(text).slice(0, 400);
     })(),
     // CHECK/NOT NULL 冲突时，约束名是定位问题的唯一线索，必须留痕。
     databaseConstraint:
       safeConstraint(asRecord(adapterCause).constraint) ??
       safeConstraint(meta.constraint),
   };
+}
+
+/** 只有数据库类错误的消息才允许留痕（约束名与表名是定位问题的唯一线索）。 */
+function isDatabaseError(cause: unknown): boolean {
+  if (!(cause instanceof Error)) return false;
+  return [
+    'PrismaClientKnownRequestError',
+    'PrismaClientUnknownRequestError',
+    'PrismaClientInitializationError',
+    'DriverAdapterError',
+  ].includes(cause.name);
+}
+
+/** 去掉消息里的连接串凭据与口令形态参数。 */
+function redactSecrets(text: string): string {
+  return text
+    .replace(/(:\/\/[^:/@\s]+:)[^@\s]+@/g, '$1***@')
+    .replace(/((?:password|passwd|pwd)\s*[=:]\s*)[^\s,;"']+/gi, '$1***');
 }
 
 function safeConstraint(value: unknown): string | undefined {

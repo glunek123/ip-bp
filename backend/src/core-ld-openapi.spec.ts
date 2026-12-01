@@ -42,6 +42,7 @@ import { NotaryListExportService } from './modules/leads/notary-list-export.serv
 import { NotaryReturnArchiveBatchController } from './modules/leads/notary-return-archive-batch.controller';
 import { NotaryReturnArchiveBatchService } from './modules/leads/notary-return-archive-batch.service';
 import { CaseReadController } from './modules/cases/case-read.controller';
+import { CaseMaterialService } from './modules/cases/case-material.service';
 import { CaseReadService } from './modules/cases/case-read.service';
 import { CaseListPreferenceController } from './modules/cases/case-list-preference.controller';
 import { CaseListPreferenceService } from './modules/cases/case-list-preference.service';
@@ -328,6 +329,10 @@ describe('CORE-LD-002 OpenAPI contract', () => {
       ],
       providers: [
         { provide: CaseEarlyArchiveService, useValue: { archive: jest.fn() } },
+        {
+          provide: CaseMaterialService,
+          useValue: { remove: jest.fn().mockResolvedValue({ removed: true }) },
+        },
         {
           provide: CaseArchiveService,
           useValue: {
