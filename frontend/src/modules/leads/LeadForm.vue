@@ -366,8 +366,8 @@ async function submit(): Promise<void> {
             data-test="pending-customers-hint"
           >
             另有 {{ context.pendingCustomers!.length }} 个客户未完成准入（{{
-              context.pendingCustomers!
-                .slice(0, 3)
+              context
+                .pendingCustomers!.slice(0, 3)
                 .map((c) => c.name)
                 .join('、')
             }}{{

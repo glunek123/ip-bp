@@ -260,7 +260,11 @@ onBeforeUnmount(() => {
       :model-value="snapshotItem !== null"
       :title="`被删数据快照 · ${snapshotItem?.businessNo || snapshotItem?.entityId || ''}`"
       width="min(720px, 92vw)"
-      @update:model-value="(open: boolean) => { if (!open) snapshotItem = null; }"
+      @update:model-value="
+        (open: boolean) => {
+          if (!open) snapshotItem = null;
+        }
+      "
       @close="snapshotItem = null"
     >
       <pre v-if="snapshotItem" class="deletion-snapshot-pre">{{

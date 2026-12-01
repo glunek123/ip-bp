@@ -378,9 +378,7 @@ onBeforeUnmount(() => {
             data-test="delete-manual-item"
             @click="deleteManualItem(manualEditing)"
             >{{
-              manualDeletePending === manualEditing.id
-                ? '确认删除'
-                : '删除'
+              manualDeletePending === manualEditing.id ? '确认删除' : '删除'
             }}</ElButton
           >
           <ElButton @click="manualOpen = false">关闭</ElButton>

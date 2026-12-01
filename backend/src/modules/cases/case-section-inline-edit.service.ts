@@ -59,11 +59,7 @@ export class CaseSectionInlineEditService {
 
   private async authorizeCaseEdit(actor: ActorContext, caseId: string) {
     // 内部账号才能更正案件卡片；律师端、客户端、公证处端一律拒绝。
-    if (
-      actor.lawyerAccountId ||
-      actor.clientCustomerId ||
-      actor.notaryOfficeId
-    )
+    if (actor.lawyerAccountId || actor.clientCustomerId || actor.notaryOfficeId)
       throw new ForbiddenException({ code: 'CASE_ACTION_FORBIDDEN' });
     const found = await this.db.case.findFirst({
       where: { id: caseId, departmentId: actor.departmentId },
@@ -93,11 +89,7 @@ export class CaseSectionInlineEditService {
     caseId: string,
   ): Promise<CaseSectionEditRecord[]> {
     // 内部账号才能更正案件卡片；律师端、客户端、公证处端一律拒绝。
-    if (
-      actor.lawyerAccountId ||
-      actor.clientCustomerId ||
-      actor.notaryOfficeId
-    )
+    if (actor.lawyerAccountId || actor.clientCustomerId || actor.notaryOfficeId)
       throw new ForbiddenException({ code: 'CASE_ACTION_FORBIDDEN' });
     const found = await this.db.case.findFirst({
       where: { id: caseId, departmentId: actor.departmentId },
@@ -166,7 +158,8 @@ export class CaseSectionInlineEditService {
   ): Promise<CaseSectionEditResult> {
     await this.authorizeCaseEdit(actor, caseId);
 
-    const allowedKeys: readonly string[] = CASE_SECTION_FACT_KEYS[input.section];
+    const allowedKeys: readonly string[] =
+      CASE_SECTION_FACT_KEYS[input.section];
     if (!allowedKeys)
       throw new BadRequestException({
         code: 'VALIDATION_ERROR',
@@ -202,8 +195,7 @@ export class CaseSectionInlineEditService {
     if (Object.keys(data).length === 0)
       return { id: caseId, updatedCount: 0, auditEventId: null };
 
-    const reason =
-      (input.reason ?? '').trim() || '运营卡片更正（未填写原因）';
+    const reason = (input.reason ?? '').trim() || '运营卡片更正（未填写原因）';
 
     return this.db.$transaction(async (tx) => {
       const columns = Object.keys(data);

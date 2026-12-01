@@ -72,7 +72,12 @@ export class CreateFilingCourtDto {
   @MinLength(1)
   @MaxLength(200)
   name!: string;
-  @ApiProperty({ type: String, nullable: true, maxLength: 100, required: false })
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    maxLength: 100,
+    required: false,
+  })
   @IsOptional()
   @IsString()
   @MaxLength(100)

@@ -30,7 +30,8 @@ describe('LegacyAttachmentsService', () => {
       sizeBytes: BigInt(204800),
       mimeType: 'application/pdf',
       ossPath: '2025/judgement.pdf',
-      ossUrl: 'https://bstfw-ip.oss-cn-hangzhou.aliyuncs.com/ipjiaofu/pro/2025/judgement.pdf',
+      ossUrl:
+        'https://bstfw-ip.oss-cn-hangzhou.aliyuncs.com/ipjiaofu/pro/2025/judgement.pdf',
       createdAt: new Date('2026-11-27T10:00:00Z'),
     };
     const tx = {
@@ -63,7 +64,9 @@ describe('LegacyAttachmentsService', () => {
         findMany: jest.fn().mockResolvedValue([sampleRow]),
         findUnique: jest.fn().mockResolvedValue(sampleRow),
       },
-      $transaction: jest.fn(async (run: (client: unknown) => unknown) => run(tx)),
+      $transaction: jest.fn(async (run: (client: unknown) => unknown) =>
+        run(tx),
+      ),
     };
     const access = {
       authorizeCase: jest.fn().mockResolvedValue(undefined),
@@ -104,7 +107,11 @@ describe('LegacyAttachmentsService', () => {
   it('rejects external accounts from listing legacy attachments', async () => {
     const f = fixture();
     await expect(
-      f.service.list({ ...actor, lawyerAccountId: 'lawyer-1' }, 'CASE', 'case-1'),
+      f.service.list(
+        { ...actor, lawyerAccountId: 'lawyer-1' },
+        'CASE',
+        'case-1',
+      ),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 

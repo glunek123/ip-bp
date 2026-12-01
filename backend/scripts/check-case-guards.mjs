@@ -21,7 +21,9 @@ const args = new Map(
     .map((item) => item.replace(/^--/u, ''))
     .map((item) => {
       const index = item.indexOf('=');
-      return index === -1 ? [item, 'true'] : [item.slice(0, index), item.slice(index + 1)];
+      return index === -1
+        ? [item, 'true']
+        : [item.slice(0, index), item.slice(index + 1)];
     }),
 );
 const stages = args.get('stage')?.split(',').filter(Boolean) ?? null;
@@ -52,16 +54,19 @@ try {
       LIMIT $2`,
     [stages, limit],
   );
-  console.log(`候选案件 ${rows.length} 个（阶段：${stages?.join(',') ?? '全部'}）`);
+  console.log(
+    `候选案件 ${rows.length} 个（阶段：${stages?.join(',') ?? '全部'}）`,
+  );
   for (const row of rows) {
     await client.query('BEGIN');
     let reason = null;
     try {
       await client.query("SET LOCAL lock_timeout = '2s'");
       await client.query("SET LOCAL statement_timeout = '5s'");
-      await client.query('UPDATE cases SET version = version + 1 WHERE id = $1', [
-        row.id,
-      ]);
+      await client.query(
+        'UPDATE cases SET version = version + 1 WHERE id = $1',
+        [row.id],
+      );
       await client.query('SET CONSTRAINTS ALL IMMEDIATE');
     } catch (error) {
       reason = String(error.message ?? error)

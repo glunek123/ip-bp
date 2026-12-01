@@ -263,8 +263,7 @@ function notaryProjection(record: NotaryRecord): EvidenceSourceProjection {
             issuedOn: record.certificate.certificateDate,
             officeName: record.notaryOffice.name,
             evidenceAt:
-              record.evidence?.evidenceAt ??
-              record.certificate.certificateDate,
+              record.evidence?.evidenceAt ?? record.certificate.certificateDate,
           },
   };
 }

@@ -55,7 +55,6 @@ function normalizeExternalKnown(raw: unknown): Record<string, unknown> {
   };
 }
 
-
 const isoDate = (value: Date) => value.toISOString().slice(0, 10);
 
 @Injectable()
@@ -961,8 +960,7 @@ export class CaseReadService {
                 : {}),
             })),
           canRecordClosure:
-            (item.stage === 'WAITING_ARCHIVE' ||
-              item.stage === 'EXECUTING') &&
+            (item.stage === 'WAITING_ARCHIVE' || item.stage === 'EXECUTING') &&
             ((item.executionFinish != null &&
               item.executionFinish.toVersion === item.version) ||
               (item.externalEntry?.initialStage === 'WAITING_ARCHIVE' &&
@@ -2904,8 +2902,7 @@ export class CaseReadService {
             : {}),
         })),
       canRecordClosure:
-        (record.stage === 'WAITING_ARCHIVE' ||
-          record.stage === 'EXECUTING') &&
+        (record.stage === 'WAITING_ARCHIVE' || record.stage === 'EXECUTING') &&
         closure === null &&
         ((record.executionFinish != null &&
           record.executionFinish.toVersion === record.version) ||
@@ -3944,8 +3941,7 @@ export class CaseReadService {
         clueFoundOn:
           record.legacyClueFoundOn?.toISOString().slice(0, 10) ?? null,
         clueSource: record.legacyClueSource ?? null,
-        cluePushOn:
-          record.legacyCluePushOn?.toISOString().slice(0, 10) ?? null,
+        cluePushOn: record.legacyCluePushOn?.toISOString().slice(0, 10) ?? null,
         clueConfirmOn:
           record.legacyClueConfirmOn?.toISOString().slice(0, 10) ?? null,
         clueApproveOn:
@@ -3977,7 +3973,8 @@ export class CaseReadService {
         secondJudgmentEffectiveOn:
           record.legacySecondJudgmentEffectiveOn?.toISOString().slice(0, 10) ??
           null,
-        finalJudgmentAmount: record.legacyFinalJudgmentAmount?.toFixed(2) ?? null,
+        finalJudgmentAmount:
+          record.legacyFinalJudgmentAmount?.toFixed(2) ?? null,
         judgmentRemark: record.legacyJudgmentRemark ?? null,
         closureMethod: record.legacyClosureMethod ?? null,
         closureDate:

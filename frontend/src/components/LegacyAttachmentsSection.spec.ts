@@ -27,7 +27,8 @@ beforeEach(() => {
         extname: '.pdf',
         sizeBytes: 2048,
         mimeType: 'application/pdf',
-        ossUrl: 'https://bstfw-ip.oss-cn-hangzhou.aliyuncs.com/ipjiaofu/pro/judgment.pdf',
+        ossUrl:
+          'https://bstfw-ip.oss-cn-hangzhou.aliyuncs.com/ipjiaofu/pro/judgment.pdf',
         createdAt: '2026-11-27T10:00:00Z',
       },
       {
@@ -42,7 +43,8 @@ beforeEach(() => {
         extname: '.jpg',
         sizeBytes: 5120,
         mimeType: 'image/jpeg',
-        ossUrl: 'https://bstfw-ip.oss-cn-hangzhou.aliyuncs.com/ipjiaofu/pro/photo.jpg',
+        ossUrl:
+          'https://bstfw-ip.oss-cn-hangzhou.aliyuncs.com/ipjiaofu/pro/photo.jpg',
         createdAt: '2026-11-27T10:00:00Z',
       },
     ],
@@ -65,7 +67,9 @@ describe('LegacyAttachmentsSection', () => {
     expect(wrapper.text()).toContain('开箱照片（1）');
     expect(wrapper.text()).toContain('民事判决书.pdf');
     expect(
-      wrapper.get('[data-test="legacy-attachment-open-att-1"]').attributes('href'),
+      wrapper
+        .get('[data-test="legacy-attachment-open-att-1"]')
+        .attributes('href'),
     ).toBe('/api/v1/legacy-attachments/att-1/content?download=1');
     expect(wrapper.get('.legacy-attachment-thumb').attributes('src')).toBe(
       '/api/v1/legacy-attachments/att-2/content',
@@ -78,16 +82,27 @@ describe('LegacyAttachmentsSection', () => {
       global: { stubs: { teleport: true } },
     });
     await flushPromises();
-    await wrapper.get('[data-test="legacy-attachment-delete-att-1"]').trigger('click');
-    await wrapper.get('[data-test="legacy-attachment-delete-confirm"]').trigger('click');
+    await wrapper
+      .get('[data-test="legacy-attachment-delete-att-1"]')
+      .trigger('click');
+    await wrapper
+      .get('[data-test="legacy-attachment-delete-confirm"]')
+      .trigger('click');
     expect(wrapper.text()).toContain('请填写删除原因');
     expect(api.deleteLegacyAttachment).not.toHaveBeenCalled();
 
-    const textarea = wrapper.get('[data-test="legacy-attachment-delete-reason"]');
+    const textarea = wrapper.get(
+      '[data-test="legacy-attachment-delete-reason"]',
+    );
     await textarea.setValue('重复上传旧附件');
-    await wrapper.get('[data-test="legacy-attachment-delete-confirm"]').trigger('click');
+    await wrapper
+      .get('[data-test="legacy-attachment-delete-confirm"]')
+      .trigger('click');
     await flushPromises();
-    expect(api.deleteLegacyAttachment).toHaveBeenCalledWith('att-1', '重复上传旧附件');
+    expect(api.deleteLegacyAttachment).toHaveBeenCalledWith(
+      'att-1',
+      '重复上传旧附件',
+    );
     expect(api.listLegacyAttachments).toHaveBeenCalledTimes(2);
   });
 });

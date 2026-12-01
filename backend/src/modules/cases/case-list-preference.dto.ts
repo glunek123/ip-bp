@@ -1,10 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import {
-  ArrayUnique,
-  IsArray,
-  IsIn,
-  ValidateBy,
-} from 'class-validator';
+import { ArrayUnique, IsArray, IsIn, ValidateBy } from 'class-validator';
 
 export const caseListColumns = [
   'businessNo',

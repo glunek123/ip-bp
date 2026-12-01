@@ -48,11 +48,7 @@ export class LeadRoutineEditService {
     private readonly access: AccessControlService,
   ) {}
 
-  async update(
-    actor: ActorContext,
-    leadId: string,
-    input: LeadRoutineEditDto,
-  ) {
+  async update(actor: ActorContext, leadId: string, input: LeadRoutineEditDto) {
     const dto = plainToInstance(LeadRoutineEditDto, input);
     if (
       !input ||
@@ -235,12 +231,16 @@ export class LeadRoutineEditService {
                 (item: ExtendedRoutineProductDto, index) => {
                   const title =
                     item.title === null ? null : item.title.trim() || null;
-                  const url = item.url === null ? null : item.url.trim() || null;
+                  const url =
+                    item.url === null ? null : item.url.trim() || null;
                   if (title === null && url === null) throw this.invalid();
                   const commentCount =
                     item.commentCount ??
-                    (item.id ? (existingById.get(item.id)?.commentCount ?? 0) : 0);
-                  const basis = item.quantity > 0 ? item.quantity : commentCount;
+                    (item.id
+                      ? (existingById.get(item.id)?.commentCount ?? 0)
+                      : 0);
+                  const basis =
+                    item.quantity > 0 ? item.quantity : commentCount;
                   const total = new Prisma.Decimal(item.unitPrice).mul(basis);
                   if (total.gt('9999999999999999.99')) throw this.invalid();
                   return {
@@ -445,7 +445,8 @@ export class LeadRoutineEditService {
                     quantity: product.quantity,
                     unitPrice: product.unitPrice,
                     ...(dto.products.some(
-                      (raw) => raw.id === product.id && raw.commentCount !== undefined,
+                      (raw) =>
+                        raw.id === product.id && raw.commentCount !== undefined,
                     )
                       ? { commentCount: product.commentCount }
                       : {}),

@@ -1,4 +1,9 @@
-import { ApiBearerAuth, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiProperty,
+  ApiPropertyOptional,
+  ApiTags,
+} from '@nestjs/swagger';
 import {
   Body,
   Controller,
@@ -25,9 +30,7 @@ import {
 } from './case-legacy-fact-fields';
 import { CaseSectionInlineEditService } from './case-section-inline-edit.service';
 
-const SECTION_KEYS = Object.keys(
-  CASE_SECTION_FACT_KEYS,
-) as CaseSectionKey[];
+const SECTION_KEYS = Object.keys(CASE_SECTION_FACT_KEYS) as CaseSectionKey[];
 
 class UpdateCaseSectionEditDto {
   @ApiProperty({ enum: SECTION_KEYS })

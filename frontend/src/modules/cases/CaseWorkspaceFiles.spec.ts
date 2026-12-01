@@ -201,7 +201,7 @@ describe('CaseWorkspaceFiles', () => {
     await flushPromises();
     expect(
       wrapper.get('[data-test="case-file-version-count"]').text(),
-).toContain('共 1 份文件');
+    ).toContain('共 1 份文件');
     await wrapper.get('.case-file-other summary').trigger('click');
     await wrapper.get('.case-file-other input[type="checkbox"]').setValue(true);
     const createUrl = vi
@@ -797,7 +797,12 @@ describe('CaseWorkspaceFiles', () => {
       caseId: baseItem.id,
       businessNo: baseItem.businessNo,
       groups: [
-        { id: 'NOTARY_CERTIFICATE', name: '公证书', files: [], legacyFiles: [legacy] },
+        {
+          id: 'NOTARY_CERTIFICATE',
+          name: '公证书',
+          files: [],
+          legacyFiles: [legacy],
+        },
         ...Array.from({ length: 15 }, (_, index) => ({
           id: `GROUP_${index}`,
           name: `分类${index}`,
@@ -834,7 +839,7 @@ describe('CaseWorkspaceFiles', () => {
     ).toContain('download=1');
     expect(
       wrapper.get('[data-test="case-file-version-count"]').text(),
-).toContain('历史');
+    ).toContain('历史');
   });
 
   it('keeps 未记录／未接入 for cards without system or migrated files', async () => {

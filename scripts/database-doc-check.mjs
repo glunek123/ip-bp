@@ -47,13 +47,18 @@ console.log(
 );
 
 if (unmanaged.length) {
-  console.warn(`[db-doc] 警告：${unmanaged.length} 张表在库中但无模型（编外表），待纳入 schema`);
+  console.warn(
+    `[db-doc] 警告：${unmanaged.length} 张表在库中但无模型（编外表），待纳入 schema`,
+  );
   for (const t of unmanaged.slice(0, 20)) console.warn(`  - ${t}`);
-  if (unmanaged.length > 20) console.warn(`  ... 另有 ${unmanaged.length - 20} 张`);
+  if (unmanaged.length > 20)
+    console.warn(`  ... 另有 ${unmanaged.length - 20} 张`);
 }
 
 if (missing.length) {
-  console.error(`[db-doc] 失败：${missing.length} 张表有模型但库中不存在（迁移未执行？）`);
+  console.error(
+    `[db-doc] 失败：${missing.length} 张表有模型但库中不存在（迁移未执行？）`,
+  );
   for (const t of missing) console.error(`  - ${t}`);
   process.exit(1);
 }

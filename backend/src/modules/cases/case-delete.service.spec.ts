@@ -52,7 +52,10 @@ describe('CaseDeleteService', () => {
       caseAcceptance: countFor('caseAcceptance'),
       auditEvent: {
         findMany: jest.fn().mockResolvedValue([
-          { action: 'case.complaint.submit', createdAt: new Date('2026-11-02T00:00:00Z') },
+          {
+            action: 'case.complaint.submit',
+            createdAt: new Date('2026-11-02T00:00:00Z'),
+          },
         ]),
       },
       $queryRawUnsafe: jest.fn().mockResolvedValue([{ id: 'case-1' }]),
@@ -174,18 +177,14 @@ describe('CaseDeleteService', () => {
   it('refuses deletion for lawyer and client actors', async () => {
     const f = fixture();
     await expect(
-      f.service.remove(
-        { ...actor, lawyerAccountId: 'lawyer-1' },
-        'case-1',
-        { reason: '误建' },
-      ),
+      f.service.remove({ ...actor, lawyerAccountId: 'lawyer-1' }, 'case-1', {
+        reason: '误建',
+      }),
     ).rejects.toBeInstanceOf(ForbiddenException);
     await expect(
-      f.service.remove(
-        { ...actor, clientCustomerId: 'client-1' },
-        'case-1',
-        { reason: '误建' },
-      ),
+      f.service.remove({ ...actor, clientCustomerId: 'client-1' }, 'case-1', {
+        reason: '误建',
+      }),
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(f.tx.case.delete).not.toHaveBeenCalled();
   });

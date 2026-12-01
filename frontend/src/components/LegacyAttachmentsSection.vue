@@ -56,7 +56,11 @@ function formatSize(bytes: number | null): string {
 const groups = computed(() => {
   const map = new Map<
     string,
-    { categoryCode: string; categoryLabel: string; entries: LegacyAttachmentItem[] }
+    {
+      categoryCode: string;
+      categoryLabel: string;
+      entries: LegacyAttachmentItem[];
+    }
   >();
   for (const entry of items.value) {
     const existing = map.get(entry.categoryCode);
@@ -149,11 +153,7 @@ onBeforeUnmount(() => {
           >· {{ items.length }} 份</span
         >
       </h2>
-      <ElButton
-        v-if="status === 'failed'"
-        size="small"
-        plain
-        @click="load"
+      <ElButton v-if="status === 'failed'" size="small" plain @click="load"
         >重新加载</ElButton
       >
     </div>
@@ -243,7 +243,11 @@ onBeforeUnmount(() => {
       :model-value="previewItem !== null"
       :title="previewItem?.title || previewItem?.filename || '附件预览'"
       width="min(820px, 94vw)"
-      @update:model-value="(open: boolean) => { if (!open) previewItem = null; }"
+      @update:model-value="
+        (open: boolean) => {
+          if (!open) previewItem = null;
+        }
+      "
       @close="previewItem = null"
     >
       <div v-if="previewItem" class="legacy-attachment-preview">
@@ -267,12 +271,17 @@ onBeforeUnmount(() => {
       title="删除历史附件"
       width="460px"
       data-test="legacy-attachment-delete-dialog"
-      @update:model-value="(open: boolean) => { if (!open) deleteTarget = null; }"
+      @update:model-value="
+        (open: boolean) => {
+          if (!open) deleteTarget = null;
+        }
+      "
       @close="deleteTarget = null"
     >
       <p v-if="deleteTarget">
         确定删除历史附件
-        <strong>{{ deleteTarget.title || deleteTarget.filename }}</strong>？
+        <strong>{{ deleteTarget.title || deleteTarget.filename }}</strong
+        >？
       </p>
       <p class="field-help">删除操作与原因会永久写入删除留痕。</p>
       <ElInput
@@ -284,7 +293,9 @@ onBeforeUnmount(() => {
         data-test="legacy-attachment-delete-reason"
         placeholder="请填写删除原因（1 至 500 字）"
       />
-      <p v-if="deleteError" class="field-error" role="alert">{{ deleteError }}</p>
+      <p v-if="deleteError" class="field-error" role="alert">
+        {{ deleteError }}
+      </p>
       <template #footer>
         <ElButton :disabled="deleteBusy" @click="deleteTarget = null"
           >取消</ElButton

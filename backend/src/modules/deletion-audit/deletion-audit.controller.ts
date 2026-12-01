@@ -66,7 +66,10 @@ export class DeletionAuditController {
   constructor(private readonly audit: DeletionAuditService) {}
 
   @Get()
-  list(@CurrentActor() actor: ActorContext, @Query() query: DeletionAuditQueryDto) {
+  list(
+    @CurrentActor() actor: ActorContext,
+    @Query() query: DeletionAuditQueryDto,
+  ) {
     return this.audit.list(actor, {
       entityType: query.entityType,
       page: query.page ?? 1,

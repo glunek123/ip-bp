@@ -1797,18 +1797,22 @@ function displaySummary(
 ): value is CaseDisplaySummary {
   return (
     record(value) &&
-    exactWithOptional(value, [
-      'customerName',
-      'rightsHolderName',
-      'source',
-      'defendants',
-      'lawyers',
-      'court',
-      'courtCaseNo',
-      'claimAmount',
-      'judgmentAmount',
-      'closureAmount',
-    ], ['disclosureLegalPerson']) &&
+    exactWithOptional(
+      value,
+      [
+        'customerName',
+        'rightsHolderName',
+        'source',
+        'defendants',
+        'lawyers',
+        'court',
+        'courtCaseNo',
+        'claimAmount',
+        'judgmentAmount',
+        'closureAmount',
+      ],
+      ['disclosureLegalPerson'],
+    ) &&
     nonempty(value.customerName) &&
     nonempty(value.rightsHolderName) &&
     record(value.source) &&
@@ -3316,7 +3320,10 @@ export function validCaseDetail(
               product.exhibitOutbound,
               product.returnAmount,
               product.returnShipping,
-            ].every((opt) => opt === undefined || opt === null || typeof opt === 'string'),
+            ].every(
+              (opt) =>
+                opt === undefined || opt === null || typeof opt === 'string',
+            ),
         ))) &&
     (value.disabledDefendants === undefined ||
       (Array.isArray(value.disabledDefendants) &&

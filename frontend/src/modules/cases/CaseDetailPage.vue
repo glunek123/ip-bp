@@ -18,10 +18,7 @@ import CaseSectionRecordCorrectionPanel, {
   readCaseSectionRecordRequests,
 } from './CaseSectionRecordCorrectionPanel.vue';
 import ElDialog from 'element-plus/es/components/dialog/index';
-import {
-  legacyDisclosureTypeLabels,
-  translateLegacy,
-} from '../leads';
+import { legacyDisclosureTypeLabels, translateLegacy } from '../leads';
 import CaseAdditionalActions from './CaseAdditionalActions.vue';
 import CasePreservationDialog from './CasePreservationDialog.vue';
 
@@ -105,10 +102,7 @@ import {
   workspaceDate,
   type LeadState,
 } from './case-workspace-read-model';
-import {
-  displayValue,
-  isEmptyDisplay,
-} from '../../utils/display-value';
+import { displayValue, isEmptyDisplay } from '../../utils/display-value';
 import {
   updateCaseDisclosure,
   deleteCaseDisclosure,
@@ -118,7 +112,6 @@ import {
   type CaseLegacyProductEditItem,
   type CaseSectionEditRecord,
   revokeCaseArchive,
-
   archiveCase,
   caseArchiveSession,
   type ArchiveCaseInput,
@@ -479,8 +472,11 @@ async function saveCaseInfo(): Promise<void> {
       const nextAddress =
         (draft.address ?? target.address ?? '').trim() || null;
       const nextLegal =
-        (draft.legalRepresentative ?? target.legalRepresentative ?? '').trim() ||
-        null;
+        (
+          draft.legalRepresentative ??
+          target.legalRepresentative ??
+          ''
+        ).trim() || null;
       const changed =
         nextName !== target.name ||
         nextIdNo !== (target.idNo ?? null) ||
@@ -506,8 +502,10 @@ async function saveCaseInfo(): Promise<void> {
         },
         {},
       );
-      if (nextPhone !== (target.phone ?? null) ||
-          nextAddress !== (target.address ?? null)) {
+      if (
+        nextPhone !== (target.phone ?? null) ||
+        nextAddress !== (target.address ?? null)
+      ) {
         await updateCaseDefendantContact(
           current.id,
           {
@@ -757,9 +755,10 @@ const sectionActions = computed<Record<SectionKey, SectionAction>>(() => {
       // 有原生受理/开庭记录时走版本更正；没有记录时仍可更正迁入的诉调号与开庭日期。
       enabled: hasCommand('first-instance') || canEditLegacyFacts,
       label: '编辑',
-      hint: hasCommand('first-instance') || canEditLegacyFacts
-        ? ''
-        : acceptanceEditHint,
+      hint:
+        hasCommand('first-instance') || canEditLegacyFacts
+          ? ''
+          : acceptanceEditHint,
     },
     'second-instance': {
       enabled: hasCommand('second-instance') || canEditLegacyFacts,
@@ -920,8 +919,10 @@ async function onWorkspaceCommand(command: string): Promise<void> {
     if (target) openCommand(target, true);
     return;
   }
-  const target = [...moreCommands.value, ...recordRegistrationCommands.value]
-    .find((entry) => entry.id === command);
+  const target = [
+    ...moreCommands.value,
+    ...recordRegistrationCommands.value,
+  ].find((entry) => entry.id === command);
   if (target) openCommand(target);
 }
 
@@ -1155,10 +1156,7 @@ const legacyAttachments = ref<LegacyAttachmentItem[]>([]);
 const tortAttachmentsByLegacyId = computed(() => {
   const map = new Map<string, LegacyAttachmentItem[]>();
   for (const att of legacyAttachments.value) {
-    if (
-      att.categoryCode !== 'CASE_TORT_TORT_FILE' ||
-      !att.legacyOwnerId
-    )
+    if (att.categoryCode !== 'CASE_TORT_TORT_FILE' || !att.legacyOwnerId)
       continue;
     const list = map.get(att.legacyOwnerId);
     if (list) list.push(att);
@@ -1248,8 +1246,7 @@ const legacyFactsSections: readonly CaseLegacyFactsSection[] = [
 ];
 const legacyFactsInitial = computed<Record<string, string>>(() => {
   const facts = item.value?.legacyFacts as
-    | Record<string, string | null>
-    | undefined;
+    Record<string, string | null> | undefined;
   const values: Record<string, string> = {};
   for (const section of legacyFactsSections)
     for (const key of caseLegacyFactKeys(section))
@@ -1558,7 +1555,9 @@ watch(
         return;
       routine.value = profile;
       if (item.value?.legacyProducts?.length) {
-        void listLegacyAttachments('CASE', caseId, { signal: controller.signal })
+        void listLegacyAttachments('CASE', caseId, {
+          signal: controller.signal,
+        })
           .then((res) => {
             if (
               !controller.signal.aborted &&
@@ -3345,9 +3344,7 @@ onBeforeUnmount(() => {
           <ElDropdown
             trigger="click"
             :teleported="false"
-            :disabled="
-              routineEditing || routineSaving || additionalActionBusy
-            "
+            :disabled="routineEditing || routineSaving || additionalActionBusy"
             @command="onWorkspaceCommand"
           >
             <ElButton plain data-test="workspace-more-actions">
@@ -3422,54 +3419,54 @@ onBeforeUnmount(() => {
             {{ recordRecovery.error }}
           </p>
           <CasePreservationDialog
-          v-if="item"
-          :case-id="item.id"
-          :open="preservationOpen"
-          @close="preservationOpen = false"
-          @saved="load"
-        />
-        <ElDialog
-          v-model="removeOpen"
-          title="删除案件"
-          width="480px"
-          data-test="case-delete-dialog"
-        >
-          <p>
-            确定删除案件
-            <strong>{{ item?.businessNo }}</strong>
-            ？
-          </p>
-          <p>删除后不可恢复，删除记录会写入删除留痕。</p>
-          <p class="field-help">
-            已产生费用、付款、退费、结算，或已进入诉讼流程（确认诉状、提交立案、正式立案）的案件不可删除。
-          </p>
-          <label class="field-help">
-            删除原因
-            <ElInput
-              v-model="removeReason"
-              type="textarea"
-              :rows="2"
-              maxlength="500"
-              show-word-limit
-              data-test="case-delete-reason"
-              placeholder="说明误建原因，会写入删除留痕"
-            />
-          </label>
-          <p v-if="removeError" role="alert">{{ removeError }}</p>
-          <template #footer>
-            <ElButton :disabled="removeBusy" @click="removeOpen = false"
-              >取消</ElButton
-            >
-            <ElButton
-              type="danger"
-              :loading="removeBusy"
-              data-test="case-delete-confirm"
-              @click="confirmRemove"
-              >删除</ElButton
-            >
-          </template>
-        </ElDialog>
-        <CaseAdditionalActions
+            v-if="item"
+            :case-id="item.id"
+            :open="preservationOpen"
+            @close="preservationOpen = false"
+            @saved="load"
+          />
+          <ElDialog
+            v-model="removeOpen"
+            title="删除案件"
+            width="480px"
+            data-test="case-delete-dialog"
+          >
+            <p>
+              确定删除案件
+              <strong>{{ item?.businessNo }}</strong>
+              ？
+            </p>
+            <p>删除后不可恢复，删除记录会写入删除留痕。</p>
+            <p class="field-help">
+              已产生费用、付款、退费、结算，或已进入诉讼流程（确认诉状、提交立案、正式立案）的案件不可删除。
+            </p>
+            <label class="field-help">
+              删除原因
+              <ElInput
+                v-model="removeReason"
+                type="textarea"
+                :rows="2"
+                maxlength="500"
+                show-word-limit
+                data-test="case-delete-reason"
+                placeholder="说明误建原因，会写入删除留痕"
+              />
+            </label>
+            <p v-if="removeError" role="alert">{{ removeError }}</p>
+            <template #footer>
+              <ElButton :disabled="removeBusy" @click="removeOpen = false"
+                >取消</ElButton
+              >
+              <ElButton
+                type="danger"
+                :loading="removeBusy"
+                data-test="case-delete-confirm"
+                @click="confirmRemove"
+                >删除</ElButton
+              >
+            </template>
+          </ElDialog>
+          <CaseAdditionalActions
             v-if="item"
             :key="`${item.id}:${identity}`"
             ref="additionalActions"
@@ -3584,18 +3581,32 @@ onBeforeUnmount(() => {
             </button>
           </template>
         </ElDialog>
-        <ElDialog
-          v-model="disclosureDialog"
-          title="编辑披露信息"
-          width="520px"
-        >
+        <ElDialog v-model="disclosureDialog" title="编辑披露信息" width="520px">
           <div class="legacy-form">
-            <label>披露经营者<input v-model="disclosureForm.entityName" maxlength="500" /></label>
-            <label>营业执照<input v-model="disclosureForm.license" maxlength="500" /></label>
-            <label>主体类型<input v-model="disclosureForm.entityType" maxlength="500" /></label>
-            <label>披露法人单位名称<input v-model="disclosureForm.legalPerson" maxlength="500" /></label>
-            <label>联系电话<input v-model="disclosureForm.phone" maxlength="500" /></label>
-            <label>经营地址<input v-model="disclosureForm.address" maxlength="500" /></label>
+            <label
+              >披露经营者<input
+                v-model="disclosureForm.entityName"
+                maxlength="500"
+            /></label>
+            <label
+              >营业执照<input v-model="disclosureForm.license" maxlength="500"
+            /></label>
+            <label
+              >主体类型<input
+                v-model="disclosureForm.entityType"
+                maxlength="500"
+            /></label>
+            <label
+              >披露法人单位名称<input
+                v-model="disclosureForm.legalPerson"
+                maxlength="500"
+            /></label>
+            <label
+              >联系电话<input v-model="disclosureForm.phone" maxlength="500"
+            /></label>
+            <label
+              >经营地址<input v-model="disclosureForm.address" maxlength="500"
+            /></label>
           </div>
           <template #footer>
             <button
@@ -3682,7 +3693,9 @@ onBeforeUnmount(() => {
                     data-test="edit-case-legacy-products"
                     @click="legacyProductsEditing = !legacyProductsEditing"
                   >
-                    {{ legacyProductsEditing ? '取消编辑商品' : '编辑涉案商品' }}
+                    {{
+                      legacyProductsEditing ? '取消编辑商品' : '编辑涉案商品'
+                    }}
                   </button>
                 </div>
               </div>
@@ -3697,7 +3710,11 @@ onBeforeUnmount(() => {
                 @save="saveLegacyProducts"
                 @cancel="legacyProductsEditing = false"
               />
-              <table v-else-if="item.legacyProducts && item.legacyProducts.length > 0">
+              <table
+                v-else-if="
+                  item.legacyProducts && item.legacyProducts.length > 0
+                "
+              >
                 <thead>
                   <tr>
                     <th>商品名称</th>
@@ -3750,8 +3767,12 @@ onBeforeUnmount(() => {
                       {{
                         [
                           product.exhibitNumber,
-                          product.exhibitShelf ? `架:${product.exhibitShelf}` : null,
-                          product.exhibitOutbound ? `出库:${product.exhibitOutbound}` : null,
+                          product.exhibitShelf
+                            ? `架:${product.exhibitShelf}`
+                            : null,
+                          product.exhibitOutbound
+                            ? `出库:${product.exhibitOutbound}`
+                            : null,
                         ]
                           .filter(Boolean)
                           .join(' / ') || '—'
@@ -3768,7 +3789,8 @@ onBeforeUnmount(() => {
                     <td>
                       <ProductLegacyAttachmentsCell
                         :items="
-                          tortAttachmentsByLegacyId.get(product.legacyTortId) ?? []
+                          tortAttachmentsByLegacyId.get(product.legacyTortId) ??
+                          []
                         "
                       />
                     </td>
@@ -4761,8 +4783,7 @@ onBeforeUnmount(() => {
                   class="text-input"
                   autocomplete="off"
               /></label>
-              <label
-                v-if="!currentPrimaryLawyer"
+              <label v-if="!currentPrimaryLawyer"
                 >承办律师 <span aria-hidden="true">*</span
                 ><select
                   v-model="selectedLawyer"
@@ -4786,7 +4807,9 @@ onBeforeUnmount(() => {
                   >
                     {{ candidate.displayName
                     }}{{
-                      candidate.username ? `（${candidate.username}）` : '（未开通账号）'
+                      candidate.username
+                        ? `（${candidate.username}）`
+                        : '（未开通账号）'
                     }}
                   </option>
                 </select></label

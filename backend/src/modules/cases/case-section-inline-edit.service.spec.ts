@@ -54,11 +54,10 @@ describe('CaseSectionInlineEditService', () => {
   it('rejects external identities', async () => {
     const { service } = createService();
     await expect(
-      service.update(
-        { ...actor, lawyerAccountId: 'lawyer-1' },
-        'case-1',
-        { section: 'judgment', fields: {} },
-      ),
+      service.update({ ...actor, lawyerAccountId: 'lawyer-1' }, 'case-1', {
+        section: 'judgment',
+        fields: {},
+      }),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
@@ -245,7 +244,12 @@ describe('CaseSectionInlineEditService', () => {
           sectionLabel: '判决信息',
           reason: '判决书更正',
           changes: [
-            { key: 'judgmentAmount', label: '一审判赔金额', before: '100.00', after: '150.00' },
+            {
+              key: 'judgmentAmount',
+              label: '一审判赔金额',
+              before: '100.00',
+              after: '150.00',
+            },
           ],
         },
         createdAt: new Date('2026-11-30T03:00:00.000Z'),
@@ -284,11 +288,10 @@ describe('CaseSectionInlineEditService', () => {
   it('rejects notary office accounts as external identities', async () => {
     const { service } = createService();
     await expect(
-      service.update(
-        { ...actor, notaryOfficeId: 'office-1' },
-        'case-1',
-        { section: 'judgment', fields: { judgmentRemark: '备注' } },
-      ),
+      service.update({ ...actor, notaryOfficeId: 'office-1' }, 'case-1', {
+        section: 'judgment',
+        fields: { judgmentRemark: '备注' },
+      }),
     ).rejects.toBeInstanceOf(ForbiddenException);
     await expect(
       service.list({ ...actor, notaryOfficeId: 'office-1' }, 'case-1'),

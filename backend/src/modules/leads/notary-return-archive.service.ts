@@ -296,7 +296,10 @@ export class NotaryReturnArchiveService {
         fields?.sampleFeeAmount ??
         matter.costs?.[0]?.amount ??
         matter.evidence?.sampleFeeAmount;
-      if (sampleAmount == null || (!isLegacyBackfill && matter.evidence === null))
+      if (
+        sampleAmount == null ||
+        (!isLegacyBackfill && matter.evidence === null)
+      )
         throw this.originalAmountUnknown();
       const previous =
         matter.evidence === null

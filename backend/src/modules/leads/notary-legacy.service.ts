@@ -45,11 +45,7 @@ export class NotaryLegacyService {
     matterId: string,
     input: NotaryLegacyInput,
   ): Promise<{ id: string }> {
-    if (
-      actor.lawyerAccountId ||
-      actor.clientCustomerId ||
-      actor.notaryOfficeId
-    )
+    if (actor.lawyerAccountId || actor.clientCustomerId || actor.notaryOfficeId)
       throw new ForbiddenException({ code: 'NOTARY_ACTION_FORBIDDEN' });
     const scope = this.access
       ? await this.access.buildLeadScope(actor, 'lead.read')
@@ -100,9 +96,7 @@ export class NotaryLegacyService {
         input.forensicsApproveOn,
       );
     if (input.forensicsIssueOn !== undefined)
-      data.legacyForensicsIssueOn = parseStrictDateOnly(
-        input.forensicsIssueOn,
-      );
+      data.legacyForensicsIssueOn = parseStrictDateOnly(input.forensicsIssueOn);
     if (input.checkOpinion !== undefined)
       data.legacyForensicsCheckOpinion = normalizeTrimmedText(
         input.checkOpinion,
@@ -110,9 +104,7 @@ export class NotaryLegacyService {
     if (input.checkNote !== undefined)
       data.legacyForensicsCheckNote = normalizeTrimmedText(input.checkNote);
     if (input.checkResult !== undefined)
-      data.legacyForensicsCheckResult = normalizeTrimmedText(
-        input.checkResult,
-      );
+      data.legacyForensicsCheckResult = normalizeTrimmedText(input.checkResult);
     if (input.checkInfo !== undefined)
       data.legacyForensicsCheckInfo = normalizeTrimmedText(input.checkInfo);
 

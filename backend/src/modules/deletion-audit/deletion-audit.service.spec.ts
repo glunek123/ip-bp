@@ -19,15 +19,19 @@ describe('DeletionAuditService', () => {
         }),
       },
       roleAssignment: {
-        findMany: jest.fn().mockResolvedValue([
-          { roleTemplate: { name: 'UAT知产运营' } },
-          { roleTemplate: { name: 'UAT品维运营' } },
-        ]),
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            { roleTemplate: { name: 'UAT知产运营' } },
+            { roleTemplate: { name: 'UAT品维运营' } },
+          ]),
       },
       deletionAuditLog: { create: jest.fn().mockResolvedValue({}) },
     };
     const db = {
-      $transaction: jest.fn(async (queries: readonly unknown[]) => Promise.all(queries)),
+      $transaction: jest.fn(async (queries: readonly unknown[]) =>
+        Promise.all(queries),
+      ),
       deletionAuditLog: {
         count: jest.fn().mockResolvedValue(1),
         findMany: jest.fn().mockResolvedValue([

@@ -1133,9 +1133,7 @@ async function download(
 }
 
 /** 已指派但尚未匹配的当前主办律师：匹配沿用该律师，不在匹配时换人。 */
-const currentPrimaryLawyer = computed(
-  () => item.value.lawyers?.[0] ?? null,
-);
+const currentPrimaryLawyer = computed(() => item.value.lawyers?.[0] ?? null);
 const candidates = ref<api.LawyerMatchCandidate[]>([]);
 const candidatesError = ref('');
 const lawyerQuery = ref('');

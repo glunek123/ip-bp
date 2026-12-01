@@ -321,8 +321,7 @@ async function chooseFile(
       session.acceptParsed(generation, rows);
       syncSnapshot();
       void runShopDuplicateCheck(generation, rows);
-    }
-    else {
+    } else {
       pendingGeneration.value = generation;
       if (workbookSheets.value.length === 1) chooseSheet(0);
     }
@@ -640,7 +639,6 @@ onBeforeUnmount(() => {
     class="demo-card demo-card--pad"
     data-test="csv-import-panel"
   >
-
     <ElButton
       data-test="csv-download-template"
       :disabled="submitting"
@@ -665,9 +663,9 @@ onBeforeUnmount(() => {
       <p v-if="!header" class="field-help">
         未能自动识别表头，请确认文件第一行是字段名称（客户、权利主体、案件类型…）。
       </p>
-        <ElButton data-test="lead-confirm-mapping" @click="confirmMapping"
-          >确认映射并预览数据</ElButton
-        >
+      <ElButton data-test="lead-confirm-mapping" @click="confirmMapping"
+        >确认映射并预览数据</ElButton
+      >
     </div>
     <p v-if="fileError" role="alert" data-test="csv-file-error">
       {{ fileError }}

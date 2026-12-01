@@ -19,7 +19,10 @@ describe('exact settlement draft preview', () => {
     ).toBe('21.00');
   });
   it('treats a blank formula as not yet filled instead of a parse error', () => {
-    const blank = previewSettlement('100', 'CUSTOMER', { ...terms, formula: '' });
+    const blank = previewSettlement('100', 'CUSTOMER', {
+      ...terms,
+      formula: '',
+    });
     expect(blank).toEqual({ amount: null, error: null });
     const blankLawyer = previewSettlement('100', 'LAWYER', {
       ...terms,

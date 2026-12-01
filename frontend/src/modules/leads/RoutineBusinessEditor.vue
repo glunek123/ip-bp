@@ -207,7 +207,8 @@ function submit() {
     </label>
     <div
       v-if="
-        (props.batchPurpose !== undefined || props.evidenceMode !== undefined) &&
+        (props.batchPurpose !== undefined ||
+          props.evidenceMode !== undefined) &&
         props.section !== 'products'
       "
       class="routine-grid"

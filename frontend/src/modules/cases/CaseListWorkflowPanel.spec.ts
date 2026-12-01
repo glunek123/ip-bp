@@ -1491,7 +1491,9 @@ describe('case list workflow session', () => {
         },
       },
     });
-    expect(decodeCaseListRequest(mailingEnvelope({ remark: null }))).not.toBeNull();
+    expect(
+      decodeCaseListRequest(mailingEnvelope({ remark: null })),
+    ).not.toBeNull();
     expect(decodeCaseListRequest(mailingEnvelope({}))).not.toBeNull();
     expect(
       decodeCaseListRequest(

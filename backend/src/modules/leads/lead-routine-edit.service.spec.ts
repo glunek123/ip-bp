@@ -72,7 +72,9 @@ function fixture() {
       createMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     departmentMembership: {
-      findFirst: jest.fn().mockResolvedValue({ userId: actor.userId, teamId: null }),
+      findFirst: jest
+        .fn()
+        .mockResolvedValue({ userId: actor.userId, teamId: null }),
     },
     notaryMatter: { findMany: jest.fn().mockResolvedValue([matter]) },
     case: { findMany: jest.fn().mockResolvedValue([{ id: caseId }]) },
@@ -227,7 +229,10 @@ describe('lead routine editing', () => {
 
     const locked = fixture();
     locked.lead.products = [
-      { ...product, notarySelections: [{ notaryMatterId: matterId }] } as typeof product & {
+      {
+        ...product,
+        notarySelections: [{ notaryMatterId: matterId }],
+      } as typeof product & {
         notarySelections: Array<{ notaryMatterId: string }>;
       },
     ];

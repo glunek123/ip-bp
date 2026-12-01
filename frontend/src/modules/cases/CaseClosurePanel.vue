@@ -603,7 +603,6 @@ function recordedTime(value: string) {
               @click="removeMaterial(file)"
               >删除</ElButton
             >
-
           </li>
         </ul>
         <details data-test="closure-history">
@@ -632,21 +631,23 @@ function recordedTime(value: string) {
               更正原因：{{ version.correctionReason }}
             </p>
             <ul>
-              <li v-for="file in version.files"
-            v-show="!isRemoved(file)" :key="file.contentVersionId">
+              <li
+                v-for="file in version.files"
+                v-show="!isRemoved(file)"
+                :key="file.contentVersionId"
+              >
                 {{ file.originalFilename }}（{{ file.mimeType }}）<ElButton
                   text
                   @click="download(file)"
                   >下载</ElButton
                 >
-            <ElButton
-              text
-              data-test="case-remove-material"
-              :disabled="removingMaterial"
-              @click="removeMaterial(file)"
-              >删除</ElButton
-            >
-
+                <ElButton
+                  text
+                  data-test="case-remove-material"
+                  :disabled="removingMaterial"
+                  @click="removeMaterial(file)"
+                  >删除</ElButton
+                >
               </li>
             </ul>
           </article>
@@ -765,8 +766,10 @@ function recordedTime(value: string) {
       >
       <fieldset v-if="available.length">
         <legend>选择本次附件版本</legend>
-        <label v-for="file in available"
-            v-show="!isRemoved(file)" :key="file.contentVersionId"
+        <label
+          v-for="file in available"
+          v-show="!isRemoved(file)"
+          :key="file.contentVersionId"
           ><input
             type="checkbox"
             data-test="closure-choice"
@@ -788,15 +791,14 @@ function recordedTime(value: string) {
             @click="download(file)"
             >下载</ElButton
           >
-            <ElButton
-              text
-              data-test="case-remove-material"
-              :disabled="removingMaterial"
-              @click="removeMaterial(file)"
-              >删除</ElButton
-            >
-</label
-        >
+          <ElButton
+            text
+            data-test="case-remove-material"
+            :disabled="removingMaterial"
+            @click="removeMaterial(file)"
+            >删除</ElButton
+          >
+        </label>
       </fieldset>
       <ElButton
         data-test="closure-submit"

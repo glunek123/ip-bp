@@ -14,8 +14,7 @@ export const MONEY_PATTERN = /^(0|[1-9]\d{0,15})(\.\d{1,2})?$/u;
 export function parseStrictDateOnly(
   value: string | null | undefined,
 ): Date | null {
-  if (value === undefined || value === null || value.trim() === '')
-    return null;
+  if (value === undefined || value === null || value.trim() === '') return null;
   const normalized = value.trim();
   if (!/^\d{4}-\d{2}-\d{2}$/u.test(normalized)) {
     throw new BadRequestException({ code: 'DATE_INVALID' });

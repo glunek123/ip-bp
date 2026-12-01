@@ -4,13 +4,13 @@
 
 ## 一、目标与范围
 
-| 项 | 约定 |
-| --- | --- |
-| 导入范围 | **只导旧库有值的字段**；旧库没有的（法官姓名、销售额、附件本体等）一律不补 |
-| 清空范围 | 2,442 条历史导入案件及其线索/公证/事实/收据/审计；保留系统原生 26 条 |
-| 业务号 | 用本系统规则重新生成（客户业务号 + 日期 + 序号），旧 id 存入 `business_number_aliases`，可按旧号反查 |
-| 附件 | 本阶段不导（旧库只有元数据、无归属字段） |
-| 验收 | 灰度 20 条链路完整 + 全量后金额/阶段/条数与旧库对齐 |
+| 项       | 约定                                                                                                 |
+| -------- | ---------------------------------------------------------------------------------------------------- |
+| 导入范围 | **只导旧库有值的字段**；旧库没有的（法官姓名、销售额、附件本体等）一律不补                           |
+| 清空范围 | 2,442 条历史导入案件及其线索/公证/事实/收据/审计；保留系统原生 26 条                                 |
+| 业务号   | 用本系统规则重新生成（客户业务号 + 日期 + 序号），旧 id 存入 `business_number_aliases`，可按旧号反查 |
+| 附件     | 本阶段不导（旧库只有元数据、无归属字段）                                                             |
+| 验收     | 灰度 20 条链路完整 + 全量后金额/阶段/条数与旧库对齐                                                  |
 
 ## 二、整体架构（离线 ETL，三段）
 
@@ -19,11 +19,11 @@ dump.sql ──①抽取──> staging/*.jsonl ──②装载──> dev_cor�
  (MySQL 37MB)      (每表一个文件)      (Node 迁移器 + 专用事务)     (守卫 + 对账)
 ```
 
-| 段 | 产出 | 说明 |
-| --- | --- | --- |
+| 段     | 产出                                                           | 说明                                             |
+| ------ | -------------------------------------------------------------- | ------------------------------------------------ |
 | ① 抽取 | `staging/{customer,main,case,lawyer,court,cost,payment}.jsonl` | Python 解析 dump，只保留有值字段，日期归一成 ISO |
-| ② 装载 | 各业务表 + `audit_events` + `*_receipts` + 版本链 + alias | 逐条独立事务，旧 id 幂等 |
-| ③ 校验 | 每条跑守卫函数 + 详情接口 200 + 金额对账 | 不通过则回滚整批 |
+| ② 装载 | 各业务表 + `audit_events` + `*_receipts` + 版本链 + alias      | 逐条独立事务，旧 id 幂等                         |
+| ③ 校验 | 每条跑守卫函数 + 详情接口 200 + 金额对账                       | 不通过则回滚整批                                 |
 
 ## 三、清空与回滚
 
@@ -70,42 +70,42 @@ RESET session_replication_role;
 
 ### 5.1 主数据（已完成，直接复用）
 
-| 旧 | 新 | 状态 |
-| --- | --- | --- |
-| `ip_customer`(59) | `customers`(65) | ✅ |
-| `ip_customer_main`(78) | `rights_holders`(67) | ⚠️ 差 11 条，装载前对账 |
-| `ip_lawyer`(7613) | `lawyer_profiles`(7616) | ✅ |
-| `ip_court`(3621) | `filing_courts`(3604) | ✅ |
+| 旧                     | 新                      | 状态                    |
+| ---------------------- | ----------------------- | ----------------------- |
+| `ip_customer`(59)      | `customers`(65)         | ✅                      |
+| `ip_customer_main`(78) | `rights_holders`(67)    | ⚠️ 差 11 条，装载前对账 |
+| `ip_lawyer`(7613)      | `lawyer_profiles`(7616) | ✅                      |
+| `ip_court`(3621)       | `filing_courts`(3604)   | ✅                      |
 
 ### 5.2 案件主链（本轮新增装载）
 
-| 旧字段 | 新表.字段 | 转换 |
-| --- | --- | --- |
-| `id` | `business_number_aliases.old_number` | 原样 |
-| `customer_id` | `leads.customerId` / `cases.customerId` | id 映射表 |
-| `main_id` | `cases.rightsHolderId` | id 映射表 |
-| `case_progress` | `cases`/`leads` 阶段 | 16 值字典 |
-| `case_type` | `leads.caseType` | 1民事/2刑事/3行政/4公证 |
-| `clue_platform` | `leads.platform` | 1–14/99 字典 |
-| `clue_type` | `leads.infringements[].type` | 1–11/99 字典 |
-| `clue_account` | `leads.shopName` | 原样 |
-| `clue_entity` | `cases.defendants[0].name` | 原样 |
-| `clue_push_date` | `leads.pushedAt` | 日期 |
-| `clue_discovery_date` | `leads.foundAt` | 日期 |
-| `clue_notes` + `clue_check_opinion` | `leads.remark` | 拼接，截断 2000 |
-| `notarization_number` | `notary_matters` 证书号 | 原样 |
-| `forensics_open_date` / `forensics_approve_date` | `notary_matter_opening` | 构造开箱记录 |
-| `sender_name` / `sender_phone` / `sender_address` | `notary_matter_opening` 寄件人 | 原样 |
-| `cost_notarization` / `cost_disclosure` / `cost_shopping` | `notary_matters.fee_records` | 三笔费用 |
-| `submit_register_date` | `case_filing_submissions.submittedOn` | 日期 |
-| `official_register_date` | `case_acceptances.acceptedOn` | 日期 |
-| `case_court_number` | `cases.courtCaseNo` | 原样 |
-| `cost_legal_prepay` / `cost_legal_paid` / `cost_legal_refund` | `case_fee_records` | 三笔费用 |
-| `judgement_date` / `judgement_amount` | `case_judgment_facts` | 日期/金额 |
-| `execution_date` / `execution_number` | `case_execution_finishes` | 执行立案日期/案号 |
-| `completed_date` / `completed_amount` | `case_closures` | 结案日期/额 |
-| `payment_type` | `case_closures.paymentType` | 1一次性/2分期 |
-| `case_archive_notes` | `case_closures.note` | 原样 |
+| 旧字段                                                        | 新表.字段                               | 转换                    |
+| ------------------------------------------------------------- | --------------------------------------- | ----------------------- |
+| `id`                                                          | `business_number_aliases.old_number`    | 原样                    |
+| `customer_id`                                                 | `leads.customerId` / `cases.customerId` | id 映射表               |
+| `main_id`                                                     | `cases.rightsHolderId`                  | id 映射表               |
+| `case_progress`                                               | `cases`/`leads` 阶段                    | 16 值字典               |
+| `case_type`                                                   | `leads.caseType`                        | 1民事/2刑事/3行政/4公证 |
+| `clue_platform`                                               | `leads.platform`                        | 1–14/99 字典            |
+| `clue_type`                                                   | `leads.infringements[].type`            | 1–11/99 字典            |
+| `clue_account`                                                | `leads.shopName`                        | 原样                    |
+| `clue_entity`                                                 | `cases.defendants[0].name`              | 原样                    |
+| `clue_push_date`                                              | `leads.pushedAt`                        | 日期                    |
+| `clue_discovery_date`                                         | `leads.foundAt`                         | 日期                    |
+| `clue_notes` + `clue_check_opinion`                           | `leads.remark`                          | 拼接，截断 2000         |
+| `notarization_number`                                         | `notary_matters` 证书号                 | 原样                    |
+| `forensics_open_date` / `forensics_approve_date`              | `notary_matter_opening`                 | 构造开箱记录            |
+| `sender_name` / `sender_phone` / `sender_address`             | `notary_matter_opening` 寄件人          | 原样                    |
+| `cost_notarization` / `cost_disclosure` / `cost_shopping`     | `notary_matters.fee_records`            | 三笔费用                |
+| `submit_register_date`                                        | `case_filing_submissions.submittedOn`   | 日期                    |
+| `official_register_date`                                      | `case_acceptances.acceptedOn`           | 日期                    |
+| `case_court_number`                                           | `cases.courtCaseNo`                     | 原样                    |
+| `cost_legal_prepay` / `cost_legal_paid` / `cost_legal_refund` | `case_fee_records`                      | 三笔费用                |
+| `judgement_date` / `judgement_amount`                         | `case_judgment_facts`                   | 日期/金额               |
+| `execution_date` / `execution_number`                         | `case_execution_finishes`               | 执行立案日期/案号       |
+| `completed_date` / `completed_amount`                         | `case_closures`                         | 结案日期/额             |
+| `payment_type`                                                | `case_closures.paymentType`             | 1一次性/2分期           |
+| `case_archive_notes`                                          | `case_closures.note`                    | 原样                    |
 
 ### 5.3 明确不导（旧库无对应或新系统无字段）
 
@@ -113,57 +113,57 @@ RESET session_replication_role;
 
 **`case_archive_type` 改为保留**（业务确认）：新增 `case_closure_versions.close_outcome varchar(32)`，取值字典：
 
-| 旧码 | 值 | 含义 |
-| --- | --- | --- |
-| 1 | `LINK_REMOVED` | 链接已下架 |
-| 2 | `NO_INFRINGEMENT` | 无侵权信息 |
-| 3 | `NO_EVIDENCE` | 不取证 |
-| 4 | `NOT_SHIPPED_REFUND_ONLY` | 不发货-仅退款 |
-| 5 | `RECEIVED_NO_RETURN` | 收到货-不退货 |
-| 6 | `RECEIVED_RETURN_REFUND` | 收到货-退货退款 |
-| 7 | `NOT_RECEIVED_REFUND_ONLY` | 未收到货-仅退款 |
-| 8 | `CASE_VOID` | 案件作废 |
-| 9 | `MEDIATION` | 调解结案 |
-| 10 | `JUDGMENT_PERFORMED` | 判决履行 |
-| 11 | `EXECUTION_TERMINATED` | 执行终本 |
-| 12 | `EXECUTION_RECOVERED` | 执行已回款 |
-| 20 | `NOTARY_ONLY` | 只公证 |
+| 旧码 | 值                         | 含义            |
+| ---- | -------------------------- | --------------- |
+| 1    | `LINK_REMOVED`             | 链接已下架      |
+| 2    | `NO_INFRINGEMENT`          | 无侵权信息      |
+| 3    | `NO_EVIDENCE`              | 不取证          |
+| 4    | `NOT_SHIPPED_REFUND_ONLY`  | 不发货-仅退款   |
+| 5    | `RECEIVED_NO_RETURN`       | 收到货-不退货   |
+| 6    | `RECEIVED_RETURN_REFUND`   | 收到货-退货退款 |
+| 7    | `NOT_RECEIVED_REFUND_ONLY` | 未收到货-仅退款 |
+| 8    | `CASE_VOID`                | 案件作废        |
+| 9    | `MEDIATION`                | 调解结案        |
+| 10   | `JUDGMENT_PERFORMED`       | 判决履行        |
+| 11   | `EXECUTION_TERMINATED`     | 执行终本        |
+| 12   | `EXECUTION_RECOVERED`      | 执行已回款      |
+| 20   | `NOTARY_ONLY`              | 只公证          |
 
 实测分布：`20`(150)、`3`(178)、`9`(153)、`5`(68)、`8`(48)、`10`(45)、`6`(23)、`1`(17)、`4`(14)、`12`(12)、`11`(7)、`7`(6)、`2`(3)。
 
 ## 五·补、实测数据与分层装载规则（`extract.py` 已跑通）
 
-| 表 | 行数 | 列数 | 有值列 | 说明 |
-| --- | --- | --- | --- | --- |
-| `ip_case` | 2,759 | 99 | **98** | 仅 `clue_check` 全空 → 上次只导 9 列，等于丢了 89 列 |
-| `ip_customer` | 59 | 15 | 15 | 已导 |
-| `ip_customer_main` | 78 | 14 | 14 | 新系统 67，差 11 |
-| `ip_lawyer` | 7,613 | 14 | 14 | 已导 |
-| `ip_court` | 3,621 | 8 | 8 | 已导 |
-| `ip_cost_case` | 26 | 19 | 11 | 8 列全空 |
-| `ip_payment_case` | 527 | 4 | 4 | 收款记录 |
+| 表                 | 行数  | 列数 | 有值列 | 说明                                                 |
+| ------------------ | ----- | ---- | ------ | ---------------------------------------------------- |
+| `ip_case`          | 2,759 | 99   | **98** | 仅 `clue_check` 全空 → 上次只导 9 列，等于丢了 89 列 |
+| `ip_customer`      | 59    | 15   | 15     | 已导                                                 |
+| `ip_customer_main` | 78    | 14   | 14     | 新系统 67，差 11                                     |
+| `ip_lawyer`        | 7,613 | 14   | 14     | 已导                                                 |
+| `ip_court`         | 3,621 | 8    | 8      | 已导                                                 |
+| `ip_cost_case`     | 26    | 19   | 11     | 8 列全空                                             |
+| `ip_payment_case`  | 527   | 4    | 4      | 收款记录                                             |
 
 ### 阶段分布（旧 `case_progress` → 新模型分层）
 
-| 旧阶段 | 条数 | 新系统落点 |
-| --- | --- | --- |
-| 101 待推送 | 238 | **Lead**（`WAITING_PUSH`），不建案件 |
-| 111/121 线索审核/确认 | 59 | **Lead** |
-| 131 待取证 | 80 | Lead + **NotaryMatter** |
-| 141–161 开箱系列 | 113 | NotaryMatter |
-| 171 待出证 | 21 | NotaryMatter |
-| 181 待退货 | 0 | — |
-| 191 待分配起 | 61 | **Case**（`PENDING_MATCH`） |
-| 201–221 诉状系列 | 93 | Case |
-| 231 待提交立案 | 200 | Case |
-| 241/251 立案/受理 | 55 | Case |
-| 261 待开庭 | 42 | Case |
-| 271 待判决 | 72 | Case |
-| 281 待申请执行 | 56 | Case |
-| 291 执行中 | 135 | Case |
-| 301 待归档 | 201 | Case |
-| 999 已归档 | 876 | Case |
-| NULL | 28 | **不导入**（客户/主体/案号/店铺全空，仅 7 个审计字段有值，判定为空壳/测试数据） |
+| 旧阶段                | 条数 | 新系统落点                                                                      |
+| --------------------- | ---- | ------------------------------------------------------------------------------- |
+| 101 待推送            | 238  | **Lead**（`WAITING_PUSH`），不建案件                                            |
+| 111/121 线索审核/确认 | 59   | **Lead**                                                                        |
+| 131 待取证            | 80   | Lead + **NotaryMatter**                                                         |
+| 141–161 开箱系列      | 113  | NotaryMatter                                                                    |
+| 171 待出证            | 21   | NotaryMatter                                                                    |
+| 181 待退货            | 0    | —                                                                               |
+| 191 待分配起          | 61   | **Case**（`PENDING_MATCH`）                                                     |
+| 201–221 诉状系列      | 93   | Case                                                                            |
+| 231 待提交立案        | 200  | Case                                                                            |
+| 241/251 立案/受理     | 55   | Case                                                                            |
+| 261 待开庭            | 42   | Case                                                                            |
+| 271 待判决            | 72   | Case                                                                            |
+| 281 待申请执行        | 56   | Case                                                                            |
+| 291 执行中            | 135  | Case                                                                            |
+| 301 待归档            | 201  | Case                                                                            |
+| 999 已归档            | 876  | Case                                                                            |
+| NULL                  | 28   | **不导入**（客户/主体/案号/店铺全空，仅 7 个审计字段有值，判定为空壳/测试数据） |
 
 **结论**：2,759 条里只有约 **2,220 条**应成为案件；297 条是纯线索、242 条在公证阶段。上次导入把全部 2,442 条都建成了案件，这也是「字段丢失感」的一部分——阶段被压平。
 
@@ -182,16 +182,16 @@ RESET session_replication_role;
 
 抽查一条已导入的已归档案件（`01120261118032`）：
 
-| 表 | 条数 |
-| --- | --- |
-| `case_external_entries` | 1 |
-| `case_defendants` | 1 |
-| `case_acceptances` | **0** |
-| `case_judgment_facts` | **0** |
-| `case_execution_finishes` | **0** |
-| `case_closures` | **0** |
-| `case_archives` | **0** |
-| `audit_events` | 1（仅 created） |
+| 表                        | 条数            |
+| ------------------------- | --------------- |
+| `case_external_entries`   | 1               |
+| `case_defendants`         | 1               |
+| `case_acceptances`        | **0**           |
+| `case_judgment_facts`     | **0**           |
+| `case_execution_finishes` | **0**           |
+| `case_closures`           | **0**           |
+| `case_archives`           | **0**           |
+| `audit_events`            | 1（仅 created） |
 
 即：只有骨架，全部流程事实为空。这正是「丢了 89 列」的完整解释——不是字段被截断，而是**事实表一条都没建**。
 
@@ -204,15 +204,15 @@ RESET session_replication_role;
 
 现有 `fee_records.type` 为中文类型 + `direction` 支出/收入，已出现的类型：公证费、调查费、样品费、诉讼费、诉讼退费、保全费、调档费、公告费。
 
-| 旧字段 | 新记录 |
-| --- | --- |
-| `cost_notarization` | 公证费 / 支出 |
-| `cost_disclosure` | 调查费 / 支出 |
-| `cost_shopping` | 样品费 / 支出 |
+| 旧字段              | 新记录                        |
+| ------------------- | ----------------------------- |
+| `cost_notarization` | 公证费 / 支出                 |
+| `cost_disclosure`   | 调查费 / 支出                 |
+| `cost_shopping`     | 样品费 / 支出                 |
 | `cost_legal_prepay` | 诉讼费 / 支出（备注「预缴」） |
-| `cost_legal_paid` | 诉讼费 / 支出（备注「实缴」） |
-| `cost_legal_refund` | 诉讼退费 / 收入 |
-| `cost_shipping` | 样品费 / 支出（备注「运费」） |
+| `cost_legal_paid`   | 诉讼费 / 支出（备注「实缴」） |
+| `cost_legal_refund` | 诉讼退费 / 收入               |
+| `cost_shipping`     | 样品费 / 支出（备注「运费」） |
 
 ### 5. 待业务确认（阻塞全量，不阻塞 3 条灰度）
 
@@ -235,23 +235,23 @@ match → complaint → confirm → mail → filing → acceptance → hearing
 
 ### 约束核对（前端 `validCaseDetail`）
 
-| 规则 | 位置 | 结论 |
-| --- | --- | --- |
-| 单条事实 `toVersion = fromVersion + 1` | `cases.ts:1819/1978` | 必须满足 |
-| `closure.current.toVersion === case.version` | `cases.ts:1899` | 必须满足 |
-| history 版本连续 | `cases.ts:1934` | 只有 1 条版本时不涉及 |
+| 规则                                         | 位置                 | 结论                  |
+| -------------------------------------------- | -------------------- | --------------------- |
+| 单条事实 `toVersion = fromVersion + 1`       | `cases.ts:1819/1978` | 必须满足              |
+| `closure.current.toVersion === case.version` | `cases.ts:1899`      | 必须满足              |
+| history 版本连续                             | `cases.ts:1934`      | 只有 1 条版本时不涉及 |
 
 ### 采用「事实压缩」
 
 把 19 步压成 5 步，版本号仍连续：
 
-| 序 | 事实 | from → to |
-| --- | --- | --- |
-| 1 | 受理 | 1 → 2 |
-| 2 | 判决 | 2 → 3 |
-| 3 | 执行立案 | 3 → 4 |
-| 4 | 结案 | 4 → 5 |
-| 5 | 归档 | 5 → 6 |
+| 序  | 事实     | from → to |
+| --- | -------- | --------- |
+| 1   | 受理     | 1 → 2     |
+| 2   | 判决     | 2 → 3     |
+| 3   | 执行立案 | 3 → 4     |
+| 4   | 结案     | 4 → 5     |
+| 5   | 归档     | 5 → 6     |
 
 `case.version` 最终 = 6（不是 18）。这样既满足前端连续性，也不用造假中间节点。
 
@@ -297,22 +297,22 @@ await db.$transaction(async (tx) => {
 
 选样（业务确认：挑「最新 + 信息最全」）：
 
-| 旧 id | 阶段 | 关键数据 | 字段填充 |
-| --- | --- | --- | --- |
-| `634` | 已归档 | 公证号（2024）皖池九公证字第1152号、案号（2024）沪0105民初33064号、判决 145,000、执行 (2025)沪0105执6291号、结案 118,503、归档类型 12 执行已回款 | 80/99 |
-| `631` | 已归档 | 公证号 …1137号、案号 （2024）沪0105民初32739号、判决 32,000、结案 32,000、归档类型 10 判决履行 | 80/99 |
-| `421` | 已归档 | 公证号 (2024)鄂尚信证字第4751号、案号（2025）沪0105民初2356号、判决 19,000、执行（2026）沪0105执3176号、结案 1,172.32、归档类型 11 执行终本 | 78/99 |
+| 旧 id | 阶段   | 关键数据                                                                                                                                         | 字段填充 |
+| ----- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
+| `634` | 已归档 | 公证号（2024）皖池九公证字第1152号、案号（2024）沪0105民初33064号、判决 145,000、执行 (2025)沪0105执6291号、结案 118,503、归档类型 12 执行已回款 | 80/99    |
+| `631` | 已归档 | 公证号 …1137号、案号 （2024）沪0105民初32739号、判决 32,000、结案 32,000、归档类型 10 判决履行                                                   | 80/99    |
+| `421` | 已归档 | 公证号 (2024)鄂尚信证字第4751号、案号（2025）沪0105民初2356号、判决 19,000、执行（2026）沪0105执3176号、结案 1,172.32、归档类型 11 执行终本      | 78/99    |
 
 三条均为已归档（链路最完整），客户 25 / 主体 12 / 拼多多平台，含诉讼费预缴-实缴-退费三段，能覆盖全部主要事实。
 
 每条验收：
 
-| 检查 | 方法 | 期望 |
-| --- | --- | --- |
-| 详情可读 | `GET /api/v1/cases/:id` | 200，字段完整 |
-| 守卫通过 | 对该案执行一次空更新（如改备注再改回） | 不报错 |
-| 金额对齐 | 案件费用合计 vs 旧库 `cost_*` 之和 | 相等 |
-| 旧号可查 | 按旧 id 搜 alias | 命中新案 |
+| 检查     | 方法                                   | 期望          |
+| -------- | -------------------------------------- | ------------- |
+| 详情可读 | `GET /api/v1/cases/:id`                | 200，字段完整 |
+| 守卫通过 | 对该案执行一次空更新（如改备注再改回） | 不报错        |
+| 金额对齐 | 案件费用合计 vs 旧库 `cost_*` 之和     | 相等          |
+| 旧号可查 | 按旧 id 搜 alias                       | 命中新案      |
 
 ### 7.2 全量后对账
 
@@ -328,24 +328,24 @@ SELECT count(*) FROM business_number_aliases;                -- 期望 2,442
 
 ## 八、时间表
 
-| 阶段 | 内容 | 预估 |
-| --- | --- | --- |
-| 1 | 抽取脚本 + 字典 + 对账脚本 | 0.5 天 |
-| 2 | 装载器（单案事务）+ 灰度 20 条 | 1 天 |
-| 3 | 灰度修复 + 全量 2,442 条 | 0.5 天 |
-| 4 | 全量校验 + 收口文档 | 0.5 天 |
+| 阶段 | 内容                           | 预估   |
+| ---- | ------------------------------ | ------ |
+| 1    | 抽取脚本 + 字典 + 对账脚本     | 0.5 天 |
+| 2    | 装载器（单案事务）+ 灰度 20 条 | 1 天   |
+| 3    | 灰度修复 + 全量 2,442 条       | 0.5 天 |
+| 4    | 全量校验 + 收口文档            | 0.5 天 |
 
 Window：全量装载期间（约 30–40 分钟）导入案件不可用，原生 26 条不受影响。
 
 ## 九、风险
 
-| 风险 | 应对 |
-| --- | --- |
+| 风险                       | 应对                                                  |
+| -------------------------- | ----------------------------------------------------- |
 | 守卫被绕过导致后续操作报错 | 每条事务自建审计/收据；全量后跑 `verify.mjs` 全表扫描 |
-| 客户/主体/法院 id 映射缺失 | 装载前先跑映射完整性检查，缺的直接进异常清单不导 |
-| 阶段推断与业务不符 | 阶段用字典精确映射（非推断），灰度时业务抽查 20 条 |
-| 金额口径不一致 | 灰度阶段逐笔核对三类费用 |
-| 中途失败 | 备份恢复 + 断点续传，不清空重来 |
+| 客户/主体/法院 id 映射缺失 | 装载前先跑映射完整性检查，缺的直接进异常清单不导      |
+| 阶段推断与业务不符         | 阶段用字典精确映射（非推断），灰度时业务抽查 20 条    |
+| 金额口径不一致             | 灰度阶段逐笔核对三类费用                              |
+| 中途失败                   | 备份恢复 + 断点续传，不清空重来                       |
 
 ## 十、需要业务一次性确认
 

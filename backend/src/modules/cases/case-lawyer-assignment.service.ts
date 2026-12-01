@@ -283,7 +283,11 @@ export class CaseLawyerAssignmentService {
             );
             // 当前主办只看未结束的承办关系：已结束的历史指派允许继续改派。
             const assignments = await tx.caseLawyerAssignment.findMany({
-              where: { caseId, departmentId: actor.departmentId, endedAt: null },
+              where: {
+                caseId,
+                departmentId: actor.departmentId,
+                endedAt: null,
+              },
               select: {
                 id: true,
                 lawyerId: true,

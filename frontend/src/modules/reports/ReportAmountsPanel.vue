@@ -1,8 +1,7 @@
 <script lang="ts">
 // Presentation seam only. The host supplies server amounts and rate text;
 // this component does not aggregate money or choose rounding precision.
-export type ReportAmountBucket =
-  'LT_10' | '10_TO_30' | '30_TO_50' | 'GTE_50';
+export type ReportAmountBucket = 'LT_10' | '10_TO_30' | '30_TO_50' | 'GTE_50';
 export type ReportAmountsView = {
   totalCases: number;
   archivedCases: number;

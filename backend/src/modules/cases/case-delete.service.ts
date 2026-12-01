@@ -101,7 +101,10 @@ export class CaseDeleteService {
           responsibleUserId: found.responsibleUserId,
           createdAt: found.createdAt.toISOString(),
           source: found.externalEntry
-            ? { kind: 'EXTERNAL_ENTRY', entryKind: found.externalEntry.entryKind }
+            ? {
+                kind: 'EXTERNAL_ENTRY',
+                entryKind: found.externalEntry.entryKind,
+              }
             : { kind: 'NATIVE' },
           auditTrail: auditTrail.map((item) => ({
             action: item.action,

@@ -47,7 +47,8 @@ import {
   SubmitCaseExecutionFilingDto,
   SubmitCaseExecutionFilingResponseDto,
 } from './case-execution-filing.dto';
-import { Delete,
+import {
+  Delete,
   Controller,
   Body,
   ForbiddenException,
@@ -175,7 +176,6 @@ import {
 
 @ApiTags('cases')
 @ApiBearerAuth()
-
 @Controller('cases')
 @UseGuards(ActorContextGuard, CsrfGuard)
 export class CaseReadController {

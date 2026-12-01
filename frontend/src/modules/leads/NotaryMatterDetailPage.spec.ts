@@ -1,7 +1,4 @@
-import {
-  clickMoreAction,
-  openMoreActions,
-} from '../cases';
+import { clickMoreAction, openMoreActions } from '../cases';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -100,18 +97,16 @@ const api = vi.hoisted(() => ({
   archiveNotaryReturn: vi.fn(),
   correctNotaryEvidence: vi.fn(),
   correctNotaryOpeningSender: vi.fn(),
-  getNotarySampleFeeRefunds: vi
-    .fn()
-    .mockResolvedValue({
-      matterId: 'matter-1',
-      stage: 'PENDING_EVIDENCE',
-      sampleFeeState: 'PENDING',
-      sampleFeeAmount: null,
-      totalRefunded: '0.00',
-      netSampleFee: null,
-      canRefund: false,
-      items: [],
-    }),
+  getNotarySampleFeeRefunds: vi.fn().mockResolvedValue({
+    matterId: 'matter-1',
+    stage: 'PENDING_EVIDENCE',
+    sampleFeeState: 'PENDING',
+    sampleFeeAmount: null,
+    totalRefunded: '0.00',
+    netSampleFee: null,
+    canRefund: false,
+    items: [],
+  }),
   appendNotarySampleFeeRefund: vi.fn(),
   listNotaryOffices: vi.fn(),
   updateNotaryLegacyFields: vi.fn(),
@@ -1216,16 +1211,7 @@ describe('NotaryMatterDetailPage', () => {
         .get('[data-test="notary-fee-summary"]')
         .findAll('dd')
         .map((cell) => cell.text()),
-    ).toEqual([
-      '—',
-      '—',
-      '—',
-      '—',
-      '—',
-      '—',
-      '0.00 元',
-      '尚未完整确认',
-    ]);
+    ).toEqual(['—', '—', '—', '—', '—', '—', '0.00 元', '尚未完整确认']);
     expect(wrapper.find('[data-test="linked-case"]').exists()).toBe(false);
     // 未登记公证书不再占行，公证编号为空时以「—」表示。
     expect(
@@ -1295,13 +1281,13 @@ describe('NotaryMatterDetailPage', () => {
       expect(
         wrapper.get('[data-test="notary-certificate-summary"]').text(),
       ).toBeDefined();
-    expect(wrapper.text()).toContain('已归档');
+      expect(wrapper.text()).toContain('已归档');
       expect(
         wrapper.get('[data-test="notary-certificate-summary"]').text(),
       ).toContain('披露材料：披露.pdf');
-      expect(
-        wrapper.get('[data-test="notary-workflow"]').text(),
-      ).not.toContain('已流转诉讼');
+      expect(wrapper.get('[data-test="notary-workflow"]').text()).not.toContain(
+        '已流转诉讼',
+      );
       // 关联案件链接已并入顶部摘要区。
       expect(wrapper.find('[data-test="linked-case"]').exists()).toBe(true);
       await wrapper
@@ -2647,9 +2633,7 @@ describe('NotaryMatterDetailPage', () => {
 
     expect(document.body.textContent).not.toContain('编辑公证与寄件信息');
     const inline = wrapper.get('[data-test="notary-legacy-inline"]');
-    await inline
-      .get('[data-test="legacy-notarization-type"]')
-      .setValue('2');
+    await inline.get('[data-test="legacy-notarization-type"]').setValue('2');
     await inline
       .get('[data-test="legacy-notarization-platform"]')
       .setValue('2');
@@ -2665,8 +2649,8 @@ describe('NotaryMatterDetailPage', () => {
       }),
       expect.anything(),
     );
-    expect(
-      wrapper.find('[data-test="notary-legacy-inline"]').exists(),
-    ).toBe(false);
+    expect(wrapper.find('[data-test="notary-legacy-inline"]').exists()).toBe(
+      false,
+    );
   });
 });

@@ -1,11 +1,7 @@
 import { ApiError, getJson, type RequestOptions } from './http';
 
 export type DeletionAuditEntityType =
-  | 'CASE'
-  | 'LEAD'
-  | 'NOTARY_MATTER'
-  | 'CUSTOMER'
-  | 'LEGACY_ATTACHMENT';
+  'CASE' | 'LEAD' | 'NOTARY_MATTER' | 'CUSTOMER' | 'LEGACY_ATTACHMENT';
 
 export type DeletionAuditLogItem = {
   id: string;

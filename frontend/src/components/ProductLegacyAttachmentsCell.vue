@@ -29,11 +29,7 @@ function isImageItem(item: LegacyAttachmentItem): boolean {
     class="product-legacy-att-list"
     data-test="product-legacy-attachments"
   >
-    <div
-      v-for="item in items"
-      :key="item.id"
-      class="product-legacy-att-chip"
-    >
+    <div v-for="item in items" :key="item.id" class="product-legacy-att-chip">
       <button
         v-if="isImageItem(item)"
         type="button"
@@ -48,7 +44,10 @@ function isImageItem(item: LegacyAttachmentItem): boolean {
           class="product-legacy-att-thumb"
         />
       </button>
-      <span class="product-legacy-att-name" :title="item.title || item.filename">
+      <span
+        class="product-legacy-att-name"
+        :title="item.title || item.filename"
+      >
         {{ item.title || item.filename }}
       </span>
       <ElButton

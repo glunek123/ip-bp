@@ -58,7 +58,7 @@ export const LAWYER_ASSIGNMENT_VERSION_FROZEN_STAGES = [
 ] as const;
 
 export function isLawyerAssignmentVersionFrozen(stage: string): boolean {
-  return (LAWYER_ASSIGNMENT_VERSION_FROZEN_STAGES as readonly string[]).includes(
-    stage,
-  );
+  return (
+    LAWYER_ASSIGNMENT_VERSION_FROZEN_STAGES as readonly string[]
+  ).includes(stage);
 }

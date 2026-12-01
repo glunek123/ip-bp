@@ -1043,9 +1043,7 @@ async function download(file: CaseFile): Promise<void> {
               v-if="canRegister"
               text
               data-test="acceptance-remove-material"
-              :disabled="
-                unknownRequest !== null || submitting || draftBusy
-              "
+              :disabled="unknownRequest !== null || submitting || draftBusy"
               @click="removeMaterial(file)"
               >删除</ElButton
             >
@@ -1062,7 +1060,7 @@ async function download(file: CaseFile): Promise<void> {
           >
             <li
               v-for="file in files(category.value, bucket)"
-            v-show="!isRemovedMaterial(file)"
+              v-show="!isRemovedMaterial(file)"
               :key="file.contentVersionId"
             >
               {{ file.originalFilename }}

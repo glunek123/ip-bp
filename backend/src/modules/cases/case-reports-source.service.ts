@@ -107,8 +107,7 @@ const invalidSource = (reason?: string, caseId?: string) => {
   // 对外统一 500；内部日志记录具体分支与案件，便于定位脏数据。
   console.error(
     `REPORT_SOURCE_INVALID ${reason ?? 'unspecified'} ${caseId ?? ''}
-` +
-      new Error('trace').stack,
+` + new Error('trace').stack,
   );
   return new InternalServerErrorException({
     code: 'REPORT_SOURCE_INVALID',
@@ -270,10 +269,7 @@ function claim(row: Row): CaseReportAmount {
     // 按状态本身作为来源，KNOWN 校验金额、PENDING 保持待定，不做静默兜底。
     if (row.complaintAmountState === null && row.complaintAmount === null)
       return { state: 'UNRECORDED', amount: null };
-    if (
-      row.complaintAmountState === 'PENDING' &&
-      row.complaintAmount === null
-    )
+    if (row.complaintAmountState === 'PENDING' && row.complaintAmount === null)
       return { state: 'PENDING', amount: null };
     if (
       row.complaintAmountState === 'KNOWN' &&

@@ -3117,7 +3117,9 @@ describe('UI002 real case workspace host', () => {
 
     const editor = wrapper.get('[data-test="case-legacy-inline-editor"]');
     expect(editor.text()).toContain('一审判赔金额');
-    await editor.get('[data-test="legacy-field-judgmentAmount"]').setValue('1500');
+    await editor
+      .get('[data-test="legacy-field-judgmentAmount"]')
+      .setValue('1500');
     await editor.get('[data-test="legacy-reason"]').setValue('判决书更正');
     await editor
       .findAll('button')

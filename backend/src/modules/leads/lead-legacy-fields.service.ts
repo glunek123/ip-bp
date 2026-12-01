@@ -34,11 +34,7 @@ export class LeadLegacyFieldsService {
     leadId: string,
     input: LeadLegacyFieldsInput,
   ): Promise<{ id: string }> {
-    if (
-      actor.lawyerAccountId ||
-      actor.clientCustomerId ||
-      actor.notaryOfficeId
-    )
+    if (actor.lawyerAccountId || actor.clientCustomerId || actor.notaryOfficeId)
       throw new ForbiddenException({ code: 'LEAD_ACTION_FORBIDDEN' });
     const scope = this.access
       ? await this.access.buildLeadScope(actor, 'lead.read')

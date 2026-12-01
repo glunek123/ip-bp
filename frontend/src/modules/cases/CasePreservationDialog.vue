@@ -75,8 +75,7 @@ async function pickFile(event: globalThis.Event): Promise<void> {
     documentName.value = uploaded.originalFilename;
     uploadedName.value = uploaded.originalFilename;
   } catch (caught) {
-    error.value =
-      caught instanceof ApiError ? caught.message : '文书上传失败';
+    error.value = caught instanceof ApiError ? caught.message : '文书上传失败';
   } finally {
     uploading.value = false;
     input.value = '';

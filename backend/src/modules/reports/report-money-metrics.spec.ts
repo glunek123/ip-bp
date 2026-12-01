@@ -28,15 +28,7 @@ describe('known-only report money facts', () => {
   });
   it('uses exact left-inclusive 10/30/50-wan boundaries without unknowns entering the first bucket', () => {
     const result = reportKnownMoney(
-      [
-        '0',
-        '9.99',
-        '10',
-        '29.99',
-        '30',
-        '49.99',
-        '50',
-      ].map(known),
+      ['0', '9.99', '10', '29.99', '30', '49.99', '50'].map(known),
     );
     expect(result.buckets).toEqual([
       { lowerInclusive: '0.00', upperExclusive: '10.00', count: 2 },

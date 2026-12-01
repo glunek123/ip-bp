@@ -24,11 +24,7 @@ export class CaseArchiveRevocationService {
     caseId: string,
     reason: string,
   ): Promise<{ id: string; stage: string }> {
-    if (
-      actor.lawyerAccountId ||
-      actor.clientCustomerId ||
-      actor.notaryOfficeId
-    )
+    if (actor.lawyerAccountId || actor.clientCustomerId || actor.notaryOfficeId)
       throw new ForbiddenException({ code: 'CASE_ACTION_FORBIDDEN' });
     const trimmed = reason.trim();
     if (trimmed.length === 0 || trimmed.length > 500)
@@ -66,8 +62,7 @@ export class CaseArchiveRevocationService {
       where: { caseId },
       select: { id: true },
     });
-    if (!archive)
-      throw new BadRequestException({ code: 'ARCHIVE_NOT_FOUND' });
+    if (!archive) throw new BadRequestException({ code: 'ARCHIVE_NOT_FOUND' });
 
     await this.db.$executeRawUnsafe(
       'SELECT revoke_case_archive($1::uuid, $2::uuid, $3::uuid, $4)',

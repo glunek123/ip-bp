@@ -20,30 +20,30 @@ node scripts/check-case-guards.mjs --limit=3000 --out=/tmp/guards-all.csv
 
 **可通过 1208（61%）、受阻 769（39%）**，耗时约 1 分 50 秒。
 
-| 阶段 | 可通过 | 受阻 | 通过率 |
-| --- | --- | --- | --- |
-| 待正式受理 `WAITING_FORMAL_ACCEPTANCE` | 378 | 0 | 100% |
-| 待匹配 `PENDING_MATCH` | 316 | 1 | 100% |
-| 待写诉状 `WAITING_COMPLAINT` | 247 | 0 | 100% |
-| 待立案 `WAITING_FILING` | 192 | 0 | 100% |
-| 待开庭 `WAITING_HEARING` | 37 | 0 | 100% |
-| 待确认诉状 `WAITING_COMPLAINT_STAMP` | 27 | 0 | 100% |
-| 待判决 `WAITING_JUDGMENT` | 10 | 0 | 100% |
-| 待确认诉状 `WAITING_COMPLAINT_CONFIRMATION` | 1 | 0 | 100% |
-| 待归档 `WAITING_ARCHIVE` | 0 | 33 | 0% |
-| 强制执行中 `EXECUTING` | 0 | 53 | 0% |
-| 待执行文书 `WAITING_EXECUTION_DOCUMENTS` | 0 | 16 | 0% |
-| 已归档 `ARCHIVED` | 0 | 666 | 0% |
+| 阶段                                        | 可通过 | 受阻 | 通过率 |
+| ------------------------------------------- | ------ | ---- | ------ |
+| 待正式受理 `WAITING_FORMAL_ACCEPTANCE`      | 378    | 0    | 100%   |
+| 待匹配 `PENDING_MATCH`                      | 316    | 1    | 100%   |
+| 待写诉状 `WAITING_COMPLAINT`                | 247    | 0    | 100%   |
+| 待立案 `WAITING_FILING`                     | 192    | 0    | 100%   |
+| 待开庭 `WAITING_HEARING`                    | 37     | 0    | 100%   |
+| 待确认诉状 `WAITING_COMPLAINT_STAMP`        | 27     | 0    | 100%   |
+| 待判决 `WAITING_JUDGMENT`                   | 10     | 0    | 100%   |
+| 待确认诉状 `WAITING_COMPLAINT_CONFIRMATION` | 1      | 0    | 100%   |
+| 待归档 `WAITING_ARCHIVE`                    | 0      | 33   | 0%     |
+| 强制执行中 `EXECUTING`                      | 0      | 53   | 0%     |
+| 待执行文书 `WAITING_EXECUTION_DOCUMENTS`    | 0      | 16   | 0%     |
+| 已归档 `ARCHIVED`                           | 0      | 666  | 0%     |
 
 受阻原因分布：
 
-| 原因 | 数量 | 含义 |
-| --- | --- | --- |
-| `archived case without archive` | 666 | 阶段已是已归档，但没有归档事实行 |
-| `execution external terminal mismatch` | 85 | 执行终态与执行外部事实不一致 |
-| `current round has no judgment for stage` | 16 | 当前审级缺判决事实 |
-| `closure terminal mismatch` | 1 | 结案终态与阶段不一致 |
-| `merged child cannot progress independently` | 1 | 合并子案不能独立推进 |
+| 原因                                         | 数量 | 含义                             |
+| -------------------------------------------- | ---- | -------------------------------- |
+| `archived case without archive`              | 666  | 阶段已是已归档，但没有归档事实行 |
+| `execution external terminal mismatch`       | 85   | 执行终态与执行外部事实不一致     |
+| `current round has no judgment for stage`    | 16   | 当前审级缺判决事实               |
+| `closure terminal mismatch`                  | 1    | 结案终态与阶段不一致             |
+| `merged child cannot progress independently` | 1    | 合并子案不能独立推进             |
 
 ## 运营口径
 
@@ -67,10 +67,10 @@ node scripts/check-case-guards.mjs --limit=3000 --out=/tmp/guards-all.csv
 
 用户倾向 A（修数据）。对 33 个待归档未指派案件做了逐案诊断，结论与预期不同：
 
-| 形态 | 数量 | 特征 |
-| --- | --- | --- |
-| 无结案、无执行、无归档，`version=1` | 32 | 迁移时直接落在待归档；外部入口 `initial_stage='WAITING_ARCHIVE'`，既没有结案版本也没有执行链 |
-| 有结案但来源不符 | 1 | `04320261118824`，`version=14`，有结案与两个结案版本，外部入口是 `WAITING_COMPLAINT`，与结案终态算出的版本对不上 |
+| 形态                                | 数量 | 特征                                                                                                             |
+| ----------------------------------- | ---- | ---------------------------------------------------------------------------------------------------------------- |
+| 无结案、无执行、无归档，`version=1` | 32   | 迁移时直接落在待归档；外部入口 `initial_stage='WAITING_ARCHIVE'`，既没有结案版本也没有执行链                     |
+| 有结案但来源不符                    | 1    | `04320261118824`，`version=14`，有结案与两个结案版本，外部入口是 `WAITING_COMPLAINT`，与结案终态算出的版本对不上 |
 
 报错分别落在 `check_case_execution_finish_final`（32 个，`execution external terminal mismatch`）与 `check_case_closure_final`（1 个，`closure terminal mismatch`）。
 
@@ -107,12 +107,12 @@ node scripts/check-case-guards.mjs --limit=3000 --out=/tmp/guards-all.csv
 
 ### 3. 仍未解决
 
-| 项 | 说明 |
-| --- | --- |
-| 无律师结算的归属展示 | 已解决：结算中心收付方列按「结算自身律师 → 案件当前承办律师」解析，结算没挂律师但案件已指派时显示律师名并标「（待归集）」（`ee9c26e6`，只读投影）。 |
-| 补指派 | **已修复（2026-11-24）**：待归档/已归档阶段的指派不再递增案件版本——这些阶段的版本被终态守卫冻结，递增必然 23514。改为事务内 `FOR UPDATE` 锁行并精确比对版本，只写承办关系与审计（`fromVersion == toVersion`）。前端同时接受「版本未变」的成功响应。`00320261118744`、`00820261118224` 均已真实补指派成功。 |
-| 无律师结算的写回归集 | 未做：`lawyer_id` 仍是 NULL，指派完成后不会自动写回。现在补指派可用，可以做「指派时回填」了，等运营确认需求。 |
-| 12 件未补录 | 6 件有金额无结案日期、4 件同店多案需人工确认、2 件老系统也无任何结案信息。等业务确认后再补。 |
+| 项                   | 说明                                                                                                                                                                                                                                                                                                       |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 无律师结算的归属展示 | 已解决：结算中心收付方列按「结算自身律师 → 案件当前承办律师」解析，结算没挂律师但案件已指派时显示律师名并标「（待归集）」（`ee9c26e6`，只读投影）。                                                                                                                                                        |
+| 补指派               | **已修复（2026-11-24）**：待归档/已归档阶段的指派不再递增案件版本——这些阶段的版本被终态守卫冻结，递增必然 23514。改为事务内 `FOR UPDATE` 锁行并精确比对版本，只写承办关系与审计（`fromVersion == toVersion`）。前端同时接受「版本未变」的成功响应。`00320261118744`、`00820261118224` 均已真实补指派成功。 |
+| 无律师结算的写回归集 | 未做：`lawyer_id` 仍是 NULL，指派完成后不会自动写回。现在补指派可用，可以做「指派时回填」了，等运营确认需求。                                                                                                                                                                                              |
+| 12 件未补录          | 6 件有金额无结案日期、4 件同店多案需人工确认、2 件老系统也无任何结案信息。等业务确认后再补。                                                                                                                                                                                                               |
 
 ## 重跑与留存
 

@@ -18,9 +18,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   selectRows: [request: { generation: number; rowNumbers: number[] }];
-  acknowledgeDuplicate: [
-    request: { generation: number; rowNumber: number },
-  ];
+  acknowledgeDuplicate: [request: { generation: number; rowNumber: number }];
   cancelRequest: [request: { generation: number }];
   confirmRequest: [request: { generation: number }];
 }>();
@@ -168,8 +166,7 @@ const display = computed(() => {
               props.formContext,
             )
           : null,
-      shopDuplicates:
-        row.status === 'valid' ? (row.shopDuplicates ?? []) : [],
+      shopDuplicates: row.status === 'valid' ? (row.shopDuplicates ?? []) : [],
       duplicateBlocked:
         row.status === 'valid' &&
         (row.shopDuplicates?.length ?? 0) > 0 &&
@@ -262,7 +259,10 @@ const display = computed(() => {
                   />
                 </div>
                 <span
-                  v-else-if="displayRow.row.status === 'valid' && displayRow.duplicateBlocked"
+                  v-else-if="
+                    displayRow.row.status === 'valid' &&
+                    displayRow.duplicateBlocked
+                  "
                   class="lead-csv-preview__duplicate-block"
                 >
                   <span data-test="csv-row-duplicate-blocked">店铺重复</span>
@@ -331,108 +331,120 @@ const display = computed(() => {
                 </ul>
               </td>
               <td>
-                <details v-if="displayRow.row.status === 'valid'" class="lead-csv-preview__detail">
+                <details
+                  v-if="displayRow.row.status === 'valid'"
+                  class="lead-csv-preview__detail"
+                >
                   <summary>展开明细</summary>
                   <dl class="lead-csv-preview__fields">
-                  <dt>客户</dt>
-                  <dd>{{ displayRow.names?.customerName ?? '不可用' }}</dd>
-                  <dt>权利主体</dt>
-                  <dd>{{ displayRow.names?.rightsHolderName ?? '不可用' }}</dd>
-                  <dt>案件类型</dt>
-                  <dd>
-                    {{ leadCaseTypeLabels[displayRow.row.input.caseType] }}
-                  </dd>
-                  <dt>侵权类型</dt>
-                  <dd>
-                    {{
-                      displayRow.row.input.infringementTypes
-                        .map((type) => leadInfringementTypeLabels[type])
-                        .join('、')
-                    }}
-                  </dd>
-                  <dt>线索来源</dt>
-                  <dd>{{ leadSourceLabels[displayRow.row.input.source] }}</dd>
-                  <dt>平台</dt>
-                  <dd>
-                    {{ labelLeadPlatform(displayRow.row.input.platform) }}
-                  </dd>
-                  <dt>发现时间</dt>
-                  <dd>{{ formatTime(displayRow.row.input.foundAt) }}</dd>
-                  <dt>店铺名称</dt>
-                  <dd>{{ displayRow.row.input.shopName }}</dd>
-                  <dt>店铺外部 ID</dt>
-                  <dd>{{ displayRow.row.input.shopExternalId }}</dd>
-                  <dt>披露标记</dt>
-                  <dd>{{ displayRow.row.input.needDisclose ? '是' : '否' }}</dd>
-                  <dt>备注</dt>
-                  <dd :title="displayRow.row.input.remark ?? ''">
-                    {{ displayRow.row.input.remark }}
-                  </dd>
-                  <dt>商品明细</dt>
-                  <dd>
-                    <ol>
-                      <li
-                        v-for="(product, index) in displayRow.row.input
-                          .products"
-                        :key="index"
-                      >
-                        <span>商品 {{ index + 1 }}</span>
-                        <dl class="lead-csv-preview__product-fields">
-                          <dt>商品链接</dt>
-                          <dd :title="product.url ?? ''">{{ product.url }}</dd>
-                          <dt>名称</dt>
-                          <dd :title="product.title ?? ''">{{ product.title }}</dd>
-                          <dt>销量</dt>
-                          <dd>{{ product.quantity }}</dd>
-                          <dt>单价</dt>
-                          <dd>{{ product.unitPrice }}</dd>
-                          <dt>评论数</dt>
-                          <dd>{{ product.commentCount }}</dd>
-                          <dt
-                            v-if="
-                              displayRow.row.remoteScreenshots?.some(
-                                (group) => group.productNumber === index + 1,
-                              )
-                            "
-                          >
-                            待下载截图
-                          </dt>
-                          <dd
-                            v-if="
-                              displayRow.row.remoteScreenshots?.some(
-                                (group) => group.productNumber === index + 1,
-                              )
-                            "
-                          >
-                            <ul>
-                              <li
-                                v-for="url in displayRow.row.remoteScreenshots?.find(
+                    <dt>客户</dt>
+                    <dd>{{ displayRow.names?.customerName ?? '不可用' }}</dd>
+                    <dt>权利主体</dt>
+                    <dd>
+                      {{ displayRow.names?.rightsHolderName ?? '不可用' }}
+                    </dd>
+                    <dt>案件类型</dt>
+                    <dd>
+                      {{ leadCaseTypeLabels[displayRow.row.input.caseType] }}
+                    </dd>
+                    <dt>侵权类型</dt>
+                    <dd>
+                      {{
+                        displayRow.row.input.infringementTypes
+                          .map((type) => leadInfringementTypeLabels[type])
+                          .join('、')
+                      }}
+                    </dd>
+                    <dt>线索来源</dt>
+                    <dd>{{ leadSourceLabels[displayRow.row.input.source] }}</dd>
+                    <dt>平台</dt>
+                    <dd>
+                      {{ labelLeadPlatform(displayRow.row.input.platform) }}
+                    </dd>
+                    <dt>发现时间</dt>
+                    <dd>{{ formatTime(displayRow.row.input.foundAt) }}</dd>
+                    <dt>店铺名称</dt>
+                    <dd>{{ displayRow.row.input.shopName }}</dd>
+                    <dt>店铺外部 ID</dt>
+                    <dd>{{ displayRow.row.input.shopExternalId }}</dd>
+                    <dt>披露标记</dt>
+                    <dd>
+                      {{ displayRow.row.input.needDisclose ? '是' : '否' }}
+                    </dd>
+                    <dt>备注</dt>
+                    <dd :title="displayRow.row.input.remark ?? ''">
+                      {{ displayRow.row.input.remark }}
+                    </dd>
+                    <dt>商品明细</dt>
+                    <dd>
+                      <ol>
+                        <li
+                          v-for="(product, index) in displayRow.row.input
+                            .products"
+                          :key="index"
+                        >
+                          <span>商品 {{ index + 1 }}</span>
+                          <dl class="lead-csv-preview__product-fields">
+                            <dt>商品链接</dt>
+                            <dd :title="product.url ?? ''">
+                              {{ product.url }}
+                            </dd>
+                            <dt>名称</dt>
+                            <dd :title="product.title ?? ''">
+                              {{ product.title }}
+                            </dd>
+                            <dt>销量</dt>
+                            <dd>{{ product.quantity }}</dd>
+                            <dt>单价</dt>
+                            <dd>{{ product.unitPrice }}</dd>
+                            <dt>评论数</dt>
+                            <dd>{{ product.commentCount }}</dd>
+                            <dt
+                              v-if="
+                                displayRow.row.remoteScreenshots?.some(
                                   (group) => group.productNumber === index + 1,
-                                )?.urls ?? []"
-                                :key="url"
-                              >
-                                {{ url }}
-                              </li>
-                            </ul>
-                            导入线索后后台下载；失败时线索仍保留，图片在详情页标记待补。
-                          </dd>
-                        </dl>
-                      </li>
-                    </ol>
-                  </dd>
-                  <dt>截图版本 ID</dt>
-                  <dd>
-                    <ul>
-                      <li
-                        v-for="contentVersionId in displayRow.row.input
-                          .leadScreenshotContentVersionIds"
-                        :key="contentVersionId"
-                      >
-                        {{ contentVersionId }}
-                      </li>
-                    </ul>
-                  </dd>
-                </dl>
+                                )
+                              "
+                            >
+                              待下载截图
+                            </dt>
+                            <dd
+                              v-if="
+                                displayRow.row.remoteScreenshots?.some(
+                                  (group) => group.productNumber === index + 1,
+                                )
+                              "
+                            >
+                              <ul>
+                                <li
+                                  v-for="url in displayRow.row.remoteScreenshots?.find(
+                                    (group) =>
+                                      group.productNumber === index + 1,
+                                  )?.urls ?? []"
+                                  :key="url"
+                                >
+                                  {{ url }}
+                                </li>
+                              </ul>
+                              导入线索后后台下载；失败时线索仍保留，图片在详情页标记待补。
+                            </dd>
+                          </dl>
+                        </li>
+                      </ol>
+                    </dd>
+                    <dt>截图版本 ID</dt>
+                    <dd>
+                      <ul>
+                        <li
+                          v-for="contentVersionId in displayRow.row.input
+                            .leadScreenshotContentVersionIds"
+                          :key="contentVersionId"
+                        >
+                          {{ contentVersionId }}
+                        </li>
+                      </ul>
+                    </dd>
+                  </dl>
                 </details>
               </td>
             </tr>
@@ -452,7 +464,6 @@ const display = computed(() => {
         请求确认所选线索
       </ElButton>
     </template>
-
   </section>
 </template>
 

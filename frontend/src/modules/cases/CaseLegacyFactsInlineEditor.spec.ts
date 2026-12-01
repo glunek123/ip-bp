@@ -30,7 +30,9 @@ describe('CaseLegacyFactsInlineEditor', () => {
       },
     });
 
-    const typeSelect = wrapper.get('[data-test="legacy-field-notarizationType"]');
+    const typeSelect = wrapper.get(
+      '[data-test="legacy-field-notarizationType"]',
+    );
     expect(typeSelect.element.tagName).toBe('SELECT');
     expect(typeSelect.text()).toContain('网页公证');
     expect(typeSelect.text()).toContain('未登记');
@@ -62,9 +64,9 @@ describe('CaseLegacyFactsInlineEditor', () => {
       },
     });
 
-    await wrapper.get('[data-test="legacy-field-customerSettleNote"]').setValue(
-      ' 已开票 ',
-    );
+    await wrapper
+      .get('[data-test="legacy-field-customerSettleNote"]')
+      .setValue(' 已开票 ');
     await wrapper
       .findAll('button')
       .find((button) => button.text() === '保存补充字段')!
@@ -93,7 +95,9 @@ describe('CaseLegacyFactsInlineEditor', () => {
       },
     });
 
-    await wrapper.get('[data-test="legacy-field-judgmentAmount"]').setValue('1500.5');
+    await wrapper
+      .get('[data-test="legacy-field-judgmentAmount"]')
+      .setValue('1500.5');
     await wrapper.get('[data-test="legacy-reason"]').setValue('判决书更正');
     await wrapper
       .findAll('button')
@@ -120,11 +124,15 @@ describe('CaseLegacyFactsInlineEditor', () => {
         error: '',
       },
     });
-    await wrapper.get('[data-test="legacy-field-judgmentAmount"]').setValue('200');
+    await wrapper
+      .get('[data-test="legacy-field-judgmentAmount"]')
+      .setValue('200');
     await wrapper.setProps({ initial: { judgmentAmount: '100.00' } });
     expect(
-      (wrapper.get('[data-test="legacy-field-judgmentAmount"]').element as HTMLInputElement)
-        .value,
+      (
+        wrapper.get('[data-test="legacy-field-judgmentAmount"]')
+          .element as HTMLInputElement
+      ).value,
     ).toBe('200');
   });
 
@@ -137,11 +145,15 @@ describe('CaseLegacyFactsInlineEditor', () => {
         error: '',
       },
     });
-    await wrapper.get('[data-test="legacy-field-judgmentAmount"]').setValue('200');
+    await wrapper
+      .get('[data-test="legacy-field-judgmentAmount"]')
+      .setValue('200');
     await wrapper.setProps({ initial: { judgmentAmount: '150.00' } });
     expect(
-      (wrapper.get('[data-test="legacy-field-judgmentAmount"]').element as HTMLInputElement)
-        .value,
+      (
+        wrapper.get('[data-test="legacy-field-judgmentAmount"]')
+          .element as HTMLInputElement
+      ).value,
     ).toBe('150.00');
   });
 });

@@ -428,7 +428,7 @@ async function download(file: CaseFile) {
       <ul>
         <li
           v-for="file in item.executionFinish.files"
-            v-show="!isRemoved(file)"
+          v-show="!isRemoved(file)"
           :key="file.contentVersionId"
         >
           {{ file.originalFilename }}（{{ file.mimeType }}）<ElButton
@@ -436,14 +436,13 @@ async function download(file: CaseFile) {
             @click="download(file)"
             >下载</ElButton
           >
-            <ElButton
-              text
-              data-test="case-remove-material"
-              :disabled="removingMaterial"
-              @click="removeMaterial(file)"
-              >删除</ElButton
-            >
-
+          <ElButton
+            text
+            data-test="case-remove-material"
+            :disabled="removingMaterial"
+            @click="removeMaterial(file)"
+            >删除</ElButton
+          >
         </li>
       </ul>
     </template>
@@ -539,8 +538,10 @@ async function download(file: CaseFile) {
       >
       <fieldset v-if="available.length">
         <legend>选择本次使用的文书版本</legend>
-        <label v-for="file in available"
-            v-show="!isRemoved(file)" :key="file.contentVersionId"
+        <label
+          v-for="file in available"
+          v-show="!isRemoved(file)"
+          :key="file.contentVersionId"
           ><input
             type="checkbox"
             data-test="execution-finish-choice"
@@ -562,15 +563,14 @@ async function download(file: CaseFile) {
             @click="download(file)"
             >下载</ElButton
           >
-            <ElButton
-              text
-              data-test="case-remove-material"
-              :disabled="removingMaterial"
-              @click="removeMaterial(file)"
-              >删除</ElButton
-            >
-</label
-        >
+          <ElButton
+            text
+            data-test="case-remove-material"
+            :disabled="removingMaterial"
+            @click="removeMaterial(file)"
+            >删除</ElButton
+          >
+        </label>
       </fieldset>
       <ElButton
         data-test="execution-finish-submit"

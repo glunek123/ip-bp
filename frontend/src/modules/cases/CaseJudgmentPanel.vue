@@ -64,7 +64,6 @@ const {
   onRemoved: () => emit('refresh'),
 });
 
-
 const judgmentReceivedAt = ref('');
 type RefundStatus =
   'PENDING' | 'SUBMITTED' | 'RETURNED_UNSETTLED' | 'SETTLED' | 'RECEIVED';
@@ -702,8 +701,11 @@ function historyLabel(fact: CaseJudgmentFact): string {
         <legend>判决书 <span class="required-mark">*</span></legend>
         <p class="field-help">最多10份，单份≤50MiB，PDF/JPEG/PNG。</p>
         <ul v-if="availableFiles.length" class="notary-offices-list">
-          <li v-for="file in availableFiles"
-            v-show="!isRemoved(file)" :key="file.contentVersionId">
+          <li
+            v-for="file in availableFiles"
+            v-show="!isRemoved(file)"
+            :key="file.contentVersionId"
+          >
             <label class="checkbox-row">
               <input
                 :data-test="`judgment-file-${file.contentVersionId}`"
@@ -727,7 +729,6 @@ function historyLabel(fact: CaseJudgmentFact): string {
               @click="removeMaterial(file)"
               >删除</ElButton
             >
-
           </li>
         </ul>
         <p v-else class="field-help">尚无可选判决书，请先上传。</p>
@@ -884,7 +885,7 @@ function historyLabel(fact: CaseJudgmentFact): string {
       <ul class="notary-offices-list">
         <li
           v-for="file in item.judgment.current.files"
-            v-show="!isRemoved(file)"
+          v-show="!isRemoved(file)"
           :key="file.contentVersionId"
         >
           {{ file.originalFilename }}
@@ -916,8 +917,11 @@ function historyLabel(fact: CaseJudgmentFact): string {
             更正原因：{{ fact.reason }}
           </p>
           <ul class="notary-offices-list">
-            <li v-for="file in fact.files"
-            v-show="!isRemoved(file)" :key="file.contentVersionId">
+            <li
+              v-for="file in fact.files"
+              v-show="!isRemoved(file)"
+              :key="file.contentVersionId"
+            >
               {{ file.originalFilename }}
               <ElButton text @click="download(file)">下载判决书</ElButton>
             </li>

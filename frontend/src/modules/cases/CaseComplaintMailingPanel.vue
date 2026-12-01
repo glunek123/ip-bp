@@ -250,7 +250,7 @@ async function download(file: CaseFile) {
       <ul>
         <li
           v-for="file in item.complaintMailing.receiptFiles"
-            v-show="!isRemoved(file)"
+          v-show="!isRemoved(file)"
           :key="file.contentVersionId"
         >
           {{ file.originalFilename }}（{{ file.mimeType }}）<ElButton
@@ -258,14 +258,13 @@ async function download(file: CaseFile) {
             @click="download(file)"
             >下载</ElButton
           >
-            <ElButton
-              text
-              data-test="case-remove-material"
-              :disabled="removingMaterial"
-              @click="removeMaterial(file)"
-              >删除</ElButton
-            >
-
+          <ElButton
+            text
+            data-test="case-remove-material"
+            :disabled="removingMaterial"
+            @click="removeMaterial(file)"
+            >删除</ElButton
+          >
         </li>
       </ul>
     </template>

@@ -256,8 +256,7 @@ function validCertificate(value: unknown): boolean {
     (value.disclosureInfo === undefined ||
       typeof value.disclosureInfo === 'string') &&
     (value.caseId === null || typeof value.caseId === 'string') &&
-    (value.caseBusinessNo === null ||
-      typeof value.caseBusinessNo === 'string')
+    (value.caseBusinessNo === null || typeof value.caseBusinessNo === 'string')
   );
 }
 function invalidResponse(): ApiError {

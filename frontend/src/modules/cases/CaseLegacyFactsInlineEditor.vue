@@ -26,8 +26,7 @@ let lastSection = props.section;
 let lastSnapshot = '';
 function reset(): void {
   for (const key of Object.keys(draft)) delete draft[key];
-  for (const field of fields)
-    draft[field.key] = props.initial[field.key] ?? '';
+  for (const field of fields) draft[field.key] = props.initial[field.key] ?? '';
   reason.value = '';
 }
 function snapshotOf(): string {
@@ -69,7 +68,8 @@ function optionsFor(field: (typeof fields)[number]) {
 function submit(): void {
   if (props.saving) return;
   const values: Record<string, string> = {};
-  for (const field of fields) values[field.key] = (draft[field.key] ?? '').trim();
+  for (const field of fields)
+    values[field.key] = (draft[field.key] ?? '').trim();
   emit('save', { values, reason: reason.value.trim() });
 }
 </script>

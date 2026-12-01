@@ -1581,7 +1581,9 @@ async function logout(): Promise<void> {
             <RouterLink
               v-if="canViewDeletionLogs"
               class="app-subnav__item"
-              :class="{ active: route.path === '/settings/deletion-audit-logs' }"
+              :class="{
+                active: route.path === '/settings/deletion-audit-logs',
+              }"
               data-test="deletion-audit-logs-nav"
               to="/settings/deletion-audit-logs"
               @click="closeDrawer"

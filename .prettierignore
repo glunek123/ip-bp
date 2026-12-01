@@ -8,3 +8,5 @@ test-results
 playwright-report
 docs/environment-lock.json
 docs/context-snapshot.json
+# AI 私有目录：不属于项目产物，不入库也不参与格式校验
+.workbuddy

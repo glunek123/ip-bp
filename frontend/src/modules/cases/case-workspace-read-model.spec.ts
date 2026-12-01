@@ -850,9 +850,8 @@ describe('case workspace read model', () => {
     expect(
       buildCaseWorkspaceSections(confirmed, null, 'idle')
         .find((entry) => entry.key === 'first-instance')!
-        .summary.find(
-          (entry) => entry.label === '标的额（万元，已确认诉请）',
-        )?.value,
+        .summary.find((entry) => entry.label === '标的额（万元，已确认诉请）')
+        ?.value,
     ).toBe('100.00 万元');
     const filed = caseFixture();
     filed.complaint = null;

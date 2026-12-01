@@ -4,15 +4,15 @@
 
 ## 0. 现状（源码实证）
 
-| 位置 | 现状 |
-| --- | --- |
-| `backend/prisma/schema.prisma` `CaseSettlementLaunch` | 发起即事实：`amount` / `nth` / `side` / `billId`，`@@unique([caseId, side, nth])`、`@@unique([departmentId, actorUserId, idempotencyKey])` |
-| `SettlementBillItem` | 入单即占用：`launchId` 唯一挂到账单上，`@@unique([billId, launchId])` |
-| `SettlementActualFact` / `CaseSettlementActualAllocation` | 真实收付与分配事实，与发起行**无法直接关联**（只有同案同侧） |
-| `settlement.service.ts` | `launch()` 写发起；`launches()` 读明细；`createBill()` 生成账单；`cancelBill()` 撤销账单（解除当前关联，**发起行仍有效**） |
-| `settlement-ledger.ts` | `settlementBalance(total, launches)` 算占用与余额；`billSelection(side, ids, rows)` 决定可入单行 |
-| `settlement-write-context.ts` | `lockFinancialCases()` 用 `SELECT ... FOR UPDATE` 锁案件行；`lockFinancialWriteContext()` 锁授权上下文；`FinancialWriteAction` 从 `PermissionAction` 派生 |
-| 权限目录 | `access-control.service.ts` 的 `PermissionAction` 联合类型 + Prisma 枚举 + `prisma-access-control.store.ts` 的 `actionMap`；`settlement.launch` / `settlement.bill.create` / `settlement.bill.cancel` 已存在 |
+| 位置                                                      | 现状                                                                                                                                                                                                         |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `backend/prisma/schema.prisma` `CaseSettlementLaunch`     | 发起即事实：`amount` / `nth` / `side` / `billId`，`@@unique([caseId, side, nth])`、`@@unique([departmentId, actorUserId, idempotencyKey])`                                                                   |
+| `SettlementBillItem`                                      | 入单即占用：`launchId` 唯一挂到账单上，`@@unique([billId, launchId])`                                                                                                                                        |
+| `SettlementActualFact` / `CaseSettlementActualAllocation` | 真实收付与分配事实，与发起行**无法直接关联**（只有同案同侧）                                                                                                                                                 |
+| `settlement.service.ts`                                   | `launch()` 写发起；`launches()` 读明细；`createBill()` 生成账单；`cancelBill()` 撤销账单（解除当前关联，**发起行仍有效**）                                                                                   |
+| `settlement-ledger.ts`                                    | `settlementBalance(total, launches)` 算占用与余额；`billSelection(side, ids, rows)` 决定可入单行                                                                                                             |
+| `settlement-write-context.ts`                             | `lockFinancialCases()` 用 `SELECT ... FOR UPDATE` 锁案件行；`lockFinancialWriteContext()` 锁授权上下文；`FinancialWriteAction` 从 `PermissionAction` 派生                                                    |
+| 权限目录                                                  | `access-control.service.ts` 的 `PermissionAction` 联合类型 + Prisma 枚举 + `prisma-access-control.store.ts` 的 `actionMap`；`settlement.launch` / `settlement.bill.create` / `settlement.bill.cancel` 已存在 |
 
 **根因**：发起记录一旦写入就永久占用余额，唯一「解除」路径是账单撤销，而账单撤销不回收发起行 → 案内余额被永久吃掉，「发起结算」入口变灰。
 
@@ -107,22 +107,24 @@ model SettlementLaunchWithdrawal {
 ```ts
 // settlement.service.ts 内部
 const withdrawnLaunchIds = new Set(
-  (await tx.settlementLaunchWithdrawal.findMany({ where: { caseId, side } })).map(r => r.launchId)
+  (
+    await tx.settlementLaunchWithdrawal.findMany({ where: { caseId, side } })
+  ).map((r) => r.launchId),
 );
 ```
 
 需要逐处排除已撤回行的读路径：
 
-| 读路径 | 改动 |
-| --- | --- |
-| `settlement-ledger.ts` `settlementBalance(total, launches)` | 传入前过滤撤回行 → 已撤回不计入占用与余额 |
-| `settlement-ledger.ts` `billSelection(side, ids, rows)` | rows 过滤撤回行；且**旧勾选行**在 `createBill` 事务内再次校验时拒绝（已撤回行不得被提交进账单） |
-| `launches()` 明细查询 | 每行附带 `withdrawn: boolean` + `withdrawalReason` + `withdrawnAt`（历史行仍返回原金额与次数） |
-| `caseDetail()` 案内余额 | 排除撤回行 → 撤回后余额回升 |
-| 发起次数 `nth` | **仍按全部历史最大值加一**（撤回不回退序号），撤回后重新发起得到新行 `nth+1` |
-| 待入单额 / 可选 ID / 合作方统计 | 一律按有效（未撤回）行计算 |
-| `case-delete.service.ts` 历史保护 | 继续计入全部财务历史（含撤回行） |
-| 账单页 | 沿用原「撤销账单」入口，不与撤回混用 |
+| 读路径                                                      | 改动                                                                                            |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `settlement-ledger.ts` `settlementBalance(total, launches)` | 传入前过滤撤回行 → 已撤回不计入占用与余额                                                       |
+| `settlement-ledger.ts` `billSelection(side, ids, rows)`     | rows 过滤撤回行；且**旧勾选行**在 `createBill` 事务内再次校验时拒绝（已撤回行不得被提交进账单） |
+| `launches()` 明细查询                                       | 每行附带 `withdrawn: boolean` + `withdrawalReason` + `withdrawnAt`（历史行仍返回原金额与次数）  |
+| `caseDetail()` 案内余额                                     | 排除撤回行 → 撤回后余额回升                                                                     |
+| 发起次数 `nth`                                              | **仍按全部历史最大值加一**（撤回不回退序号），撤回后重新发起得到新行 `nth+1`                    |
+| 待入单额 / 可选 ID / 合作方统计                             | 一律按有效（未撤回）行计算                                                                      |
+| `case-delete.service.ts` 历史保护                           | 继续计入全部财务历史（含撤回行）                                                                |
+| 账单页                                                      | 沿用原「撤销账单」入口，不与撤回混用                                                            |
 
 ## 5. 前端
 
@@ -134,32 +136,32 @@ const withdrawnLaunchIds = new Set(
 
 ## 6. 实施切片（每片可独立验证）
 
-| 切片 | 内容 | 验证 |
-| --- | --- | --- |
-| S1 | 迁移：建表 + 枚举新增 + 模型归属登记 | 空库部署、旧测试库升级、迁移专项用例 |
-| S2 | **只读口径**：过滤撤回行（此时无撤回数据，行为不变） | 既有结算用例全绿；新增「已撤回行不占余额/不入单」的纯函数用例 |
-| S3 | 写接口：事务、幂等、审计、并发 | 服务单测 + 真实 PG 并发用例（撤回 vs 生成账单） |
-| S4 | 前端入口与确认流程 | `SettlementPages.spec.ts` + 浏览器用例 |
-| S5 | Level 3：独立 Review、修复、`pnpm verify`、UAT 合成数据验收 | 全量门禁 + UAT 证据 |
+| 切片 | 内容                                                        | 验证                                                          |
+| ---- | ----------------------------------------------------------- | ------------------------------------------------------------- |
+| S1   | 迁移：建表 + 枚举新增 + 模型归属登记                        | 空库部署、旧测试库升级、迁移专项用例                          |
+| S2   | **只读口径**：过滤撤回行（此时无撤回数据，行为不变）        | 既有结算用例全绿；新增「已撤回行不占余额/不入单」的纯函数用例 |
+| S3   | 写接口：事务、幂等、审计、并发                              | 服务单测 + 真实 PG 并发用例（撤回 vs 生成账单）               |
+| S4   | 前端入口与确认流程                                          | `SettlementPages.spec.ts` + 浏览器用例                        |
+| S5   | Level 3：独立 Review、修复、`pnpm verify`、UAT 合成数据验收 | 全量门禁 + UAT 证据                                           |
 
 S1→S2 与写接口解耦：先落读口径（无行为变化），再开写入口，任何一步出问题都能单独回退。
 
 ## 7. 风险与处置
 
-| 风险 | 处置 |
-| --- | --- |
-| 读口径与写口径版本错配（旧算法重新占用余额） | 撤回功能与读口径**必须同批发布**；发布时先上读口径（S2），再授权写动作（S3/S4）；写入口可按权限单独关闭 |
-| 实际财务事实无法按发起行关联 | 按业务口径不做硬拦截，仅提示「请与财务核对」；若后续要逐笔关联，需要在事实登记时回填 launchId（另立合同） |
-| 并发撤回与生成账单 | 共用案件行锁 + 锁内重读；数据库并发用例覆盖两种先后顺序 |
-| 幂等旧请求复活 | `launch()` 幂等命中时检查撤回状态；撤回自身幂等回执独立 |
-| 金额与精度 | 全部沿用 `Decimal(30,2)`，比较用 `toFixed(2)`，禁止浮点 |
-| 越权与跨部门 | 复用 `authorizeWrite` + `lockFinancialCases`（部门范围），跨部门记录直接 404 |
-| 迁移在枚举上 | `ALTER TYPE ... ADD VALUE` 与既有枚举迁移写法对齐，先在空库与旧库各跑一次 |
+| 风险                                         | 处置                                                                                                      |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| 读口径与写口径版本错配（旧算法重新占用余额） | 撤回功能与读口径**必须同批发布**；发布时先上读口径（S2），再授权写动作（S3/S4）；写入口可按权限单独关闭   |
+| 实际财务事实无法按发起行关联                 | 按业务口径不做硬拦截，仅提示「请与财务核对」；若后续要逐笔关联，需要在事实登记时回填 launchId（另立合同） |
+| 并发撤回与生成账单                           | 共用案件行锁 + 锁内重读；数据库并发用例覆盖两种先后顺序                                                   |
+| 幂等旧请求复活                               | `launch()` 幂等命中时检查撤回状态；撤回自身幂等回执独立                                                   |
+| 金额与精度                                   | 全部沿用 `Decimal(30,2)`，比较用 `toFixed(2)`，禁止浮点                                                   |
+| 越权与跨部门                                 | 复用 `authorizeWrite` + `lockFinancialCases`（部门范围），跨部门记录直接 404                              |
+| 迁移在枚举上                                 | `ALTER TYPE ... ADD VALUE` 与既有枚举迁移写法对齐，先在空库与旧库各跑一次                                 |
 
 ## 8. 待业务确认（3 项，确认后即可开工）
 
 1. **可撤回阶段**：仅「待归档、已归档」两种现有可发起阶段，还是也允许其它阶段？
-（以上三条已于 2026-12-01 确认：阶段与发起对称、实际收付不拦截只提示、权限归运营。）
+   （以上三条已于 2026-12-01 确认：阶段与发起对称、实际收付不拦截只提示、权限归运营。）
 
 ## 9. 实施记录（2026-12-01）
 
@@ -260,19 +262,19 @@ ERROR: invalid input value for enum permission_scope: "department"
 
 外部 Reviewer 通道（ai-hive）余额为 0 不可用，改用**隔离上下文的审查子代理**完成独立审查（同一模型家族，非 gpt-6-sol → **独立性受限，已披露**）。审查结论「需修复后再交付」，逐条核对后处理如下：
 
-| 审查项 | 级别 | 处理 |
-| --- | --- | --- |
-| 撤回后余额未释放 | 阻断 | 已在 `4a3a067a` 修（真实 PG 验证抓到） |
-| 案内明细隐藏撤回行 | 重要 | 已在 `96edf0fe` 修（案内留痕 + 标记） |
-| 权限目录长度断言 | 阻断 | 断言已随目录条数同步为 118 |
-| 外键名与 schema `map:` 不一致 + 漏建 `audit_event_id` 唯一索引 | 阻断 | 新增 `20261201120000_align_settlement_withdrawal_constraints`：RENAME 两个外键约束、建唯一索引、加 `amount>0 / nth>0 / key 非空 / reason 非空` CHECK |
-| 回改已应用迁移破坏 checksum | 重要 | `20261127211000` **恢复原始内容**；UAT 与本地测试库把该记录标记为 applied 并同步 checksum；空环境用 `migrate resolve --applied` 跳过（由 `20261201110000` 幂等补做授权） |
-| `ALTER TYPE ADD VALUE` 位于事务内 | 阻断 | 该迁移已在 UAT 执行且执行成功，**不能再改**（改了即 checksum 失配）；PG 12+ 允许事务内 ADD VALUE（仅限制同事务内使用），本迁移未使用新值 → 记录为已知偏差，不再拆 |
-| `launch()` 幂等复活已撤回记录 | 重要 | 幂等命中分支增加撤回检查 → 冲突（真实 PG 新增断言覆盖） |
-| 新权限无任何角色默认授权 | 重要 | 新增 `20261201130000_grant_settlement_launch_withdraw`：继承「发起案件结算」的部门级授权 |
-| 前端凭 `billId === null` 自行推断可撤回 | 重要 | 后端明细新增 `canWithdraw` + `withdrawDisabledReason`（纯函数 `withdrawalAvailability` 统一判定），前端只消费结论 |
-| `withdraw()` 锁前读目标行、锁后不复查 | 重要 | 加锁后用同一事务重读目标行，再判 `billId`／阶段／账单行 |
-| 前端幂等键每次点击新生成 | 建议 | 确认态打开时生成一次并固定，重试复用 |
-| 撤回表缺 DB CHECK | 建议 | 随约束对齐迁移补上 |
+| 审查项                                                         | 级别 | 处理                                                                                                                                                                     |
+| -------------------------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 撤回后余额未释放                                               | 阻断 | 已在 `4a3a067a` 修（真实 PG 验证抓到）                                                                                                                                   |
+| 案内明细隐藏撤回行                                             | 重要 | 已在 `96edf0fe` 修（案内留痕 + 标记）                                                                                                                                    |
+| 权限目录长度断言                                               | 阻断 | 断言已随目录条数同步为 118                                                                                                                                               |
+| 外键名与 schema `map:` 不一致 + 漏建 `audit_event_id` 唯一索引 | 阻断 | 新增 `20261201120000_align_settlement_withdrawal_constraints`：RENAME 两个外键约束、建唯一索引、加 `amount>0 / nth>0 / key 非空 / reason 非空` CHECK                     |
+| 回改已应用迁移破坏 checksum                                    | 重要 | `20261127211000` **恢复原始内容**；UAT 与本地测试库把该记录标记为 applied 并同步 checksum；空环境用 `migrate resolve --applied` 跳过（由 `20261201110000` 幂等补做授权） |
+| `ALTER TYPE ADD VALUE` 位于事务内                              | 阻断 | 该迁移已在 UAT 执行且执行成功，**不能再改**（改了即 checksum 失配）；PG 12+ 允许事务内 ADD VALUE（仅限制同事务内使用），本迁移未使用新值 → 记录为已知偏差，不再拆        |
+| `launch()` 幂等复活已撤回记录                                  | 重要 | 幂等命中分支增加撤回检查 → 冲突（真实 PG 新增断言覆盖）                                                                                                                  |
+| 新权限无任何角色默认授权                                       | 重要 | 新增 `20261201130000_grant_settlement_launch_withdraw`：继承「发起案件结算」的部门级授权                                                                                 |
+| 前端凭 `billId === null` 自行推断可撤回                        | 重要 | 后端明细新增 `canWithdraw` + `withdrawDisabledReason`（纯函数 `withdrawalAvailability` 统一判定），前端只消费结论                                                        |
+| `withdraw()` 锁前读目标行、锁后不复查                          | 重要 | 加锁后用同一事务重读目标行，再判 `billId`／阶段／账单行                                                                                                                  |
+| 前端幂等键每次点击新生成                                       | 建议 | 确认态打开时生成一次并固定，重试复用                                                                                                                                     |
+| 撤回表缺 DB CHECK                                              | 建议 | 随约束对齐迁移补上                                                                                                                                                       |
 
 **验证**：后端结算 359 项、前端结算 70 项通过；`check:fast:prepared` 通过；**真实 PostgreSQL 验证 11/11**（本地测试库与 UAT 服务器各一遍，新增「撤回后旧发起幂等请求被拒」断言）；UAT 浏览器只读验收 6/6。

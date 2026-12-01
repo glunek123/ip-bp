@@ -35,10 +35,7 @@ import {
   type LeadProductInput,
   type LeadSource,
 } from '../../api/leads';
-import {
-  deleteLead,
-  updateLeadProductScreenshots,
-} from '../../api/leads';
+import { deleteLead, updateLeadProductScreenshots } from '../../api/leads';
 import {
   getLeadImageImports,
   retryLeadImageImport,
@@ -145,7 +142,7 @@ const hasProcurementColumns = computed(() =>
   orderedProducts.value.some(
     (product) =>
       Boolean(product.orderSpecs) ||
-      product.orderAmount !== null && product.orderAmount !== undefined ||
+      (product.orderAmount !== null && product.orderAmount !== undefined) ||
       Boolean(product.orderExpress) ||
       Boolean(product.orderTracking) ||
       Boolean(product.orderStatus) ||
@@ -153,7 +150,8 @@ const hasProcurementColumns = computed(() =>
       Boolean(product.exhibitShelf) ||
       Boolean(product.exhibitOutbound) ||
       (product.returnAmount !== null && product.returnAmount !== undefined) ||
-      (product.returnShipping !== null && product.returnShipping !== undefined) ||
+      (product.returnShipping !== null &&
+        product.returnShipping !== undefined) ||
       Boolean(product.tortNotes),
   ),
 );
@@ -161,10 +159,7 @@ const legacyAttachments = ref<LegacyAttachmentItem[]>([]);
 const tortAttachmentsByLegacyId = computed(() => {
   const map = new Map<string, LegacyAttachmentItem[]>();
   for (const item of legacyAttachments.value) {
-    if (
-      item.categoryCode !== 'CASE_TORT_TORT_FILE' ||
-      !item.legacyOwnerId
-    )
+    if (item.categoryCode !== 'CASE_TORT_TORT_FILE' || !item.legacyOwnerId)
       continue;
     const list = map.get(item.legacyOwnerId);
     if (list) list.push(item);
@@ -496,7 +491,9 @@ function productInput(
     screenshotContentVersionIds: [
       ...(product.screenshotContentVersionIds ?? []),
     ],
-    ...(product.tortNotes !== undefined ? { tortNotes: product.tortNotes } : {}),
+    ...(product.tortNotes !== undefined
+      ? { tortNotes: product.tortNotes }
+      : {}),
     ...(product.orderSpecs !== undefined
       ? { orderSpecs: product.orderSpecs }
       : {}),
@@ -1289,7 +1286,9 @@ async function confirmRemove(): Promise<void> {
             </div>
             <div>
               <dt>店铺 ID</dt>
-              <dd class="mono"><FieldValue :value="lead.shopExternalId || '—'" /></dd>
+              <dd class="mono">
+                <FieldValue :value="lead.shopExternalId || '—'" />
+              </dd>
             </div>
             <div>
               <dt>线索发现日期</dt>
@@ -1322,15 +1321,21 @@ async function confirmRemove(): Promise<void> {
             </div>
             <div>
               <dt>审核通过日</dt>
-              <dd class="mono"><FieldValue :value="lead.legacyApprovedOn || '—'" /></dd>
+              <dd class="mono">
+                <FieldValue :value="lead.legacyApprovedOn || '—'" />
+              </dd>
             </div>
             <div>
               <dt>客户确认日</dt>
-              <dd class="mono"><FieldValue :value="lead.legacyConfirmedOn || '—'" /></dd>
+              <dd class="mono">
+                <FieldValue :value="lead.legacyConfirmedOn || '—'" />
+              </dd>
             </div>
             <div>
               <dt>买样日期</dt>
-              <dd class="mono"><FieldValue :value="lead.legacyPurchasedOn || '—'" /></dd>
+              <dd class="mono">
+                <FieldValue :value="lead.legacyPurchasedOn || '—'" />
+              </dd>
             </div>
             <div class="detail-grid__wide">
               <dt>审核意见</dt>
@@ -1513,7 +1518,8 @@ async function confirmRemove(): Promise<void> {
                     <ProductLegacyAttachmentsCell
                       v-if="product.legacyTortId"
                       :items="
-                        tortAttachmentsByLegacyId.get(product.legacyTortId) ?? []
+                        tortAttachmentsByLegacyId.get(product.legacyTortId) ??
+                        []
                       "
                     />
                     <ul
@@ -1719,11 +1725,15 @@ async function confirmRemove(): Promise<void> {
               </div>
               <div>
                 <dt>审核通过日</dt>
-                <dd class="mono"><FieldValue :value="lead.legacyApprovedOn || '—'" /></dd>
+                <dd class="mono">
+                  <FieldValue :value="lead.legacyApprovedOn || '—'" />
+                </dd>
               </div>
               <div>
                 <dt>客户确认日</dt>
-                <dd class="mono"><FieldValue :value="lead.legacyConfirmedOn || '—'" /></dd>
+                <dd class="mono">
+                  <FieldValue :value="lead.legacyConfirmedOn || '—'" />
+                </dd>
               </div>
               <div class="detail-grid__wide">
                 <dt>审核备注</dt>
@@ -1951,7 +1961,8 @@ async function confirmRemove(): Promise<void> {
     data-test="lead-delete-dialog"
   >
     <p>
-      确定删除线索 <strong>{{ lead?.businessNo }}</strong>？
+      确定删除线索 <strong>{{ lead?.businessNo }}</strong
+      >？
     </p>
     <p class="field-help">
       已产生公证批次或诉讼案件的线索不可直接删除；删除操作与原因会永久写入删除留痕。
@@ -1965,9 +1976,13 @@ async function confirmRemove(): Promise<void> {
       data-test="lead-delete-reason"
       placeholder="请填写删除原因（1 至 500 字）"
     />
-    <p v-if="removeError" role="alert" class="submit-error">{{ removeError }}</p>
+    <p v-if="removeError" role="alert" class="submit-error">
+      {{ removeError }}
+    </p>
     <template #footer>
-      <ElButton :disabled="removeBusy" @click="removeOpen = false">取消</ElButton>
+      <ElButton :disabled="removeBusy" @click="removeOpen = false"
+        >取消</ElButton
+      >
       <ElButton
         type="danger"
         :loading="removeBusy"

@@ -125,7 +125,6 @@ const sectionRefs = new Map<
   { scrollIntoView: (options: unknown) => void }
 >();
 
-
 function registerSection(key: SectionKey, element: unknown): void {
   const node = (element as { $el?: unknown } | null)?.$el ?? null;
   const scrollable = node as {
@@ -133,7 +132,8 @@ function registerSection(key: SectionKey, element: unknown): void {
   } | null;
   if (scrollable && typeof scrollable.scrollIntoView === 'function')
     sectionRefs.set(key, {
-      scrollIntoView: (options: unknown) => scrollable.scrollIntoView?.(options),
+      scrollIntoView: (options: unknown) =>
+        scrollable.scrollIntoView?.(options),
     });
 }
 
@@ -149,9 +149,8 @@ function sectionFields(section: WorkspaceSection): WorkspaceField[] {
 }
 
 function sectionFilledCount(section: WorkspaceSection): number {
-  return sectionFields(section).filter(
-    (field) => !isEmptyDisplay(field.value),
-  ).length;
+  return sectionFields(section).filter((field) => !isEmptyDisplay(field.value))
+    .length;
 }
 
 function sectionTotalCount(section: WorkspaceSection): number {
@@ -205,7 +204,9 @@ const searchMatches = computed(() => {
 
 watch(searchMatches, (matched) => {
   if (!matched) return;
-  const next: Partial<Record<SectionKey, boolean>> = { ...expandedOverride.value };
+  const next: Partial<Record<SectionKey, boolean>> = {
+    ...expandedOverride.value,
+  };
   for (const key of matched) next[key] = true;
   expandedOverride.value = next;
 });
@@ -252,7 +253,14 @@ function isFileField(sectionKey: SectionKey, label: string): boolean {
     /文件|文书|截图|照片|起诉状|通知书|判决书/u.test(label)
   );
 }
-const defendantNames = ['被告一', '被告二', '被告三', '被告四', '被告五', '被告六'];
+const defendantNames = [
+  '被告一',
+  '被告二',
+  '被告三',
+  '被告四',
+  '被告五',
+  '被告六',
+];
 function summaryGroups(
   section: WorkspaceSection,
 ): Array<{ id?: string; title: string | null; fields: WorkspaceField[] }> {
@@ -415,8 +423,7 @@ function edit(key: SectionKey): void {
           :class="{
             'case-workspace-locator__pill--empty':
               sectionFilledCount(section) === 0,
-            'case-workspace-locator__pill--active':
-              highlighted === section.key,
+            'case-workspace-locator__pill--active': highlighted === section.key,
           }"
           :data-test="`locator-pill-${section.key}`"
           @click="focusSection(section.key)"
@@ -481,7 +488,9 @@ function edit(key: SectionKey): void {
       @edit="edit"
     >
       <template
-        v-if="section.key === 'timeline' || Boolean($slots[`tools-${section.key}`])"
+        v-if="
+          section.key === 'timeline' || Boolean($slots[`tools-${section.key}`])
+        "
         #tools
       >
         <slot :name="`tools-${section.key}`" />
@@ -522,7 +531,9 @@ function edit(key: SectionKey): void {
               <dd
                 class="case-workspace-field__value"
                 :class="{
-                  'case-workspace-field__value--empty': isEmptyDisplay(field.value),
+                  'case-workspace-field__value--empty': isEmptyDisplay(
+                    field.value,
+                  ),
                 }"
               >
                 <template v-if="editField(field.label, group.id)">
@@ -531,22 +542,37 @@ function edit(key: SectionKey): void {
                     class="text-input"
                     rows="2"
                     :data-test="`edit-field-${field.label}`"
-                    :value="String(editField(field.label, group.id)!.value ?? '')"
+                    :value="
+                      String(editField(field.label, group.id)!.value ?? '')
+                    "
                     @input="
-                      emit('update-field', fieldEditKey(field.label, group.id), inputValue($event))
+                      emit(
+                        'update-field',
+                        fieldEditKey(field.label, group.id),
+                        inputValue($event),
+                      )
                     "
                   />
                   <select
-                    v-else-if="editField(field.label, group.id)!.kind === 'select'"
+                    v-else-if="
+                      editField(field.label, group.id)!.kind === 'select'
+                    "
                     class="text-input"
                     :data-test="`edit-field-${field.label}`"
-                    :value="String(editField(field.label, group.id)!.value ?? '')"
+                    :value="
+                      String(editField(field.label, group.id)!.value ?? '')
+                    "
                     @change="
-                      emit('update-field', fieldEditKey(field.label, group.id), inputValue($event))
+                      emit(
+                        'update-field',
+                        fieldEditKey(field.label, group.id),
+                        inputValue($event),
+                      )
                     "
                   >
                     <option
-                      v-for="option in editField(field.label, group.id)!.options ?? []"
+                      v-for="option in editField(field.label, group.id)!
+                        .options ?? []"
                       :key="option.value"
                       :value="option.value"
                     >
@@ -554,21 +580,24 @@ function edit(key: SectionKey): void {
                     </option>
                   </select>
                   <span
-                    v-else-if="editField(field.label, group.id)!.kind === 'multi'"
+                    v-else-if="
+                      editField(field.label, group.id)!.kind === 'multi'
+                    "
                     class="case-workspace-multi"
                     :data-test="`edit-field-${field.label}`"
                   >
                     <label
-                      v-for="option in editField(field.label, group.id)!.options ?? []"
+                      v-for="option in editField(field.label, group.id)!
+                        .options ?? []"
                       :key="option.value"
                     >
                       <input
                         type="checkbox"
                         :value="option.value"
                         :checked="
-                          (editField(field.label, group.id)!.value as string[]).includes(
-                            option.value,
-                          )
+                          (
+                            editField(field.label, group.id)!.value as string[]
+                          ).includes(option.value)
                         "
                         @change="
                           toggleMulti(
@@ -586,9 +615,15 @@ function edit(key: SectionKey): void {
                     v-else
                     class="text-input"
                     :data-test="`edit-field-${field.label}`"
-                    :value="String(editField(field.label, group.id)!.value ?? '')"
+                    :value="
+                      String(editField(field.label, group.id)!.value ?? '')
+                    "
                     @input="
-                      emit('update-field', fieldEditKey(field.label, group.id), inputValue($event))
+                      emit(
+                        'update-field',
+                        fieldEditKey(field.label, group.id),
+                        inputValue($event),
+                      )
                     "
                   />
                 </template>
@@ -788,40 +823,42 @@ function edit(key: SectionKey): void {
           >
             <summary>展开明细</summary>
             <dl class="case-workspace-fields">
-            <div class="case-workspace-field">
-              <dt class="case-workspace-field__label">业务日期／时间</dt>
-              <dd class="case-workspace-field__value">
-                {{ workspaceDate(event.businessAt) }}
-              </dd>
-            </div>
-            <div class="case-workspace-field">
-              <dt class="case-workspace-field__label">记录时间</dt>
-              <dd class="case-workspace-field__value">
-                {{ workspaceDate(event.recordedAt) }}
-              </dd>
-            </div>
-            <div
-              v-for="(field, index) in event.fields.filter(
-                (value) => !value.technical,
-              )"
-              :key="`${field.label}:${index}`"
-              class="case-workspace-field"
-              :class="{ 'case-workspace-field--wide': field.wide }"
-            >
-              <dt class="case-workspace-field__label">{{ field.label }}</dt>
-              <dd
-                class="case-workspace-field__value"
-                :class="{
-                  'case-workspace-field__value--empty': isEmptyDisplay(field.value),
-                }"
+              <div class="case-workspace-field">
+                <dt class="case-workspace-field__label">业务日期／时间</dt>
+                <dd class="case-workspace-field__value">
+                  {{ workspaceDate(event.businessAt) }}
+                </dd>
+              </div>
+              <div class="case-workspace-field">
+                <dt class="case-workspace-field__label">记录时间</dt>
+                <dd class="case-workspace-field__value">
+                  {{ workspaceDate(event.recordedAt) }}
+                </dd>
+              </div>
+              <div
+                v-for="(field, index) in event.fields.filter(
+                  (value) => !value.technical,
+                )"
+                :key="`${field.label}:${index}`"
+                class="case-workspace-field"
+                :class="{ 'case-workspace-field--wide': field.wide }"
               >
-                {{ displayValue(field.value) }}
-                <p v-if="field.help" class="case-workspace-field__help">
-                  {{ field.help }}
-                </p>
-              </dd>
-            </div>
-          </dl>
+                <dt class="case-workspace-field__label">{{ field.label }}</dt>
+                <dd
+                  class="case-workspace-field__value"
+                  :class="{
+                    'case-workspace-field__value--empty': isEmptyDisplay(
+                      field.value,
+                    ),
+                  }"
+                >
+                  {{ displayValue(field.value) }}
+                  <p v-if="field.help" class="case-workspace-field__help">
+                    {{ field.help }}
+                  </p>
+                </dd>
+              </div>
+            </dl>
           </details>
         </li>
       </ol>

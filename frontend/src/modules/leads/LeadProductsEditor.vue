@@ -187,17 +187,39 @@ function submit(): void {
     'save',
     rows.value.map((row) => {
       const legacy = {
-        ...(row.orderSpecs.trim() ? { orderSpecs: row.orderSpecs.trim() } : { orderSpecs: null }),
-        ...(row.orderAmount.trim() ? { orderAmount: row.orderAmount.trim() } : { orderAmount: null }),
-        ...(row.orderExpress.trim() ? { orderExpress: row.orderExpress.trim() } : { orderExpress: null }),
-        ...(row.orderTracking.trim() ? { orderTracking: row.orderTracking.trim() } : { orderTracking: null }),
-        ...(row.orderStatus.trim() ? { orderStatus: row.orderStatus.trim() } : { orderStatus: null }),
-        ...(row.exhibitNumber.trim() ? { exhibitNumber: row.exhibitNumber.trim() } : { exhibitNumber: null }),
-        ...(row.exhibitShelf.trim() ? { exhibitShelf: row.exhibitShelf.trim() } : { exhibitShelf: null }),
-        ...(row.exhibitOutbound.trim() ? { exhibitOutbound: row.exhibitOutbound.trim() } : { exhibitOutbound: null }),
-        ...(row.returnAmount.trim() ? { returnAmount: row.returnAmount.trim() } : { returnAmount: null }),
-        ...(row.returnShipping.trim() ? { returnShipping: row.returnShipping.trim() } : { returnShipping: null }),
-        ...(row.tortNotes.trim() ? { tortNotes: row.tortNotes.trim() } : { tortNotes: null }),
+        ...(row.orderSpecs.trim()
+          ? { orderSpecs: row.orderSpecs.trim() }
+          : { orderSpecs: null }),
+        ...(row.orderAmount.trim()
+          ? { orderAmount: row.orderAmount.trim() }
+          : { orderAmount: null }),
+        ...(row.orderExpress.trim()
+          ? { orderExpress: row.orderExpress.trim() }
+          : { orderExpress: null }),
+        ...(row.orderTracking.trim()
+          ? { orderTracking: row.orderTracking.trim() }
+          : { orderTracking: null }),
+        ...(row.orderStatus.trim()
+          ? { orderStatus: row.orderStatus.trim() }
+          : { orderStatus: null }),
+        ...(row.exhibitNumber.trim()
+          ? { exhibitNumber: row.exhibitNumber.trim() }
+          : { exhibitNumber: null }),
+        ...(row.exhibitShelf.trim()
+          ? { exhibitShelf: row.exhibitShelf.trim() }
+          : { exhibitShelf: null }),
+        ...(row.exhibitOutbound.trim()
+          ? { exhibitOutbound: row.exhibitOutbound.trim() }
+          : { exhibitOutbound: null }),
+        ...(row.returnAmount.trim()
+          ? { returnAmount: row.returnAmount.trim() }
+          : { returnAmount: null }),
+        ...(row.returnShipping.trim()
+          ? { returnShipping: row.returnShipping.trim() }
+          : { returnShipping: null }),
+        ...(row.tortNotes.trim()
+          ? { tortNotes: row.tortNotes.trim() }
+          : { tortNotes: null }),
       };
       const resolvedId = row.id
         ? row.id
@@ -303,47 +325,91 @@ defineExpose({ addProduct });
           <template v-if="expandedRows[row.key]">
             <label>
               <span>采购规格</span>
-              <input v-model="row.orderSpecs" class="text-input" maxlength="500" />
+              <input
+                v-model="row.orderSpecs"
+                class="text-input"
+                maxlength="500"
+              />
             </label>
             <label>
               <span>采购金额（元）</span>
-              <input v-model="row.orderAmount" class="text-input" inputmode="decimal" />
+              <input
+                v-model="row.orderAmount"
+                class="text-input"
+                inputmode="decimal"
+              />
             </label>
             <label>
               <span>快递公司</span>
-              <input v-model="row.orderExpress" class="text-input" maxlength="100" />
+              <input
+                v-model="row.orderExpress"
+                class="text-input"
+                maxlength="100"
+              />
             </label>
             <label>
               <span>快递单号</span>
-              <input v-model="row.orderTracking" class="text-input" maxlength="200" />
+              <input
+                v-model="row.orderTracking"
+                class="text-input"
+                maxlength="200"
+              />
             </label>
             <label>
               <span>订单状态</span>
-              <input v-model="row.orderStatus" class="text-input" maxlength="100" />
+              <input
+                v-model="row.orderStatus"
+                class="text-input"
+                maxlength="100"
+              />
             </label>
             <label>
               <span>证物编号</span>
-              <input v-model="row.exhibitNumber" class="text-input" maxlength="200" />
+              <input
+                v-model="row.exhibitNumber"
+                class="text-input"
+                maxlength="200"
+              />
             </label>
             <label>
               <span>证物货架号</span>
-              <input v-model="row.exhibitShelf" class="text-input" maxlength="200" />
+              <input
+                v-model="row.exhibitShelf"
+                class="text-input"
+                maxlength="200"
+              />
             </label>
             <label>
               <span>出库状态</span>
-              <input v-model="row.exhibitOutbound" class="text-input" maxlength="200" />
+              <input
+                v-model="row.exhibitOutbound"
+                class="text-input"
+                maxlength="200"
+              />
             </label>
             <label>
               <span>退货金额（元）</span>
-              <input v-model="row.returnAmount" class="text-input" inputmode="decimal" />
+              <input
+                v-model="row.returnAmount"
+                class="text-input"
+                inputmode="decimal"
+              />
             </label>
             <label>
               <span>退货运费（元）</span>
-              <input v-model="row.returnShipping" class="text-input" inputmode="decimal" />
+              <input
+                v-model="row.returnShipping"
+                class="text-input"
+                inputmode="decimal"
+              />
             </label>
             <label>
               <span>商品备注</span>
-              <input v-model="row.tortNotes" class="text-input" maxlength="2000" />
+              <input
+                v-model="row.tortNotes"
+                class="text-input"
+                maxlength="2000"
+              />
             </label>
           </template>
         </div>

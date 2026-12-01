@@ -1176,7 +1176,9 @@ function isProductSnapshot(value: unknown): value is LeadProduct {
       value.exhibitOutbound,
       value.returnAmount,
       value.returnShipping,
-    ].every((opt) => opt === undefined || opt === null || typeof opt === 'string')
+    ].every(
+      (opt) => opt === undefined || opt === null || typeof opt === 'string',
+    )
   );
 }
 
@@ -2421,7 +2423,6 @@ export function getNotarySampleFeeRefund(
     `/notary-matters/${encodeURIComponent(id)}/sample-fee-refund`,
   ) as Promise<NotarySampleFeeRefundSummary>;
 }
-
 
 export type NotaryLegacyInput = {
   notarizationType?: string | null;

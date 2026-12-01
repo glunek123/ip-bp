@@ -82,7 +82,8 @@ async function submit(): Promise<void> {
     await load();
     emit('saved');
   } catch (cause) {
-    error.value = cause instanceof ApiError ? cause.message : '保存失败，请重试';
+    error.value =
+      cause instanceof ApiError ? cause.message : '保存失败，请重试';
   } finally {
     busy.value = false;
   }
@@ -127,7 +128,10 @@ async function submit(): Promise<void> {
           </dd>
         </div>
       </dl>
-      <p v-if="summary && !summary.canRefund" class="sample-refund-dialog__hint">
+      <p
+        v-if="summary && !summary.canRefund"
+        class="sample-refund-dialog__hint"
+      >
         该事项尚未登记样品费，无法设置退款。
       </p>
       <form class="sample-refund-dialog__form" @submit.prevent="submit">

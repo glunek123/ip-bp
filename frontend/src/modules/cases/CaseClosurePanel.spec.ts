@@ -330,7 +330,9 @@ describe('injected closure panel', () => {
     await control(wrapper, 'amount').setValue('');
     await submit(wrapper);
     expect(api.recordClosure.mock.calls[0]?.[1].closeAmt).toBeNull();
-    expect(api.recordClosure.mock.calls[0]?.[1].closeAmountState).toBe('PENDING');
+    expect(api.recordClosure.mock.calls[0]?.[1].closeAmountState).toBe(
+      'PENDING',
+    );
     wrapper.unmount();
   });
   it('rejects future dates and whitespace-only notes, but adds no earlier-date gate', async () => {

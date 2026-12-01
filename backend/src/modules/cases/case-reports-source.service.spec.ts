@@ -754,12 +754,15 @@ describe('CaseReportsSourceService', () => {
       },
       expected: { state: 'PENDING', amount: null },
     },
-  ])('treats legacy backfill amount as its own source: $name', async ({ row, expected }) => {
-    const { service, tx } = fixture();
-    tx.case.findMany.mockResolvedValue([{ ...row, stage: 'ARCHIVED' }]);
-    const snapshot = await service.snapshot(actor);
-    expect(snapshot.archivedClaims).toContainEqual(expected);
-  });
+  ])(
+    'treats legacy backfill amount as its own source: $name',
+    async ({ row, expected }) => {
+      const { service, tx } = fixture();
+      tx.case.findMany.mockResolvedValue([{ ...row, stage: 'ARCHIVED' }]);
+      const snapshot = await service.snapshot(actor);
+      expect(snapshot.archivedClaims).toContainEqual(expected);
+    },
+  );
 
   it('rejects impossible cohort counts rather than publishing mixed totals', async () => {
     const { service, tx } = fixture();

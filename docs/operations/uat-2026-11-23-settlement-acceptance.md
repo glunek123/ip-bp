@@ -6,10 +6,10 @@
 
 ## 一、自动化测试
 
-| 范围 | 命令 | 结果 |
-| --- | --- | --- |
-| 前端结算页 | `pnpm --filter @dev-cor/frontend test src/modules/settlements/SettlementPages.spec.ts` | 39 通过 / 4 跳过（43） |
-| 后端结算模块 | `pnpm --filter @dev-cor/backend test src/modules/settlements` | 26 套件 / 350 项全部通过 |
+| 范围         | 命令                                                                                   | 结果                     |
+| ------------ | -------------------------------------------------------------------------------------- | ------------------------ |
+| 前端结算页   | `pnpm --filter @dev-cor/frontend test src/modules/settlements/SettlementPages.spec.ts` | 39 通过 / 4 跳过（43）   |
+| 后端结算模块 | `pnpm --filter @dev-cor/backend test src/modules/settlements`                          | 26 套件 / 350 项全部通过 |
 
 关键用例通过：`launches the lawyer settlement from its own summary card`（断言侧别 LAWYER、lawyerId、金额）、`explains why a lawyer settlement cannot start without an assigned lawyer`、`blocks lawyer settlement terms until a lawyer is assigned`、`uses only the actual assigned lawyer and the independent lawyer remaining balance`。
 
@@ -21,9 +21,9 @@
 
 初始两侧余额：客户 5600.00、律师 1400.00，均无发起记录，两个「发起结算」按钮均可点击、无阻塞提示。
 
-| 侧别 | 操作 | 复核结果 |
-| --- | --- | --- |
-| 客户 | 点击客户摘要卡「发起结算」 | 写入 launch `ba7c411d…`，nth=1，5600.00，2026-11-23；客户 launched=5600 / remaining=0；按钮置灰并提示「客户侧已没有待发起金额。」；律师侧余额仍为 1400 不受影响 |
+| 侧别 | 操作                       | 复核结果                                                                                                                                                                            |
+| ---- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 客户 | 点击客户摘要卡「发起结算」 | 写入 launch `ba7c411d…`，nth=1，5600.00，2026-11-23；客户 launched=5600 / remaining=0；按钮置灰并提示「客户侧已没有待发起金额。」；律师侧余额仍为 1400 不受影响                     |
 | 律师 | 点击律师摘要卡「发起结算」 | 写入 launch `64fc06c7…`，nth=1，1400.00，2026-11-23，lawyerId=`fe093c6e…`（曹月）；律师 launched=1400 / remaining=0；按钮置灰并提示「律师侧已没有待发起金额。」；客户侧余额不受影响 |
 
 结论：律师侧摘要卡按钮点击后按自身侧别发起并带上真实承办律师，**原「点击无反应」缺陷已修复**；客户侧按既有逻辑正常发起；两侧余额互相隔离。

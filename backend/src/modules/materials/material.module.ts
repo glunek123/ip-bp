@@ -19,7 +19,12 @@ import { LegacyAttachmentsController } from './legacy-attachments.controller';
 import { LegacyAttachmentsService } from './legacy-attachments.service';
 
 @Module({
-  imports: [AccessControlModule, AuthModule, DatabaseModule, DeletionAuditModule],
+  imports: [
+    AccessControlModule,
+    AuthModule,
+    DatabaseModule,
+    DeletionAuditModule,
+  ],
   controllers: [
     MaterialController,
     CaseSectionRecordUploadController,

@@ -151,7 +151,11 @@ export class LeadCsvPreviewSession {
     generation: number,
     duplicates: ReadonlyMap<
       number,
-      readonly { caseBusinessNo: string | null; leadBusinessNo: string; shopName: string }[]
+      readonly {
+        caseBusinessNo: string | null;
+        leadBusinessNo: string;
+        shopName: string;
+      }[]
     >,
   ): boolean {
     if (generation !== this.generation) return false;
@@ -169,8 +173,7 @@ export class LeadCsvPreviewSession {
       this.rows
         .filter(
           (row) =>
-            row.status === 'valid' &&
-            (row.shopDuplicates?.length ?? 0) === 0,
+            row.status === 'valid' && (row.shopDuplicates?.length ?? 0) === 0,
         )
         .map((row) => row.rowNumber),
     );

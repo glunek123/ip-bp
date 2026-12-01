@@ -401,7 +401,7 @@ async function download(file: VersionFile) {
       <ul>
         <li
           v-for="file in item.executionFiling.files"
-            v-show="!isRemoved(file)"
+          v-show="!isRemoved(file)"
           :key="file.contentVersionId"
         >
           {{ file.originalFilename }}（{{ file.mimeType }}）<ElButton
@@ -409,14 +409,13 @@ async function download(file: VersionFile) {
             @click="download(file)"
             >下载</ElButton
           >
-            <ElButton
-              text
-              data-test="case-remove-material"
-              :disabled="removingMaterial"
-              @click="removeMaterial(file)"
-              >删除</ElButton
-            >
-
+          <ElButton
+            text
+            data-test="case-remove-material"
+            :disabled="removingMaterial"
+            @click="removeMaterial(file)"
+            >删除</ElButton
+          >
         </li>
       </ul>
     </template>
@@ -487,8 +486,10 @@ async function download(file: VersionFile) {
           <legend>
             选择本次登记使用的截图版本 <span aria-hidden="true">*</span>
           </legend>
-          <label v-for="file in availableFiles"
-            v-show="!isRemoved(file)" :key="file.contentVersionId"
+          <label
+            v-for="file in availableFiles"
+            v-show="!isRemoved(file)"
+            :key="file.contentVersionId"
             ><input
               data-test="execution-filing-choice"
               type="checkbox"
@@ -507,8 +508,11 @@ async function download(file: VersionFile) {
           >
         </fieldset>
         <ul>
-          <li v-for="file in files"
-            v-show="!isRemoved(file)" :key="file.contentVersionId">
+          <li
+            v-for="file in files"
+            v-show="!isRemoved(file)"
+            :key="file.contentVersionId"
+          >
             {{ file.originalFilename }}（{{ file.mimeType }}）<ElButton
               text
               @click="download(file)"
@@ -521,7 +525,7 @@ async function download(file: VersionFile) {
               @click="removeMaterial(file)"
               >删除</ElButton
             >
-<ElButton
+            <ElButton
               v-if="unknownRequest === null"
               text
               @click="removeFile(file.contentVersionId)"

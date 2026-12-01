@@ -18,16 +18,16 @@
 
 ## 2. 现状事实（只读核对，作为设计基线）
 
-| 项 | 现状 |
-|---|---|
-| 档案实体 | `LawyerProfile`（schema 2671-2688）：`id`、`departmentId`、`boundUserId?`、`fullName`、`lawFirm?`、`phone?`、`address?`、`createdAt`；`@@unique([id, departmentId])`。**无 `version`、无 `updatedAt`、无独立 CRUD、无字段审计。** |
-| 账号绑定 | `LawyerAccountBinding`（1236-1259）：`profileId` 唯一；数据库触发器强制账号为 LAWYER 类型、不可跨部门、至少 1 绑定、身份不可变（`20261004021000` 迁移）。 |
-| 现有能力 | `lawyer-account.service.ts`／controller：账号创建、档案绑定、账号与绑定启停、改密；`case-lawyer-assignment.service.ts`：指派/改派（乐观锁 + 幂等 + 审计）；`lawyer-case.controller.ts`：律师本人办案。 |
-| 档案产生方式 | 仅两处被动生成：创建律师账号时连带建档案；案件匹配时按纯姓名建档案（`case-match.service.ts`）。`unboundProfiles()` 只返回"有历史指派记录"的遗留档案。 |
-| 前端 | `frontend/src/modules/organization/LawyerAccountsPage.vue`（律师账号管理页）；案件侧 `CaseLawyerAssignmentBatchPanel.vue`／`CaseLawyerReassignPanel.vue`；demo 有静态 `LAWYER_BOOK` + `lawyerMenu` 检索交互样板。 |
-| 权限 | `lawyer.account.manage`（仅 DEPARTMENT）、`case.lawyer.assign`（SELF/TEAM/DEPARTMENT）、`case.match`；部门隔离统一按 `departmentId = actor.departmentId`。 |
-| 业绩数据源 | `CaseLawyerAssignment`（含 `role`／`startedAt`／`endedAt`／结算字段）+ `CaseSettlementTerms`（结算金额）；按 `lawyerId` 关联。 |
-| 领域枚举 | 无"专长/领域"枚举；可参考 `LeadCaseType`（案件类型）、`InfringementType`（侵权类型）。 |
+| 项           | 现状                                                                                                                                                                                                                              |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 档案实体     | `LawyerProfile`（schema 2671-2688）：`id`、`departmentId`、`boundUserId?`、`fullName`、`lawFirm?`、`phone?`、`address?`、`createdAt`；`@@unique([id, departmentId])`。**无 `version`、无 `updatedAt`、无独立 CRUD、无字段审计。** |
+| 账号绑定     | `LawyerAccountBinding`（1236-1259）：`profileId` 唯一；数据库触发器强制账号为 LAWYER 类型、不可跨部门、至少 1 绑定、身份不可变（`20261004021000` 迁移）。                                                                         |
+| 现有能力     | `lawyer-account.service.ts`／controller：账号创建、档案绑定、账号与绑定启停、改密；`case-lawyer-assignment.service.ts`：指派/改派（乐观锁 + 幂等 + 审计）；`lawyer-case.controller.ts`：律师本人办案。                            |
+| 档案产生方式 | 仅两处被动生成：创建律师账号时连带建档案；案件匹配时按纯姓名建档案（`case-match.service.ts`）。`unboundProfiles()` 只返回"有历史指派记录"的遗留档案。                                                                             |
+| 前端         | `frontend/src/modules/organization/LawyerAccountsPage.vue`（律师账号管理页）；案件侧 `CaseLawyerAssignmentBatchPanel.vue`／`CaseLawyerReassignPanel.vue`；demo 有静态 `LAWYER_BOOK` + `lawyerMenu` 检索交互样板。                 |
+| 权限         | `lawyer.account.manage`（仅 DEPARTMENT）、`case.lawyer.assign`（SELF/TEAM/DEPARTMENT）、`case.match`；部门隔离统一按 `departmentId = actor.departmentId`。                                                                        |
+| 业绩数据源   | `CaseLawyerAssignment`（含 `role`／`startedAt`／`endedAt`／结算字段）+ `CaseSettlementTerms`（结算金额）；按 `lawyerId` 关联。                                                                                                    |
+| 领域枚举     | 无"专长/领域"枚举；可参考 `LeadCaseType`（案件类型）、`InfringementType`（侵权类型）。                                                                                                                                            |
 
 一句话基线：**底座厚（账号/指派/授权/审计齐备），档案层薄（无版本、无审计、无维护入口），律师库所缺的是"档案可独立增删改查 + 字段级版本审计 + 名录维护页 + 检索选择 + 业绩投影"。**
 
@@ -51,13 +51,13 @@
 
 ## 4. 待拍板的决策点（阻塞精算与编码）
 
-| 编号 | 决策点 | 选项 | 建议 |
-|---|---|---|---|
-| D-01 | 档案与账号边界 | A. 档案独立于账号，账号绑定为可选增强；B. 档案必须依附账号 | **A**。否则无法收纳无登录账号的外部/合作律师，也会碰触发器强约束 |
-| D-02 | 业绩口径 | A. 承办案件数；B. 承办数 + 结案数；C. 再加涉案/结算金额 | **B** 起步，金额口径待结算模块稳定后再加；业绩只读不落库 |
-| D-03 | 专长领域数据源 | A. 固定枚举；B. 可维护字典表 + 多对多 | **B**，符合"库可维护"诉求；枚举需改代码，不满足运营自助维护 |
-| D-04 | 权限模型 | A. 复用 `lawyer.account.manage`；B. 新增 `lawyer.profile.read/manage` | **B**，区分"管名录"与"管登录账号"；A 改动小但权限粒度过粗 |
-| D-05 | 删除策略 | A. 仅启停（status=INACTIVE）；B. 物理删除 | **A**，档案被绑定/指派引用，物理删除会踩外键 Restrict |
+| 编号 | 决策点         | 选项                                                                  | 建议                                                             |
+| ---- | -------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| D-01 | 档案与账号边界 | A. 档案独立于账号，账号绑定为可选增强；B. 档案必须依附账号            | **A**。否则无法收纳无登录账号的外部/合作律师，也会碰触发器强约束 |
+| D-02 | 业绩口径       | A. 承办案件数；B. 承办数 + 结案数；C. 再加涉案/结算金额               | **B** 起步，金额口径待结算模块稳定后再加；业绩只读不落库         |
+| D-03 | 专长领域数据源 | A. 固定枚举；B. 可维护字典表 + 多对多                                 | **B**，符合"库可维护"诉求；枚举需改代码，不满足运营自助维护      |
+| D-04 | 权限模型       | A. 复用 `lawyer.account.manage`；B. 新增 `lawyer.profile.read/manage` | **B**，区分"管名录"与"管登录账号"；A 改动小但权限粒度过粗        |
+| D-05 | 删除策略       | A. 仅启停（status=INACTIVE）；B. 物理删除                             | **A**，档案被绑定/指派引用，物理删除会踩外键 Restrict            |
 
 D-01、D-02 决定复杂度上限，建议优先拍板；D-03～D-05 可在切片 1 冻结前定。
 
@@ -65,26 +65,26 @@ D-01、D-02 决定复杂度上限，建议优先拍板；D-03～D-05 可在切�
 
 ### 5.1 扩展 `LawyerProfile`（只加列）
 
-| 新增列 | 类型 | 说明 |
-|---|---|---|
-| `version` | Int @default(1) | 乐观锁，配合 `withVersionConflict()` |
-| `updatedAt` | DateTime | 变更审计时间 |
-| `status` | enum `LawyerProfileStatus`（ACTIVE/INACTIVE） | 档案启停，独立于账号状态 |
-| `source` | enum `LawyerProfileSource`（MANUAL/ACCOUNT_CREATE/LEGACY_MATCH） | 去重与归并依据 |
-| `practiceYears` | Int? | 执业年限 |
-| `barNumber` | String? | 执业证号 |
-| `email` | String? | 邮箱 |
-| `notes` | String? | 备注 |
+| 新增列          | 类型                                                             | 说明                                 |
+| --------------- | ---------------------------------------------------------------- | ------------------------------------ |
+| `version`       | Int @default(1)                                                  | 乐观锁，配合 `withVersionConflict()` |
+| `updatedAt`     | DateTime                                                         | 变更审计时间                         |
+| `status`        | enum `LawyerProfileStatus`（ACTIVE/INACTIVE）                    | 档案启停，独立于账号状态             |
+| `source`        | enum `LawyerProfileSource`（MANUAL/ACCOUNT_CREATE/LEGACY_MATCH） | 去重与归并依据                       |
+| `practiceYears` | Int?                                                             | 执业年限                             |
+| `barNumber`     | String?                                                          | 执业证号                             |
+| `email`         | String?                                                          | 邮箱                                 |
+| `notes`         | String?                                                          | 备注                                 |
 
 结算偏好不新建字段：复用 `LawyerSettlementMode`（FULL_RISK/HALF_RISK/FIXED_FEE），作为档案上的默认偏好，指派时仍以案件 `CaseSettlementTerms` 为准，不自动覆盖。
 
 ### 5.2 新增实体
 
-| 实体 | 关键字段 | 说明 |
-|---|---|---|
-| `LawyerExpertise`（专长字典） | `id`、`departmentId`、`name`、`active`、`version` | D-03=B 时新建；部门隔离 |
-| `LawyerProfileExpertise`（档案—专长） | `lawyerId`、`departmentId`、`expertiseId` | 多对多，`@@unique([lawyerId, expertiseId])` |
-| `LawyerProfileAudit`（档案字段审计） | `id`、`profileId`、`actorId`、`action`、`before`、`after`、`createdAt` | 字段级变更留痕；`before/after` 只存变更字段，脱敏联系方式可选 |
+| 实体                                  | 关键字段                                                               | 说明                                                          |
+| ------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `LawyerExpertise`（专长字典）         | `id`、`departmentId`、`name`、`active`、`version`                      | D-03=B 时新建；部门隔离                                       |
+| `LawyerProfileExpertise`（档案—专长） | `lawyerId`、`departmentId`、`expertiseId`                              | 多对多，`@@unique([lawyerId, expertiseId])`                   |
+| `LawyerProfileAudit`（档案字段审计）  | `id`、`profileId`、`actorId`、`action`、`before`、`after`、`createdAt` | 字段级变更留痕；`before/after` 只存变更字段，脱敏联系方式可选 |
 
 ### 5.3 业绩投影（只读，不建业务表）
 
@@ -94,17 +94,17 @@ D-01、D-02 决定复杂度上限，建议优先拍板；D-03～D-05 可在切�
 
 统一 `/api/v1`，沿用会话、同源、CSRF 与 `X-Request-Id`。
 
-| HTTP | 行为 | 权限要求 |
-|---|---|---|
-| `GET /lawyer-profiles` | 分页列表、筛选、服务端部门范围裁剪 | `lawyer.profile.read / DEPARTMENT` |
-| `GET /lawyer-profiles/:id` | 档案详情（含专长、结算偏好摘要） | `lawyer.profile.read` |
-| `POST /lawyer-profiles` | 新建档案（MANUAL），事务内写审计 | `lawyer.profile.manage / DEPARTMENT` |
-| `PATCH /lawyer-profiles/:id` | 编辑档案字段，`expectedVersion` 乐观锁 | `lawyer.profile.manage` |
-| `PATCH /lawyer-profiles/:id/status` | 启停档案 | `lawyer.profile.manage` |
-| `GET /lawyer-profiles/search` | 检索选择（姓名/律所/电话），返回最小投影供表单带入 | `case.match` 或 `case.lawyer.assign` |
-| `GET /lawyer-profiles/:id/performance` | 业绩只读投影 | `lawyer.profile.read` |
-| `GET /lawyer-expertises` | 专长字典列表 | `lawyer.profile.read` |
-| `POST/PATCH /lawyer-expertises` | 专长字典维护 | `lawyer.profile.manage` 或更高 |
+| HTTP                                   | 行为                                               | 权限要求                             |
+| -------------------------------------- | -------------------------------------------------- | ------------------------------------ |
+| `GET /lawyer-profiles`                 | 分页列表、筛选、服务端部门范围裁剪                 | `lawyer.profile.read / DEPARTMENT`   |
+| `GET /lawyer-profiles/:id`             | 档案详情（含专长、结算偏好摘要）                   | `lawyer.profile.read`                |
+| `POST /lawyer-profiles`                | 新建档案（MANUAL），事务内写审计                   | `lawyer.profile.manage / DEPARTMENT` |
+| `PATCH /lawyer-profiles/:id`           | 编辑档案字段，`expectedVersion` 乐观锁             | `lawyer.profile.manage`              |
+| `PATCH /lawyer-profiles/:id/status`    | 启停档案                                           | `lawyer.profile.manage`              |
+| `GET /lawyer-profiles/search`          | 检索选择（姓名/律所/电话），返回最小投影供表单带入 | `case.match` 或 `case.lawyer.assign` |
+| `GET /lawyer-profiles/:id/performance` | 业绩只读投影                                       | `lawyer.profile.read`                |
+| `GET /lawyer-expertises`               | 专长字典列表                                       | `lawyer.profile.read`                |
+| `POST/PATCH /lawyer-expertises`        | 专长字典维护                                       | `lawyer.profile.manage` 或更高       |
 
 `search` 端点独立于管理列表：只返回选人所需字段（id/姓名/律所/电话/地址），不暴露业绩与审计，避免把名录查询变成全部数据导出。
 
@@ -129,25 +129,25 @@ D-01、D-02 决定复杂度上限，建议优先拍板；D-03～D-05 可在切�
 
 ## 10. 实施切片（每期独立验收）
 
-| 期 | 内容 | 粗估 | 门禁 |
-|---|---|---|---|
-| 1 | 档案底座：加列 + CRUD + 检索 + 审计 + 权限 + 去重打标 | 6–9 人日 | Level 2 显式切片 + 安全复核（权限/部门隔离） |
-| 2 | 扩展信息与维护页：专长字典 + 档案详情 + 律师库页面 + 表单选择器接入 | 6–9 人日 | Level 2 显式切片 + 浏览器验收 |
-| 3 | 业绩投影：聚合查询 + 详情业绩卡片（金额口径按 D-02） | 5–8 人日 | 数据口径专项 + 回归 |
+| 期  | 内容                                                                | 粗估     | 门禁                                         |
+| --- | ------------------------------------------------------------------- | -------- | -------------------------------------------- |
+| 1   | 档案底座：加列 + CRUD + 检索 + 审计 + 权限 + 去重打标               | 6–9 人日 | Level 2 显式切片 + 安全复核（权限/部门隔离） |
+| 2   | 扩展信息与维护页：专长字典 + 档案详情 + 律师库页面 + 表单选择器接入 | 6–9 人日 | Level 2 显式切片 + 浏览器验收                |
+| 3   | 业绩投影：聚合查询 + 详情业绩卡片（金额口径按 D-02）                | 5–8 人日 | 数据口径专项 + 回归                          |
 
 整体作为 Level 3：先 Review 与修复，稳定候选集执行完整 `pnpm verify`、数据库 E2E 与迁移专项；不因分期而降低最终门禁。
 
 ## 11. 风险登记
 
-| 编号 | 风险 | 影响 | 缓解 |
-|---|---|---|---|
-| R-01 | 档案与账号/指派引用耦合，误删或改绑破坏办案链路 | 高 | D-01=A、D-05=A；不物理删除；不碰触发器；迁移专项回归 |
-| R-02 | 业绩口径未冻结导致返工（尤其金额归属） | 高 | D-02 先拍板；业绩只读；金额后置 |
-| R-03 | 新名录与遗留姓名档案重复 | 中 | `source` 打标 + 疑似重复提示 + 人工归并；不自动合并 |
-| R-04 | 权限粒度过粗，名录维护被当作账号管理放权 | 中 | D-04=B 独立权限；管理上下文投影能力 |
-| R-05 | 检索端点变成变相全量导出 | 中 | 最小投影 + 部门裁剪 + 不暴露业绩/审计 |
-| R-06 | 带入字段被误写回案件、覆盖已有资料 | 中 | 仅表单预填，服务端写入仍走原指派/匹配命令 |
-| R-07 | 档案无版本底座，并发编辑互相覆盖 | 中 | 新增 `version` + 乐观锁 + 审计 |
+| 编号 | 风险                                            | 影响 | 缓解                                                 |
+| ---- | ----------------------------------------------- | ---- | ---------------------------------------------------- |
+| R-01 | 档案与账号/指派引用耦合，误删或改绑破坏办案链路 | 高   | D-01=A、D-05=A；不物理删除；不碰触发器；迁移专项回归 |
+| R-02 | 业绩口径未冻结导致返工（尤其金额归属）          | 高   | D-02 先拍板；业绩只读；金额后置                      |
+| R-03 | 新名录与遗留姓名档案重复                        | 中   | `source` 打标 + 疑似重复提示 + 人工归并；不自动合并  |
+| R-04 | 权限粒度过粗，名录维护被当作账号管理放权        | 中   | D-04=B 独立权限；管理上下文投影能力                  |
+| R-05 | 检索端点变成变相全量导出                        | 中   | 最小投影 + 部门裁剪 + 不暴露业绩/审计                |
+| R-06 | 带入字段被误写回案件、覆盖已有资料              | 中   | 仅表单预填，服务端写入仍走原指派/匹配命令            |
+| R-07 | 档案无版本底座，并发编辑互相覆盖                | 中   | 新增 `version` + 乐观锁 + 审计                       |
 
 ## 12. 验收标准（草案）
 

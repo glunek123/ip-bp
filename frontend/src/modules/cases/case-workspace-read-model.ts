@@ -172,10 +172,7 @@ function files(label: string, items: readonly CaseFile[]): WorkspaceField[] {
 }
 function actor(id: string | undefined): WorkspaceField[] {
   return id
-    ? [
-        field('记录人', null),
-        { ...field('记录人标识', id), technical: true },
-      ]
+    ? [field('记录人', null), { ...field('记录人标识', id), technical: true }]
     : [];
 }
 function uniqueById<T extends { id: string }>(
@@ -730,9 +727,7 @@ export function buildCaseWorkspaceEvents(
     )?.value;
     if (!recorderId) continue;
     const recorder = event.fields.find((value) => value.label === '记录人');
-    if (recorder)
-      recorder.value =
-        recorderNames.get(recorderId) ?? '未登记';
+    if (recorder) recorder.value = recorderNames.get(recorderId) ?? '未登记';
   }
   return events.sort((left, right) => {
     const byTime =
@@ -796,8 +791,12 @@ export type WorkspaceGlance = {
 
 function claimAmountText(item: CaseDetail): string {
   if (item.filingSubmission?.claimAmount != null)
-    return money('标的额（万元）', 'KNOWN', item.filingSubmission.claimAmount, '万元')
-      .value;
+    return money(
+      '标的额（万元）',
+      'KNOWN',
+      item.filingSubmission.claimAmount,
+      '万元',
+    ).value;
   if (item.complaintConfirmation)
     return money(
       '标的额（万元）',
@@ -2131,7 +2130,12 @@ export function buildCaseWorkspaceSections(
     ),
     field('承办法官', currentHearing?.judgeName ?? item.judgeName ?? null),
     item.filingSubmission?.claimAmount != null
-      ? money('标的额（万元）', 'KNOWN', item.filingSubmission.claimAmount, '万元')
+      ? money(
+          '标的额（万元）',
+          'KNOWN',
+          item.filingSubmission.claimAmount,
+          '万元',
+        )
       : item.complaintConfirmation
         ? money(
             '标的额（万元，已确认诉请）',

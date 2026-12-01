@@ -398,9 +398,9 @@ async function addCourt() {
           'lawyer',
         )
       : await createFilingCourt(context.caseId, {
-            name: courtName.value,
-            province: courtProvince.value || null,
-          });
+          name: courtName.value,
+          province: courtProvince.value || null,
+        });
     if (!isCurrent(context)) return;
     courts.value = [...courts.value, created];
     courtId.value = created.id;
@@ -762,7 +762,9 @@ async function download(file: CaseFile) {
         <h3>提交内容核对</h3>
         <p>法院：{{ courts.find((court) => court.id === courtId)?.name }}</p>
         <p>提交立案日期：{{ submittedAt }}</p>
-        <p>标的额（万元）：{{ claimAmount || originalClaimAmount || '未确认' }}</p>
+        <p>
+          标的额（万元）：{{ claimAmount || originalClaimAmount || '未确认' }}
+        </p>
         <p>诉调号：{{ mediationNo.trim() || '未填写' }}</p>
         <p>
           起诉及证据材料：{{ evidenceFiles.length }} 份；合案来源引用：{{

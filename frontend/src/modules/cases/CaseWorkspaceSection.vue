@@ -89,7 +89,9 @@ function edit(): void {
           <span
             v-if="filledCount !== null && totalCount !== null"
             class="case-workspace-section__count"
-            :class="{ 'case-workspace-section__count--empty': filledCount === 0 }"
+            :class="{
+              'case-workspace-section__count--empty': filledCount === 0,
+            }"
             :data-test="`section-count-${sectionKey}`"
           >
             已填 {{ filledCount }}/{{ totalCount }}

@@ -209,7 +209,11 @@ describe('evidence source reads', () => {
       'dept-1',
     );
     expect(sources).toHaveLength(2);
-    expect(sources.find((s) => s.sourceId === 'matter-no-cert')?.certificate).toBeNull();
-    expect(sources.find((s) => s.sourceId === 'case-legacy-no-ext')?.case.shopName).toBe('历史店铺');
+    expect(
+      sources.find((s) => s.sourceId === 'matter-no-cert')?.certificate,
+    ).toBeNull();
+    expect(
+      sources.find((s) => s.sourceId === 'case-legacy-no-ext')?.case.shopName,
+    ).toBe('历史店铺');
   });
 });

@@ -162,7 +162,7 @@ function submit(): void {
         <dt>权利主体</dt>
         <dd>{{ lead.displayNames.rightsHolderName }}</dd>
       </div>
-      <div v-if="!allowOperatorChange || !(context.operators?.length)">
+      <div v-if="!allowOperatorChange || !context.operators?.length">
         <dt>运营</dt>
         <dd>{{ lead.displayNames.responsibleUserName }}</dd>
       </div>
@@ -179,11 +179,7 @@ function submit(): void {
           name="responsibleUserId"
           class="text-input"
         >
-          <option
-            v-for="op in context.operators"
-            :key="op.id"
-            :value="op.id"
-          >
+          <option v-for="op in context.operators" :key="op.id" :value="op.id">
             {{ op.displayName }}
           </option>
         </select>
@@ -307,7 +303,11 @@ function submit(): void {
       </label>
       <label>
         <span>原始来源</span>
-        <select v-model="legacyClueSource" name="legacyClueSource" class="text-input">
+        <select
+          v-model="legacyClueSource"
+          name="legacyClueSource"
+          class="text-input"
+        >
           <option value="">未登记</option>
           <option
             v-for="(label, code) in legacyClueSourceLabels"

@@ -92,9 +92,11 @@ describe('litigation refunds API', () => {
     };
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ ...list, items: [rowWithExtras] })),
-      ),
+      vi
+        .fn()
+        .mockResolvedValue(
+          new Response(JSON.stringify({ ...list, items: [rowWithExtras] })),
+        ),
     );
     const listed = await listLitigationRefunds();
     expect(listed.items[0]?.executionCaseNo).toBe('（2026）沪0115执100号');

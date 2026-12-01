@@ -2081,9 +2081,7 @@ export class LeadService {
         departmentId: actor.departmentId,
         OR: [
           ...(names.length ? [{ shopName: { in: names } }] : []),
-          ...(externals.length
-            ? [{ shopExternalId: { in: externals } }]
-            : []),
+          ...(externals.length ? [{ shopExternalId: { in: externals } }] : []),
         ],
       },
       select: {
@@ -2140,8 +2138,8 @@ export class LeadService {
             caseId: linked?.id ?? null,
             caseBusinessNo: linked?.businessNo ?? null,
             caseStage: linked?.stage ?? null,
-          shopName: lead.shopName,
-          shopExternalId: lead.shopExternalId,
+            shopName: lead.shopName,
+            shopExternalId: lead.shopExternalId,
             createdAt: lead.createdAt.toISOString(),
           };
         }),
@@ -4810,7 +4808,9 @@ export class LeadService {
         tortNotes: product.tortNotes ?? null,
         orderSpecs: product.orderSpecs ?? null,
         orderAmount:
-          product.orderAmount == null ? null : this.decimal(product.orderAmount),
+          product.orderAmount == null
+            ? null
+            : this.decimal(product.orderAmount),
         orderExpress: product.orderExpress ?? null,
         orderTracking: product.orderTracking ?? null,
         orderStatus: product.orderStatus ?? null,
@@ -4818,7 +4818,9 @@ export class LeadService {
         exhibitShelf: product.exhibitShelf ?? null,
         exhibitOutbound: product.exhibitOutbound ?? null,
         returnAmount:
-          product.returnAmount == null ? null : this.decimal(product.returnAmount),
+          product.returnAmount == null
+            ? null
+            : this.decimal(product.returnAmount),
         returnShipping:
           product.returnShipping == null
             ? null

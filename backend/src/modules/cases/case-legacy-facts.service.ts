@@ -81,11 +81,7 @@ export class CaseLegacyFactsService {
 
   private async authorizeCaseEdit(actor: ActorContext, caseId: string) {
     // 内部账号才能更正案件补充字段；律师端、客户端、公证处端一律拒绝。
-    if (
-      actor.lawyerAccountId ||
-      actor.clientCustomerId ||
-      actor.notaryOfficeId
-    )
+    if (actor.lawyerAccountId || actor.clientCustomerId || actor.notaryOfficeId)
       throw new ForbiddenException({ code: 'CASE_ACTION_FORBIDDEN' });
     const found = await this.db.case.findFirst({
       where: { id: caseId, departmentId: actor.departmentId },
@@ -210,8 +206,7 @@ export class CaseLegacyFactsService {
         .mul(basis)
         .toFixed(2);
       return {
-        legacyTortId:
-          product.legacyTortId?.trim() || `manual:${randomUUID()}`,
+        legacyTortId: product.legacyTortId?.trim() || `manual:${randomUUID()}`,
         title,
         url,
         quantity: product.quantity,

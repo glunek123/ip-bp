@@ -123,9 +123,9 @@ describe('CaseWorkspaceSection', () => {
     );
     // 不可用原因收进按钮 title，卡片正文不再常驻占位小字。
     expect(edit.attributes('title')).toBe('本栏没有可办理的登记命令，只读');
-    expect(
-      wrapper.get('.case-workspace-section__body').text(),
-    ).not.toContain('本栏没有可办理的登记命令，只读');
+    expect(wrapper.get('.case-workspace-section__body').text()).not.toContain(
+      '本栏没有可办理的登记命令，只读',
+    );
     edit.element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(wrapper.emitted('edit')).toBeUndefined();
     await wrapper.get('.case-workspace-section__toggle').trigger('click');

@@ -95,14 +95,7 @@ const amountsView = computed<ReportAmountsView | null>(() =>
         cumulativeAmountText: overview.value.money.total.amount,
         closureRatePercentText: overview.value.closureRate.percent,
         buckets: overview.value.money.buckets.map((row, i) => ({
-          key: (
-            [
-              'LT_10',
-              '10_TO_30',
-              '30_TO_50',
-              'GTE_50',
-            ] as const
-          )[i]!,
+          key: (['LT_10', '10_TO_30', '30_TO_50', 'GTE_50'] as const)[i]!,
           count: row.count,
         })),
       }

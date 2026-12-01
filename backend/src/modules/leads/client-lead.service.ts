@@ -675,7 +675,8 @@ export class ClientLeadService {
                 current.status !== 'WAITING_REVIEW' ||
                 current.activeReviewDecisionId !== null ||
                 (!isHistorical &&
-                  (current.pushedAt === null || current.pushedByUserId === null))
+                  (current.pushedAt === null ||
+                    current.pushedByUserId === null))
               )
                 throw new ConflictException({
                   code: 'BATCH_REVIEW_REJECTED',

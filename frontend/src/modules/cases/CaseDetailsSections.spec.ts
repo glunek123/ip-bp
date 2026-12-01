@@ -437,7 +437,8 @@ describe('CaseDetailsSections with the real A2 section shell', () => {
         .map((button) => button.attributes('aria-expanded')),
     ).toEqual(keys.map((key) => (key === 'case-info' ? 'true' : 'false')));
     expect(
-      wrapper.get('[data-section="case-info"] .case-workspace-section__body')
+      wrapper
+        .get('[data-section="case-info"] .case-workspace-section__body')
         .isVisible(),
     ).toBe(true);
     const caseBody = wrapper.get('[data-section="case-info"]');

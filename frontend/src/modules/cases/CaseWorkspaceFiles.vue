@@ -103,9 +103,9 @@ const visibleCatalogFiles = computed(() =>
 function availableGroupFiles(files: CatalogFile[]): CatalogFile[] {
   return files.filter((file) => !invalidFiles.value.has(catalogFileKey(file)));
 }
-function legacyFilesOf(group: { legacyFiles?: LegacyCatalogFile[] }):
-  | LegacyCatalogFile[]
-  | [] {
+function legacyFilesOf(group: {
+  legacyFiles?: LegacyCatalogFile[];
+}): LegacyCatalogFile[] | [] {
   return group.legacyFiles ?? [];
 }
 function legacySizeLabel(file: LegacyCatalogFile): string {
@@ -836,8 +836,7 @@ async function download(row: FileRow | CatalogFile): Promise<void> {
       >
         <summary>
           其他材料与历史迁移附件（{{
-            catalog.otherFiles.length +
-            (catalog.otherLegacyFiles?.length ?? 0)
+            catalog.otherFiles.length + (catalog.otherLegacyFiles?.length ?? 0)
           }}）
         </summary>
         <ul>

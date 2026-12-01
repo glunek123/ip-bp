@@ -11,10 +11,7 @@ import { DatabaseService } from '../../database/database.service';
 import { DeletionAuditService } from '../deletion-audit';
 
 export type LegacyAttachmentOwnerType =
-  | 'CASE'
-  | 'NOTARY_MATTER'
-  | 'LEAD'
-  | 'CUSTOMER';
+  'CASE' | 'NOTARY_MATTER' | 'LEAD' | 'CUSTOMER';
 
 export type LegacyAttachmentItem = {
   id: string;
@@ -194,7 +191,11 @@ export class LegacyAttachmentsService {
   }
 
   private ensureInternalActor(actor: ActorContext): void {
-    if (actor.lawyerAccountId || actor.clientCustomerId || actor.notaryOfficeId) {
+    if (
+      actor.lawyerAccountId ||
+      actor.clientCustomerId ||
+      actor.notaryOfficeId
+    ) {
       throw new ForbiddenException({
         code: 'LEGACY_ATTACHMENT_FORBIDDEN',
         message: '仅内部人员可访问历史附件',
@@ -340,8 +341,7 @@ export class LegacyAttachmentsService {
       return row
         ? {
             departmentId: row.departmentId,
-            businessNo:
-              row.businessId !== null ? String(row.businessId) : null,
+            businessNo: row.businessId !== null ? String(row.businessId) : null,
             title: `客户 ${row.name}`,
           }
         : null;

@@ -1,8 +1,4 @@
-import {
-  ApiPropertyOptional,
-  ApiTags,
-  ApiBearerAuth,
-} from '@nestjs/swagger';
+import { ApiPropertyOptional, ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { IsOptional, IsString, MaxLength } from 'class-validator';
 import {
   Body,

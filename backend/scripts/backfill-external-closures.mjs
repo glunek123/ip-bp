@@ -22,7 +22,9 @@ const args = new Map(
     .map((item) => item.replace(/^--/u, ''))
     .map((item) => {
       const index = item.indexOf('=');
-      return index === -1 ? [item, 'true'] : [item.slice(0, index), item.slice(index + 1)];
+      return index === -1
+        ? [item, 'true']
+        : [item.slice(0, index), item.slice(index + 1)];
     }),
 );
 const file = args.get('file');
@@ -87,7 +89,9 @@ function parseCsv(text) {
 const [header, ...body] = parseCsv(readFileSync(file, 'utf8'));
 const rows = body
   .filter((cells) => cells.length === header.length)
-  .map((cells) => Object.fromEntries(header.map((key, at) => [key, cells[at]])));
+  .map((cells) =>
+    Object.fromEntries(header.map((key, at) => [key, cells[at]])),
+  );
 
 function uuidFor(...parts) {
   const hex = createHash('md5').update(parts.join(':')).digest('hex');
@@ -126,16 +130,19 @@ try {
            FROM cases WHERE business_no = $1`,
         [businessNo],
       );
-      if (cases.length !== 1) throw new Error(`案件不唯一或不存在：${cases.length}`);
+      if (cases.length !== 1)
+        throw new Error(`案件不唯一或不存在：${cases.length}`);
       const target = cases[0];
-      if (target.stage !== 'WAITING_ARCHIVE') throw new Error(`阶段不是待归档：${target.stage}`);
+      if (target.stage !== 'WAITING_ARCHIVE')
+        throw new Error(`阶段不是待归档：${target.stage}`);
 
       const { rows: entries } = await client.query(
         `SELECT id FROM case_external_entries
           WHERE case_id = $1 AND department_id = $2 AND initial_stage = 'WAITING_ARCHIVE'`,
         [target.id, target.department_id],
       );
-      if (entries.length !== 1) throw new Error(`外部入口不唯一：${entries.length}`);
+      if (entries.length !== 1)
+        throw new Error(`外部入口不唯一：${entries.length}`);
 
       const { rows: existing } = await client.query(
         'SELECT id FROM case_closures WHERE case_id = $1',
@@ -162,7 +169,9 @@ try {
       const recordedAt = closeAt
         ? new Date(`${closeAt}T02:00:00.000Z`)
         : new Date();
-      const note = rowNote || `迁移补录：老系统已结案${legacyNo ? `（原案号 ${legacyNo}）` : ''}`;
+      const note =
+        rowNote ||
+        `迁移补录：老系统已结案${legacyNo ? `（原案号 ${legacyNo}）` : ''}`;
       const details = {
         closureId,
         closureVersionId: versionId,
@@ -182,7 +191,13 @@ try {
         `INSERT INTO audit_events
            (id, department_id, actor_user_id, internal_actor_user_id, resource_type, resource_id, action, details)
          VALUES ($1,$2,$3,$3,'CASE',$4,'case.closure.recorded',$5::jsonb)`,
-        [auditId, target.department_id, actorId, target.id, JSON.stringify(details)],
+        [
+          auditId,
+          target.department_id,
+          actorId,
+          target.id,
+          JSON.stringify(details),
+        ],
       );
       await client.query(
         `INSERT INTO case_closure_versions
@@ -214,10 +229,10 @@ try {
          VALUES ($1,$2,$3,NULL,$4,$5,NULL)`,
         [closureId, target.id, target.department_id, versionId, entries[0].id],
       );
-      await client.query(
-        'UPDATE cases SET version = $2 WHERE id = $1',
-        [target.id, toVersion],
-      );
+      await client.query('UPDATE cases SET version = $2 WHERE id = $1', [
+        target.id,
+        toVersion,
+      ]);
       const snapshot = {
         id: target.id,
         closureId,
@@ -237,7 +252,9 @@ try {
           actorId,
           target.id,
           `backfill-${businessNo}-${fromVersion}`,
-          createHash('sha256').update(`backfill:${businessNo}:${fromVersion}`).digest('hex'),
+          createHash('sha256')
+            .update(`backfill:${businessNo}:${fromVersion}`)
+            .digest('hex'),
           JSON.stringify(snapshot),
         ],
       );
@@ -245,7 +262,9 @@ try {
       detail = `version ${fromVersion}->${toVersion} closeAt=${closeAt ?? '-'} amt=${closeAmt ?? '-'}`;
     } catch (error) {
       state = 'blocked';
-      detail = String(error.message ?? error).split('\n')[0].slice(0, 160);
+      detail = String(error.message ?? error)
+        .split('\n')[0]
+        .slice(0, 160);
     } finally {
       await client.query(apply && state === 'ok' ? 'COMMIT' : 'ROLLBACK');
     }

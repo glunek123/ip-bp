@@ -38,9 +38,6 @@ export async function clickMoreAction(
   await flushPromises();
 }
 
-export function moreActionExists(
-  wrapper: VueWrapper,
-  testId: string,
-): boolean {
+export function moreActionExists(wrapper: VueWrapper, testId: string): boolean {
   return moreActionItem(wrapper, testId) !== null;
 }

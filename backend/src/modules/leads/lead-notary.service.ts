@@ -1416,7 +1416,10 @@ export class LeadNotaryService {
     });
     if (matter === null) throw this.notFound();
     // 历史迁移（旧库）缺少开箱/出证过程记录，放宽回执完整性校验，仅保证可读。
-    const legacySnapshot = matter.sourceSnapshot as Record<string, unknown> | null;
+    const legacySnapshot = matter.sourceSnapshot as Record<
+      string,
+      unknown
+    > | null;
     const isLegacyBackfill =
       legacySnapshot?.source === 'NOCOBASE' ||
       (typeof legacySnapshot?.legacyId === 'string' &&
@@ -1821,7 +1824,8 @@ export class LeadNotaryService {
         platform: matter.legacyNotarizationPlatform ?? null,
         number: matter.legacyNotarizationNumber ?? null,
         uploadOn: matter.legacyUploadOn?.toISOString().slice(0, 10) ?? null,
-        openOn: matter.legacyForensicsOpenOn?.toISOString().slice(0, 10) ?? null,
+        openOn:
+          matter.legacyForensicsOpenOn?.toISOString().slice(0, 10) ?? null,
         confirmOn:
           matter.legacyForensicsConfirmOn?.toISOString().slice(0, 10) ?? null,
         approveOn:

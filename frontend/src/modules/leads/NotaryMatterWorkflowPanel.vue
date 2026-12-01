@@ -1413,8 +1413,9 @@ onBeforeUnmount(() => {
           class="link-button"
           data-test="workflow-open-sample-refund"
           @click="emit('open-sample-refund')"
-          >登记样品费退款</button
         >
+          登记样品费退款
+        </button>
       </p>
       <form @submit.prevent="submitReturnArchive">
         <label
@@ -1456,36 +1457,12 @@ onBeforeUnmount(() => {
             :disabled="submittingReturnArchive || locked"
           >
             <option value="">请选择</option>
-            <option
-              value="LINK_REMOVED"
-            >
-              链接下架
-            </option>
-            <option
-              value="NO_INFRINGEMENT_INFORMATION"
-            >
-              无侵权信息
-            </option>
-            <option
-              value="NO_EVIDENCE"
-            >
-              不取证
-            </option>
-            <option
-              value="NOT_SHIPPED_REFUND_ONLY"
-            >
-              不发货-仅退款
-            </option>
-            <option
-              value="RECEIVED_KEEP"
-            >
-              收到货-不退货
-            </option>
-            <option
-              value="RECEIVED_RETURN_REFUND"
-            >
-              收到货-退货退款
-            </option>
+            <option value="LINK_REMOVED">链接下架</option>
+            <option value="NO_INFRINGEMENT_INFORMATION">无侵权信息</option>
+            <option value="NO_EVIDENCE">不取证</option>
+            <option value="NOT_SHIPPED_REFUND_ONLY">不发货-仅退款</option>
+            <option value="RECEIVED_KEEP">收到货-不退货</option>
+            <option value="RECEIVED_RETURN_REFUND">收到货-退货退款</option>
           </select>
           <small
             v-if="

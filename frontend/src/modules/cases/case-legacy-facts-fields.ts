@@ -70,7 +70,11 @@ export const caseLegacyFactFields: Readonly<
     date('pleadingsLawyerOn', '律师交起诉状日'),
     date('prepayOn', '预交费日期'),
     date('courtFeeOn', '诉讼费日期'),
-    select('customerSettlement', '客户结算进度', legacyCustomerSettlementLabels),
+    select(
+      'customerSettlement',
+      '客户结算进度',
+      legacyCustomerSettlementLabels,
+    ),
     note('customerSettleNote', '客户结算备注'),
     select('lawyerSettlement', '律师结算进度', legacyLawyerSettlementLabels),
     note('lawyerSettleNote', '律师结算备注'),
@@ -153,8 +157,6 @@ export const caseLegacyFactFields: Readonly<
   ],
 };
 
-export function caseLegacyFactKeys(
-  section: CaseLegacyFactsSection,
-): string[] {
+export function caseLegacyFactKeys(section: CaseLegacyFactsSection): string[] {
   return caseLegacyFactFields[section].map((field) => field.key);
 }

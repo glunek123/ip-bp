@@ -902,7 +902,9 @@ onBeforeUnmount(() => {
             <div>
               <dt>合作期限</dt>
               <dd>
-                {{ data.agreement.currentVersion.effectiveFrom || '起始日未知' }}
+                {{
+                  data.agreement.currentVersion.effectiveFrom || '起始日未知'
+                }}
                 至
                 {{ data.agreement.currentVersion.effectiveTo || '未填截止日' }}
               </dd>

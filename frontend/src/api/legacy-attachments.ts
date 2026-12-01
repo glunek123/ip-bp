@@ -1,10 +1,7 @@
 import { getJson, requestJson, type RequestOptions } from './http';
 
 export type LegacyAttachmentOwnerType =
-  | 'CASE'
-  | 'NOTARY_MATTER'
-  | 'LEAD'
-  | 'CUSTOMER';
+  'CASE' | 'NOTARY_MATTER' | 'LEAD' | 'CUSTOMER';
 
 export type LegacyAttachmentItem = {
   id: string;

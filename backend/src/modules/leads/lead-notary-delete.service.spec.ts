@@ -141,11 +141,9 @@ describe('LeadNotaryDeleteService', () => {
   it('blocks external accounts', async () => {
     const f = fixture();
     await expect(
-      f.service.removeLead(
-        { ...actor, clientCustomerId: 'c1' },
-        'lead-1',
-        { reason: 'test' },
-      ),
+      f.service.removeLead({ ...actor, clientCustomerId: 'c1' }, 'lead-1', {
+        reason: 'test',
+      }),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 });

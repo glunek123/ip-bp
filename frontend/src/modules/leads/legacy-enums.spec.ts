@@ -16,7 +16,10 @@ describe('legacyEnumOptions', () => {
   });
 
   it('keeps a migrated free-text value as the first fallback option', () => {
-    const options = legacyEnumOptions(legacyNotarizationPlatformLabels, '法信云');
+    const options = legacyEnumOptions(
+      legacyNotarizationPlatformLabels,
+      '法信云',
+    );
     expect(options[0]).toEqual({ value: '', label: '未登记' });
     expect(options[1]).toEqual({ value: '法信云', label: '法信云' });
     expect(options).toHaveLength(6);

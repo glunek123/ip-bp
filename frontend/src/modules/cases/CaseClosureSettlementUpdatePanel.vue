@@ -650,7 +650,8 @@ async function submit(draft: Draft, recovery = false) {
   if (
     retained &&
     (retained.version !== w.caseVersion ||
-      retained.draft.expectedClosureVersionId !== (w.closure?.versionId ?? null))
+      retained.draft.expectedClosureVersionId !==
+        (w.closure?.versionId ?? null))
   ) {
     preparation.value = retained;
     retained.unknown = true;

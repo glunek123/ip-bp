@@ -9,11 +9,7 @@ import { ActorContext } from '../../access-control/actor-context';
 import { DatabaseService } from '../../database/database.service';
 
 export type DeletionAuditEntityType =
-  | 'CASE'
-  | 'LEAD'
-  | 'NOTARY_MATTER'
-  | 'CUSTOMER'
-  | 'LEGACY_ATTACHMENT';
+  'CASE' | 'LEAD' | 'NOTARY_MATTER' | 'CUSTOMER' | 'LEGACY_ATTACHMENT';
 
 export type DeletionAuditRecord = {
   entityType: DeletionAuditEntityType;
@@ -102,7 +98,10 @@ export class DeletionAuditService {
       throw error;
     }
     const page = Math.max(1, Math.trunc(query.page ?? 1));
-    const pageSize = Math.min(100, Math.max(1, Math.trunc(query.pageSize ?? 20)));
+    const pageSize = Math.min(
+      100,
+      Math.max(1, Math.trunc(query.pageSize ?? 20)),
+    );
     const where: Prisma.DeletionAuditLogWhereInput = {
       departmentId: actor.departmentId,
       ...(query.entityType ? { entityType: query.entityType } : {}),
@@ -176,8 +175,7 @@ export class DeletionAuditService {
       ...new Set(assignments.map((item) => item.roleTemplate.name)),
     ].sort();
     return {
-      username:
-        account.localCredential?.username ?? account.externalSubject,
+      username: account.localCredential?.username ?? account.externalSubject,
       displayName: account.displayName,
       roles,
     };

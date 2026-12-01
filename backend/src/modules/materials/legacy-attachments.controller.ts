@@ -101,8 +101,9 @@ export class LegacyAttachmentsController {
     const disposition =
       download === '1' || download === 'true' ? 'attachment' : 'inline';
     const safeAsciiName =
-      target.filename.replace(/[\r\n"\\]/g, '_').replace(/[^\x20-\x7e]/g, '_') ||
-      'attachment';
+      target.filename
+        .replace(/[\r\n"\\]/g, '_')
+        .replace(/[^\x20-\x7e]/g, '_') || 'attachment';
     const encodedName = encodeURIComponent(target.filename);
     res.setHeader('Content-Type', contentType);
     res.setHeader(

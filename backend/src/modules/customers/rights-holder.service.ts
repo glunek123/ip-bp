@@ -402,7 +402,10 @@ export class RightsHolderService {
               },
               select: { id: true, unlinkedAt: true },
             });
-          if (concurrentlyLinked !== null && concurrentlyLinked.unlinkedAt == null)
+          if (
+            concurrentlyLinked !== null &&
+            concurrentlyLinked.unlinkedAt == null
+          )
             throw this.alreadyLinked();
           throw this.versionConflict();
         }

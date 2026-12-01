@@ -25,7 +25,11 @@ export class CaseMaterialService {
       throw new NotFoundException({ code: 'NOT_FOUND' });
     await this.database.material.update({
       where: { id: materialId },
-      data: { deletedAt: new Date(), status: 'DELETED', version: { increment: 1 } },
+      data: {
+        deletedAt: new Date(),
+        status: 'DELETED',
+        version: { increment: 1 },
+      },
     });
     return { removed: true };
   }

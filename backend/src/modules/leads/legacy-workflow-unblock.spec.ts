@@ -56,16 +56,24 @@ describe('Migrated in-progress Leads and NotaryMatters workflows', () => {
     };
     expect(isLegacyBackfillMatter(base)).toBe(true);
 
-    const waitingUnbox = await notaryDisplayCapabilities(access as never, actor, {
-      ...base,
-      stage: 'WAITING_UNBOX',
-    });
+    const waitingUnbox = await notaryDisplayCapabilities(
+      access as never,
+      actor,
+      {
+        ...base,
+        stage: 'WAITING_UNBOX',
+      },
+    );
     expect(waitingUnbox.recordOpening).toBe(true);
 
-    const unboxReview = await notaryDisplayCapabilities(access as never, actor, {
-      ...base,
-      stage: 'UNBOX_REVIEW',
-    });
+    const unboxReview = await notaryDisplayCapabilities(
+      access as never,
+      actor,
+      {
+        ...base,
+        stage: 'UNBOX_REVIEW',
+      },
+    );
     expect(unboxReview.reviewOpening).toBe(true);
 
     const issuanceDecision = await notaryDisplayCapabilities(
@@ -75,10 +83,14 @@ describe('Migrated in-progress Leads and NotaryMatters workflows', () => {
     );
     expect(issuanceDecision.decideIssuance).toBe(true);
 
-    const waitingCert = await notaryDisplayCapabilities(access as never, actor, {
-      ...base,
-      stage: 'WAITING_CERTIFICATE',
-    });
+    const waitingCert = await notaryDisplayCapabilities(
+      access as never,
+      actor,
+      {
+        ...base,
+        stage: 'WAITING_CERTIFICATE',
+      },
+    );
     expect(waitingCert.proxyIssueCertificate).toBe(true);
 
     const waitingReturn = await notaryDisplayCapabilities(
@@ -134,7 +146,9 @@ describe('Migrated in-progress Leads and NotaryMatters workflows', () => {
       },
     };
     const db = {
-      $transaction: jest.fn(async (run: (client: unknown) => unknown) => run(tx)),
+      $transaction: jest.fn(async (run: (client: unknown) => unknown) =>
+        run(tx),
+      ),
     };
     const access = {
       authorizeLead: jest.fn().mockResolvedValue(undefined),
@@ -231,7 +245,9 @@ describe('Migrated in-progress Leads and NotaryMatters workflows', () => {
       businessNumber: { findFirst: jest.fn() },
     };
     const db = {
-      $transaction: jest.fn(async (run: (client: unknown) => unknown) => run(tx)),
+      $transaction: jest.fn(async (run: (client: unknown) => unknown) =>
+        run(tx),
+      ),
     };
     const materials = {
       listCurrentReferenceVersionIds: jest.fn().mockResolvedValue([]),

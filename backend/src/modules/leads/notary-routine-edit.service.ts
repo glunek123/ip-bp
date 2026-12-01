@@ -170,7 +170,11 @@ export class NotaryRoutineEditService {
                 },
               });
             }
-            if (dto.remark !== undefined && matter.sourceLeadId && tx.lead?.update) {
+            if (
+              dto.remark !== undefined &&
+              matter.sourceLeadId &&
+              tx.lead?.update
+            ) {
               await tx.lead.update({
                 where: { id: matter.sourceLeadId },
                 data: { remark: normalizeTrimmedText(dto.remark) },

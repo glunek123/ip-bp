@@ -479,9 +479,9 @@ it('matches with the already assigned lawyer instead of asking to pick another',
   expect(current!.textContent).toContain('律师甲');
   expect(current!.textContent).toContain('甲律师事务所');
   // 已指派时不再要求运营挑人：直接给出「完成匹配」。
-  const submit = Array.from(
-    document.body.querySelectorAll('button'),
-  ).find((button) => button.textContent?.trim() === '完成匹配');
+  const submit = Array.from(document.body.querySelectorAll('button')).find(
+    (button) => button.textContent?.trim() === '完成匹配',
+  );
   expect(submit).toBeDefined();
 });
 
