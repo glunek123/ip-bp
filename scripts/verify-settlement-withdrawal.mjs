@@ -28,8 +28,13 @@ const { PermissionAction } = require('./dist/generated/prisma/enums.js');
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error('DATABASE_URL is required');
-if (!/127\.0\.0\.1|localhost/.test(url))
-  throw new Error('Refusing to run outside a local isolated database');
+if (
+  !/127\.0\.0\.1|localhost/.test(url) &&
+  process.env.WITHDRAWAL_VERIFY_ALLOW_REMOTE !== '1'
+)
+  throw new Error(
+    'Refusing to run outside a local isolated database; set WITHDRAWAL_VERIFY_ALLOW_REMOTE=1 to run against a named UAT database',
+  );
 
 const database = new PrismaClient({
   adapter: new PrismaPg({ connectionString: url, max: 5 }),
