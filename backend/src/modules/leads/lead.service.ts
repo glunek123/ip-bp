@@ -1717,11 +1717,11 @@ export class LeadService {
               Object.keys(product).some(
                 (key) =>
                   !csvProductKeys.has(key) &&
-                  !(key === 'id' && product.id === undefined) &&
-                  !(
-                    key === 'screenshotContentVersionIds' &&
-                    product.screenshotContentVersionIds === undefined
-                  ),
+                  // DTO 转换后未提供的可选字段会以 undefined 出现在对象里，
+                  // 那是「没填」而不是「填了不允许的字段」，一律放行；
+                  // 一旦带上真实值，仍按 CSV 白名单拒绝。
+                  (product as unknown as Record<string, unknown>)[key] !==
+                    undefined,
               ),
           ) ||
           (item.remoteScreenshots !== undefined &&
