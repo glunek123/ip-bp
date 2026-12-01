@@ -1,5 +1,4 @@
 <script setup lang="ts">
-
 import FieldValue from '../../components/FieldValue.vue';
 import {
   ElDropdown,
@@ -105,10 +104,7 @@ const legacyAttachments = ref<LegacyAttachmentItem[]>([]);
 const tortAttachmentsByLegacyId = computed(() => {
   const map = new Map<string, LegacyAttachmentItem[]>();
   for (const item of legacyAttachments.value) {
-    if (
-      item.categoryCode !== 'CASE_TORT_TORT_FILE' ||
-      !item.legacyOwnerId
-    )
+    if (item.categoryCode !== 'CASE_TORT_TORT_FILE' || !item.legacyOwnerId)
       continue;
     const list = map.get(item.legacyOwnerId);
     if (list) list.push(item);
@@ -128,7 +124,8 @@ const hasProcurementColumns = computed(() =>
       Boolean(product.exhibitShelf) ||
       Boolean(product.exhibitOutbound) ||
       (product.returnAmount !== null && product.returnAmount !== undefined) ||
-      (product.returnShipping !== null && product.returnShipping !== undefined) ||
+      (product.returnShipping !== null &&
+        product.returnShipping !== undefined) ||
       Boolean(product.tortNotes),
   ),
 );
@@ -371,7 +368,8 @@ async function submitSampleRefund(): Promise<void> {
 
 /** 打开编辑时预填当前退款金额，便于直接改值。 */
 function toggleSampleRefund(): void {
-  if (!refundOpen.value) refundAmount.value = sampleRefund.value?.refundAmount ?? '';
+  if (!refundOpen.value)
+    refundAmount.value = sampleRefund.value?.refundAmount ?? '';
   refundOpen.value = !refundOpen.value;
 }
 
@@ -718,7 +716,10 @@ async function loadNotaryOffices(): Promise<void> {
 }
 
 const legacyNotarizationTypeOptions = computed(() =>
-  legacyEnumOptions(legacyNotarizationTypeLabels, legacyForm.value.notarizationType),
+  legacyEnumOptions(
+    legacyNotarizationTypeLabels,
+    legacyForm.value.notarizationType,
+  ),
 );
 const legacyNotarizationPlatformOptions = computed(() =>
   legacyEnumOptions(
@@ -929,7 +930,9 @@ async function saveLegacyFields() {
               :key="entry.key"
               class="case-workspace-glance__cell"
             >
-              <span class="case-workspace-glance__label">{{ entry.label }}</span>
+              <span class="case-workspace-glance__label">{{
+                entry.label
+              }}</span>
               <span
                 class="case-workspace-glance__value"
                 :class="{ 'field-value--empty': isEmptyDisplay(entry.value) }"
@@ -992,7 +995,9 @@ async function saveLegacyFields() {
           </ElDropdown>
         </div>
         <div class="notary-head-links" data-test="notary-workflow">
-          <span class="notary-head-links__text">{{ workflowGuidance.text }}</span>
+          <span class="notary-head-links__text">{{
+            workflowGuidance.text
+          }}</span>
           <RouterLink
             v-if="workflowGuidance.anchor"
             class="button-link"
@@ -1039,168 +1044,324 @@ async function saveLegacyFields() {
           class="demo-card demo-card--pad notary-fact-card"
           data-test="notary-source-facts"
         >
-        <section
-          v-if="matter.legacyNotarization"
-          class="demo-card demo-card--pad"
-        >
-          <div class="lead-card-heading">
-            <h2 class="form-section-title">公证与寄件信息</h2>
-            <ElButton
-              data-test="edit-notary-legacy"
-              :disabled="legacySaving"
-              @click="toggleLegacyEditor"
-              >{{ legacyEditing ? '取消编辑' : '编辑' }}</ElButton
-            >
-          </div>
-          <dl v-if="!legacyEditing" class="demo-detail-grid notary-facts-grid">
-            <div><dt>公证类型</dt><dd>
-                {{
-                  matter.legacyNotarization.type
-                    ? (legacyNotarizationTypeLabels[
-                        matter.legacyNotarization.type
-                      ] ?? matter.legacyNotarization.type)
-                    : '—'
-                }}
-              </dd></div>
-            <div><dt>公证平台</dt><dd>
-                {{
-                  matter.legacyNotarization.platform
-                    ? (legacyNotarizationPlatformLabels[
-                        matter.legacyNotarization.platform
-                      ] ?? matter.legacyNotarization.platform)
-                    : '—'
-                }}
-              </dd></div>
-            <div><dt>公证书号</dt><dd class="mono"><FieldValue :value="matter.legacyNotarization.number || '—'" /></dd></div>
-            <div><dt>公证处</dt><dd><FieldValue :value="matter.legacyNotarization.office || '—'" /></dd></div>
-            <div><dt>材料上传日</dt><dd class="mono"><FieldValue :value="matter.legacyNotarization.uploadOn || '—'" /></dd></div>
-            <div><dt>取证开箱日</dt><dd class="mono"><FieldValue :value="matter.legacyNotarization.openOn || '—'" /></dd></div>
-            <div><dt>取证确认日</dt><dd class="mono"><FieldValue :value="matter.legacyNotarization.confirmOn || '—'" /></dd></div>
-            <div><dt>取证审核日</dt><dd class="mono"><FieldValue :value="matter.legacyNotarization.approveOn || '—'" /></dd></div>
-            <div><dt>出证日期</dt><dd class="mono"><FieldValue :value="matter.legacyNotarization.issueOn || '—'" /></dd></div>
-            <div><dt>寄件人</dt><dd><FieldValue :value="matter.legacyNotarization.senderName || '—'" /></dd></div>
-            <div><dt>寄件电话</dt><dd class="mono"><FieldValue :value="matter.legacyNotarization.senderPhone || '—'" /></dd></div>
-            <div><dt>寄件快递单号</dt><dd class="mono"><FieldValue :value="matter.legacyNotarization.senderTracking || '—'" /></dd></div>
-            <div class="detail-grid__wide"><dt>寄件地址</dt><dd><FieldValue :value="matter.legacyNotarization.senderAddress || '—'" /></dd></div>
-            <div class="detail-grid__wide"><dt>取证审核意见</dt><dd>
-                {{
-                  translateLegacy(
-                    legacyForensicsCheckOpinionLabels,
-                    matter.legacyNotarization.checkOpinion,
-                  ) || '未填写'
-                }}
-              </dd></div>
-            <div class="detail-grid__wide"><dt>审核备注</dt><dd>
-                {{ matter.legacyNotarization.checkNote || '未填写' }}
-              </dd></div>
-            <div><dt>取证审核结论</dt><dd>
-                {{
-                  translateLegacy(
-                    legacyForensicsCheckResultLabels,
-                    matter.legacyNotarization.checkResult,
-                  ) || '未填写'
-                }}
-              </dd></div>
-            <div class="detail-grid__wide"><dt>取证审核说明</dt><dd>
-                {{ matter.legacyNotarization.checkInfo || '未填写' }}
-              </dd></div>
-          </dl>
-          <div
-            v-if="legacyEditing"
-            class="legacy-edit-grid"
-            data-test="notary-legacy-inline"
+          <section
+            v-if="matter.legacyNotarization"
+            class="demo-card demo-card--pad"
           >
-                        <label
-                          >公证类型
-                          <select v-model="legacyForm.notarizationType" data-test="legacy-notarization-type">
-                            <option
-                              v-for="option in legacyNotarizationTypeOptions"
-                              :key="option.value"
-                              :value="option.value"
-                            >
-                              {{ option.label }}
-                            </option>
-                          </select></label
-                        >
-                        <label
-                          >公证平台
-                          <select
-                            v-model="legacyForm.notarizationPlatform"
-                            data-test="legacy-notarization-platform"
-                          >
-                            <option
-                              v-for="option in legacyNotarizationPlatformOptions"
-                              :key="option.value"
-                              :value="option.value"
-                            >
-                              {{ option.label }}
-                            </option>
-                          </select></label
-                        >
-                        <label>公证书号<input v-model="legacyForm.notarizationNumber" maxlength="200" /></label>
-                        <label
-                          >公证处
-                          <select v-model="legacyForm.notaryOffice" data-test="legacy-notary-office">
-                            <option
-                              v-for="option in notaryOfficeOptions"
-                              :key="option.value"
-                              :value="option.value"
-                            >
-                              {{ option.label }}
-                            </option>
-                          </select></label
-                        >
-                        <label>材料上传日<input v-model="legacyForm.uploadOn" type="date" /></label>
-                        <label>取证开箱日<input v-model="legacyForm.forensicsOpenOn" type="date" /></label>
-                        <label>取证确认日<input v-model="legacyForm.forensicsConfirmOn" type="date" /></label>
-                        <label>取证审核日<input v-model="legacyForm.forensicsApproveOn" type="date" /></label>
-                        <label>出证日期<input v-model="legacyForm.forensicsIssueOn" type="date" /></label>
-                        <label>寄件人<input v-model="legacyForm.senderName" maxlength="100" /></label>
-                        <label>寄件电话<input v-model="legacyForm.senderPhone" maxlength="100" /></label>
-                        <label>寄件单号<input v-model="legacyForm.senderTracking" maxlength="200" /></label>
-                        <label>寄件地址<input v-model="legacyForm.senderAddress" maxlength="500" /></label>
-                        <label
-                          >取证审核意见
-                          <select v-model="legacyForm.checkOpinion" data-test="legacy-check-opinion">
-                            <option
-                              v-for="option in legacyCheckOpinionOptions"
-                              :key="option.value"
-                              :value="option.value"
-                            >
-                              {{ option.label }}
-                            </option>
-                          </select></label
-                        >
-                        <label>审核备注<input v-model="legacyForm.checkNote" maxlength="1000" /></label>
-                        <label
-                          >取证审核结论
-                          <select v-model="legacyForm.checkResult" data-test="legacy-check-result">
-                            <option
-                              v-for="option in legacyCheckResultOptions"
-                              :key="option.value"
-                              :value="option.value"
-                            >
-                              {{ option.label }}
-                            </option>
-                          </select></label
-                        >
-                        <label>取证审核说明<input v-model="legacyForm.checkInfo" maxlength="1000" /></label>
-          </div>
-          <p v-if="legacyError" class="submit-error" role="alert">{{ legacyError }}</p>
-          <div v-if="legacyEditing" class="legacy-inline-actions">
-            <ElButton
-              type="primary"
-              :disabled="legacySaving"
-              data-test="notary-legacy-save"
-              @click="saveLegacyFields"
-            >{{ legacySaving ? '保存中…' : '保存' }}</ElButton>
-            <ElButton
-              :disabled="legacySaving"
-              data-test="notary-legacy-cancel"
-              @click="legacyEditing = false"
-            >取消</ElButton>
-          </div>
-        </section>
+            <div class="lead-card-heading">
+              <h2 class="form-section-title">公证与寄件信息</h2>
+              <ElButton
+                data-test="edit-notary-legacy"
+                :disabled="legacySaving"
+                @click="toggleLegacyEditor"
+                >{{ legacyEditing ? '取消编辑' : '编辑' }}</ElButton
+              >
+            </div>
+            <dl
+              v-if="!legacyEditing"
+              class="demo-detail-grid notary-facts-grid"
+            >
+              <div>
+                <dt>公证类型</dt>
+                <dd>
+                  {{
+                    matter.legacyNotarization.type
+                      ? (legacyNotarizationTypeLabels[
+                          matter.legacyNotarization.type
+                        ] ?? matter.legacyNotarization.type)
+                      : '—'
+                  }}
+                </dd>
+              </div>
+              <div>
+                <dt>公证平台</dt>
+                <dd>
+                  {{
+                    matter.legacyNotarization.platform
+                      ? (legacyNotarizationPlatformLabels[
+                          matter.legacyNotarization.platform
+                        ] ?? matter.legacyNotarization.platform)
+                      : '—'
+                  }}
+                </dd>
+              </div>
+              <div>
+                <dt>公证书号</dt>
+                <dd class="mono">
+                  <FieldValue
+                    :value="matter.legacyNotarization.number || '—'"
+                  />
+                </dd>
+              </div>
+              <div>
+                <dt>公证处</dt>
+                <dd>
+                  <FieldValue
+                    :value="matter.legacyNotarization.office || '—'"
+                  />
+                </dd>
+              </div>
+              <div>
+                <dt>材料上传日</dt>
+                <dd class="mono">
+                  <FieldValue
+                    :value="matter.legacyNotarization.uploadOn || '—'"
+                  />
+                </dd>
+              </div>
+              <div>
+                <dt>取证开箱日</dt>
+                <dd class="mono">
+                  <FieldValue
+                    :value="matter.legacyNotarization.openOn || '—'"
+                  />
+                </dd>
+              </div>
+              <div>
+                <dt>取证确认日</dt>
+                <dd class="mono">
+                  <FieldValue
+                    :value="matter.legacyNotarization.confirmOn || '—'"
+                  />
+                </dd>
+              </div>
+              <div>
+                <dt>取证审核日</dt>
+                <dd class="mono">
+                  <FieldValue
+                    :value="matter.legacyNotarization.approveOn || '—'"
+                  />
+                </dd>
+              </div>
+              <div>
+                <dt>出证日期</dt>
+                <dd class="mono">
+                  <FieldValue
+                    :value="matter.legacyNotarization.issueOn || '—'"
+                  />
+                </dd>
+              </div>
+              <div>
+                <dt>寄件人</dt>
+                <dd>
+                  <FieldValue
+                    :value="matter.legacyNotarization.senderName || '—'"
+                  />
+                </dd>
+              </div>
+              <div>
+                <dt>寄件电话</dt>
+                <dd class="mono">
+                  <FieldValue
+                    :value="matter.legacyNotarization.senderPhone || '—'"
+                  />
+                </dd>
+              </div>
+              <div>
+                <dt>寄件快递单号</dt>
+                <dd class="mono">
+                  <FieldValue
+                    :value="matter.legacyNotarization.senderTracking || '—'"
+                  />
+                </dd>
+              </div>
+              <div class="detail-grid__wide">
+                <dt>寄件地址</dt>
+                <dd>
+                  <FieldValue
+                    :value="matter.legacyNotarization.senderAddress || '—'"
+                  />
+                </dd>
+              </div>
+              <div class="detail-grid__wide">
+                <dt>取证审核意见</dt>
+                <dd>
+                  {{
+                    translateLegacy(
+                      legacyForensicsCheckOpinionLabels,
+                      matter.legacyNotarization.checkOpinion,
+                    ) || '未填写'
+                  }}
+                </dd>
+              </div>
+              <div class="detail-grid__wide">
+                <dt>审核备注</dt>
+                <dd>
+                  {{ matter.legacyNotarization.checkNote || '未填写' }}
+                </dd>
+              </div>
+              <div>
+                <dt>取证审核结论</dt>
+                <dd>
+                  {{
+                    translateLegacy(
+                      legacyForensicsCheckResultLabels,
+                      matter.legacyNotarization.checkResult,
+                    ) || '未填写'
+                  }}
+                </dd>
+              </div>
+              <div class="detail-grid__wide">
+                <dt>取证审核说明</dt>
+                <dd>
+                  {{ matter.legacyNotarization.checkInfo || '未填写' }}
+                </dd>
+              </div>
+            </dl>
+            <div
+              v-if="legacyEditing"
+              class="legacy-edit-grid"
+              data-test="notary-legacy-inline"
+            >
+              <label
+                >公证类型
+                <select
+                  v-model="legacyForm.notarizationType"
+                  data-test="legacy-notarization-type"
+                >
+                  <option
+                    v-for="option in legacyNotarizationTypeOptions"
+                    :key="option.value"
+                    :value="option.value"
+                  >
+                    {{ option.label }}
+                  </option>
+                </select></label
+              >
+              <label
+                >公证平台
+                <select
+                  v-model="legacyForm.notarizationPlatform"
+                  data-test="legacy-notarization-platform"
+                >
+                  <option
+                    v-for="option in legacyNotarizationPlatformOptions"
+                    :key="option.value"
+                    :value="option.value"
+                  >
+                    {{ option.label }}
+                  </option>
+                </select></label
+              >
+              <label
+                >公证书号<input
+                  v-model="legacyForm.notarizationNumber"
+                  maxlength="200"
+              /></label>
+              <label
+                >公证处
+                <select
+                  v-model="legacyForm.notaryOffice"
+                  data-test="legacy-notary-office"
+                >
+                  <option
+                    v-for="option in notaryOfficeOptions"
+                    :key="option.value"
+                    :value="option.value"
+                  >
+                    {{ option.label }}
+                  </option>
+                </select></label
+              >
+              <label
+                >材料上传日<input v-model="legacyForm.uploadOn" type="date"
+              /></label>
+              <label
+                >取证开箱日<input
+                  v-model="legacyForm.forensicsOpenOn"
+                  type="date"
+              /></label>
+              <label
+                >取证确认日<input
+                  v-model="legacyForm.forensicsConfirmOn"
+                  type="date"
+              /></label>
+              <label
+                >取证审核日<input
+                  v-model="legacyForm.forensicsApproveOn"
+                  type="date"
+              /></label>
+              <label
+                >出证日期<input
+                  v-model="legacyForm.forensicsIssueOn"
+                  type="date"
+              /></label>
+              <label
+                >寄件人<input v-model="legacyForm.senderName" maxlength="100"
+              /></label>
+              <label
+                >寄件电话<input
+                  v-model="legacyForm.senderPhone"
+                  maxlength="100"
+              /></label>
+              <label
+                >寄件单号<input
+                  v-model="legacyForm.senderTracking"
+                  maxlength="200"
+              /></label>
+              <label
+                >寄件地址<input
+                  v-model="legacyForm.senderAddress"
+                  maxlength="500"
+              /></label>
+              <label
+                >取证审核意见
+                <select
+                  v-model="legacyForm.checkOpinion"
+                  data-test="legacy-check-opinion"
+                >
+                  <option
+                    v-for="option in legacyCheckOpinionOptions"
+                    :key="option.value"
+                    :value="option.value"
+                  >
+                    {{ option.label }}
+                  </option>
+                </select></label
+              >
+              <label
+                >审核备注<input v-model="legacyForm.checkNote" maxlength="1000"
+              /></label>
+              <label
+                >取证审核结论
+                <select
+                  v-model="legacyForm.checkResult"
+                  data-test="legacy-check-result"
+                >
+                  <option
+                    v-for="option in legacyCheckResultOptions"
+                    :key="option.value"
+                    :value="option.value"
+                  >
+                    {{ option.label }}
+                  </option>
+                </select></label
+              >
+              <label
+                >取证审核说明<input
+                  v-model="legacyForm.checkInfo"
+                  maxlength="1000"
+              /></label>
+            </div>
+            <p v-if="legacyError" class="submit-error" role="alert">
+              {{ legacyError }}
+            </p>
+            <div v-if="legacyEditing" class="legacy-inline-actions">
+              <ElButton
+                type="primary"
+                :disabled="legacySaving"
+                data-test="notary-legacy-save"
+                @click="saveLegacyFields"
+                >{{ legacySaving ? '保存中…' : '保存' }}</ElButton
+              >
+              <ElButton
+                :disabled="legacySaving"
+                data-test="notary-legacy-cancel"
+                @click="legacyEditing = false"
+                >取消</ElButton
+              >
+            </div>
+          </section>
           <h2 class="form-section-title">来源线索事实</h2>
           <p
             v-if="matter.detailFacts.source.snapshotState === 'UNKNOWN_LEGACY'"
@@ -1223,9 +1384,7 @@ async function saveLegacyFields() {
               <dd>
                 {{
                   matter.detailFacts.source.source
-                    ? ((
-                        leadSourceLabels as Record<string, string>
-                      )[matter.detailFacts.source.source] ??
+                    ? (leadSourceLabels[matter.detailFacts.source.source] ??
                       matter.detailFacts.source.source)
                     : '未记录'
                 }}
@@ -1417,7 +1576,9 @@ async function saveLegacyFields() {
             </div>
             <div>
               <dt>取证日期</dt>
-              <dd class="mono"><FieldValue :value="matter.evidenceAt ?? '—'" /></dd>
+              <dd class="mono">
+                <FieldValue :value="matter.evidenceAt ?? '—'" />
+              </dd>
             </div>
             <div>
               <dt>开箱照片</dt>
@@ -1910,7 +2071,8 @@ async function saveLegacyFields() {
                     <ProductLegacyAttachmentsCell
                       v-if="product.legacyTortId"
                       :items="
-                        tortAttachmentsByLegacyId.get(product.legacyTortId) ?? []
+                        tortAttachmentsByLegacyId.get(product.legacyTortId) ??
+                        []
                       "
                     />
                     <span v-else class="field-help">—</span>
@@ -2001,7 +2163,8 @@ async function saveLegacyFields() {
     data-test="notary-delete-dialog"
   >
     <p>
-      确定删除公证批次 <strong>{{ matter?.businessNo }}</strong>？
+      确定删除公证批次 <strong>{{ matter?.businessNo }}</strong
+      >？
     </p>
     <p class="field-help">
       已产生案件、费用或实物证物的公证批次不可直接删除；删除操作与原因会永久写入删除留痕。
@@ -2015,9 +2178,13 @@ async function saveLegacyFields() {
       data-test="notary-delete-reason"
       placeholder="请填写删除原因（1 至 500 字）"
     />
-    <p v-if="removeError" role="alert" class="submit-error">{{ removeError }}</p>
+    <p v-if="removeError" role="alert" class="submit-error">
+      {{ removeError }}
+    </p>
     <template #footer>
-      <ElButton :disabled="removeBusy" @click="removeOpen = false">取消</ElButton>
+      <ElButton :disabled="removeBusy" @click="removeOpen = false"
+        >取消</ElButton
+      >
       <ElButton
         type="danger"
         :loading="removeBusy"
