@@ -294,20 +294,52 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-it('shows the case-local refund registration entry after the ordinary case read succeeds', async () => {
-  expect(wrapper!.find('[data-test="case-litigation-refunds"]').exists()).toBe(
-    true,
-  );
-  expect(wrapper!.get('[data-test="refund-register-open"]').text()).toBe(
-    '登记退费事项',
-  );
+it('drops the execution followup block when the case has nothing to follow up', async () => {
+  api.getCase.mockResolvedValue({
+    ...structuredClone(detail),
+    stage: 'WAITING_COMPLAINT',
+    version: 4,
+    executionFiling: null,
+    executionFilingFollowups: {
+      filingId: null,
+      canRecordFeedback: false,
+      canSubmitSupplement: false,
+      feedbacks: [],
+      supplements: [],
+    },
+  });
+  await clickMoreAction(wrapper!, 'case-refresh');
+  await flushPromises();
+  // 没有可办动作、历史或待恢复请求时不占版面。
+  expect(
+    wrapper!.find('[data-test="execution-filing-followup-panel"]').exists(),
+  ).toBe(false);
+});
+
+it('keeps the refund entry in the more menu with a usable refund panel', async () => {
+  // 有可登记来源时退费面板照常展示，入口同时收进「更多操作」。
+  const refundPanel = wrapper!.find('[data-test="case-litigation-refunds"]');
+  expect(refundPanel.exists()).toBe(true);
+  expect(refundPanel.isVisible()).toBe(true);
+  await openMoreActions(wrapper!);
+  const entry = wrapper!.find('[data-test="case-refund-entry"]');
+  expect(entry.exists()).toBe(true);
+  expect(entry.text()).toBe('诉讼退费');
+  // 初次读取仍然发生（保留来源与原请求恢复）。
+  expect(refundWorkspaceRead).toHaveBeenCalledWith('case-1');
   expect(
     wrapper!.getComponent(CaseDetailsSections).props('refundWorkspace'),
   ).toMatchObject({
     caseId: 'case-1',
     inventoryVersionId: null,
   });
-  expect(refundWorkspaceRead).toHaveBeenCalledWith('case-1');
+
+  // 从「更多操作」展开后显示退费登记入口。
+  await entry.trigger('click');
+  await flushPromises();
+  expect(wrapper!.find('[data-test="case-litigation-refunds"]').exists()).toBe(
+    true,
+  );
 });
 
 it('keeps the supplement recovery actor stable while the authorization context advances', async () => {
@@ -341,11 +373,18 @@ it('keeps the case-series resource discoverable from a readable case detail', as
 });
 
 it('opens the evidence source editor for the case shown in the detail page', async () => {
+  // 证物入口收进「更多操作」，不再单独占一张底部卡片。
+  expect(wrapper!.find('[data-test="case-evidence-entry"]').exists()).toBe(
+    false,
+  );
+  await openMoreActions(wrapper!);
   const entry = wrapper!.get('[data-test="open-case-evidence-entry"]');
-  const href = new URL(entry.attributes('href')!, 'http://local');
-  expect(href.pathname).toBe('/evidence');
-  expect(href.searchParams.get('entrySourceKind')).toBe('CASE');
-  expect(href.searchParams.get('entrySourceId')).toBe(detail.id);
+  expect(entry.text()).toBe('登记或编辑证物');
+  await entry.trigger('click');
+  await flushPromises();
+  expect(router.currentRoute.value.path).toBe('/evidence');
+  expect(router.currentRoute.value.query.entrySourceKind).toBe('CASE');
+  expect(router.currentRoute.value.query.entrySourceId).toBe(detail.id);
 });
 
 it('does not expose the retired early-archive action even with a legacy capability', async () => {

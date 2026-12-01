@@ -27,6 +27,7 @@ import CasePreservationDialog from './CasePreservationDialog.vue';
 
 import {
   computed,
+  nextTick,
   onActivated,
   onBeforeUnmount,
   onDeactivated,
@@ -277,6 +278,28 @@ let routineReadGeneration = 0;
 // 承办律师指派能力：只在可补指派的案件上向服务端确认，未授权时不渲染入口。
 // 待匹配阶段由「匹配律师」表单承担（那里同时落结算约定），不另开指派入口。
 const lawyerAssignable = ref<{ caseVersion: number } | null>(null);
+/** 诉讼退费：有来源、历史或可登记时才占版面，否则由「更多操作」按需展开。 */
+const refundExpanded = ref(false);
+/** 执行申请后续资料：有可办动作、历史或待恢复请求时才占版面。 */
+const executionFollowupHasContent = computed(() => {
+  const followups = item.value?.executionFilingFollowups;
+  if (!followups) return false;
+  return (
+    followups.canRecordFeedback === true ||
+    followups.canSubmitSupplement === true ||
+    followups.feedbacks.length > 0 ||
+    followups.supplements.length > 0
+  );
+});
+const refundHasContent = computed(() => {
+  const workspace = refundWorkspace.value;
+  if (!workspace) return false;
+  return (
+    workspace.canRecord === true ||
+    workspace.sources.length > 0 ||
+    workspace.items.length > 0
+  );
+});
 let lawyerAssignGeneration = 0;
 const additionalActions = ref<{
   canLeave: () => boolean;
@@ -871,6 +894,22 @@ async function onWorkspaceCommand(command: string): Promise<void> {
   }
   if (command === 'handling-groups') {
     await router.push(handlingGroupsTo.value);
+    return;
+  }
+  if (command === 'evidence') {
+    await router.push({
+      path: '/evidence',
+      query: { entrySourceKind: 'CASE', entrySourceId: item.value?.id },
+    });
+    return;
+  }
+  if (command === 'litigation-refund') {
+    refundExpanded.value = true;
+    await nextTick();
+    const panel = globalThis.document?.querySelector(
+      '[data-test="case-litigation-refunds"]',
+    ) as { scrollIntoView?: (options: unknown) => void } | null;
+    panel?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
     return;
   }
   if (command.startsWith('recover:')) {
@@ -3346,6 +3385,19 @@ onBeforeUnmount(() => {
                   </ElDropdownItem>
                 </template>
                 <ElDropdownItem
+                  command="litigation-refund"
+                  divided
+                  data-test="case-refund-entry"
+                >
+                  诉讼退费
+                </ElDropdownItem>
+                <ElDropdownItem
+                  command="evidence"
+                  data-test="open-case-evidence-entry"
+                >
+                  登记或编辑证物
+                </ElDropdownItem>
+                <ElDropdownItem
                   command="handling-groups"
                   divided
                   data-test="case-handling-groups-entry"
@@ -4173,42 +4225,20 @@ onBeforeUnmount(() => {
             />
           </template>
         </CaseDetailsSections>
+        <CaseExecutionFilingFollowupPanel
+          v-if="executionFollowupHasContent"
+          :item="item"
+          :actor-key="identity"
+          @refresh="load"
+        />
         <CaseLitigationRefundPanel
           v-if="accessVerified && state === 'ready'"
+          v-show="refundHasContent || refundExpanded"
           :actor-key="secondInstanceActorKey"
           :case-id="item.id"
           :refresh-key="`${item.version}:${identity}:${detailSourcesRevision}`"
           @refresh="detailSourcesRevision += 1"
           @workspace-loaded="refundWorkspace = $event"
-        />
-        <section
-          class="demo-card demo-card--pad"
-          aria-label="案件证物台账"
-          data-test="case-evidence-entry"
-        >
-          <h2 class="form-section-title">案件证物台账</h2>
-          <p class="field-help">
-            从本案件详情录入或编辑证物。系统继续按证物台账权限和案件所属部门校验请求。
-          </p>
-          <RouterLink
-            :to="{
-              path: '/evidence',
-              query: { entrySourceKind: 'CASE', entrySourceId: item.id },
-            }"
-            data-test="open-case-evidence-entry"
-            >登记或编辑证物</RouterLink
-          >
-        </section>
-        <CaseExecutionFilingFollowupPanel
-          v-if="
-            item.executionFiling ||
-            item.executionFilingFollowups !== undefined ||
-            (item.origin?.kind === 'EXTERNAL_ENTRY' &&
-              item.stage === 'EXECUTING')
-          "
-          :item="item"
-          :actor-key="identity"
-          @refresh="load"
         />
       </template>
       <template #files>
