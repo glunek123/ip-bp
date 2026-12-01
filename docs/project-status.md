@@ -10,7 +10,8 @@
 - **顺带修复的既有回归**：测试模块未提供 `CaseMaterialService` 导致 `core-ld-openapi` 无法启动；错误日志把任意异常消息原样写入 `databaseMessage` 导致请求内容与凭据外泄——现仅数据库类错误留痕并做凭据脱敏。
 - **格式欠账已清零**（`c76ed7a3`）：仓库历史上从未做全量格式化，235 个已跟踪文件与 Prettier 规则漂移，`pnpm verify` 的 `format:check` 因此长期红、完整门禁无法跑通。现已对全部已跟踪文件执行格式化（140 个文件入库，纯排版、不改行为），并把不属于项目源码的 `.workbuddy` AI 私有目录加入 `.prettierignore`（它不受版本控制，永远无法被修好）。后端套件在格式化前后一致（4495/4501），前端 4043 项全绿。
 - **线索幂等回放修复**（`3e1e…` 系列，2026-12-01）：`94f0309b` 给线索产品补齐 12 个旧卡片字段（`orderStatus`／`orderTracking`／`returnAmount`／`returnShipping`／`tortNotes`／`exhibit*`／`order*`／`legacyTortId`）时，只改了详情组装，漏了幂等回执的快照与还原 → **同一创建意图重放时返回的对象与首次不一致**（少 12 个字段）。已修：create 回执快照写入这 12 个字段；回放对旧回执按 `null` 补齐，保证历史回执仍能回放；csv 回执按契约仍只存 8 个原始字段，但还原端兼容两种形态。
-- **完整门禁现状**：`pnpm verify` 首次一路跑通 `context:check:strict`、`spec:check`、`architecture:check`、`prepare:prisma`、`typecheck`、`lint`、`format:check`，最终停在 `test` 阶段。线索两个套件里，幂等回放丢字段的 6 项已修（后端 4500/4501 通过）；**仍剩 1 项**（`lead-csv-import.service.spec.ts` 的「真实 ValidationPipe 转换后接受合法请求」）：DTO 用 `forbidNonWhitelisted` 且给产品暴露了 `id`／`screenshotContentVersionIds`，而服务层校验要求这两个字段为空 → **DTO 契约与服务校验冲突**，属业务语义决策（以 DTO 为准放宽服务校验，或以服务为准收紧 DTO），未擅自改动。
+- **CSV 导入 DTO 管道修复**（`2026-12-01`）：产品 DTO 暴露了旧卡片字段后，经过真实 `ValidationPipe` 的请求会带着这些键（值为 `undefined`）进入服务层，被 CSV 导入的产品键白名单判成"未知字段"拒绝 → **凡是走 DTO 管道的 CSV 导入都会被拒**。已按"以 DTO 为准放宽服务层校验"处理：服务层只拒绝**带真实值**的键，未填的键一律放行；真正提供了产品 id 或截图的请求仍然被拒（既有断言全部保留，未改测试）。
+- **完整门禁现状**：`pnpm verify` 首次一路跑通 `context:check:strict`、`spec:check`、`architecture:check`、`prepare:prisma`、`typecheck`、`lint`、`format:check`，并最终在 `test` 阶段全绿：后端 **342 套件 / 4501 项全过**、前端 **4043 项全过**、`format:check` 通过。空环境迁移路径也已复验：`migrate deploy` 会在历史迁移 `20261127211000`（枚举大小写缺陷，已恢复原始内容）失败 → 需先 `migrate resolve --rolled-back` 再 `--applied` 标记跳过，随后剩余迁移（含 `20261201110000` 幂等补做删除留痕授权）全部执行成功。
 
 # 2026-11-30 提前结案金额输入简化
 
