@@ -12,7 +12,7 @@ FROM "role_grants" g
 CROSS JOIN (VALUES ('case.delete'::permission_action), ('deletion.audit.read'::permission_action))
   AS v(action)
 WHERE g.action = 'customer.delete'
-  AND g.scope = 'department'
+  AND g.scope = 'DEPARTMENT'
 ON CONFLICT ("role_template_id", "action", "scope") DO NOTHING;
 
 COMMIT;
