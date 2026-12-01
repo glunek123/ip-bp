@@ -2031,6 +2031,18 @@ export class LeadService {
       'unitPrice',
       'commentCount',
       'estimatedAmount',
+      'legacyTortId',
+      'tortNotes',
+      'orderSpecs',
+      'orderAmount',
+      'orderExpress',
+      'orderTracking',
+      'orderStatus',
+      'exhibitNumber',
+      'exhibitShelf',
+      'exhibitOutbound',
+      'returnAmount',
+      'returnShipping',
     ]);
     const items: unknown[] = [];
     for (const value of snapshot.items) {
@@ -2051,12 +2063,24 @@ export class LeadService {
           return null;
         const product = value as Record<string, unknown>;
         const actualKeys = Object.keys(product);
-        if (
-          actualKeys.length !== keys.size ||
-          actualKeys.some((key) => !keys.has(key))
-        )
-          return null;
-        products.push({ ...product, screenshotContentVersionIds: [] });
+        // 允许旧快照只有基础字段：缺的产品旧字段按 null 补齐。
+        if (actualKeys.some((key) => !keys.has(key))) return null;
+        products.push({
+          ...product,
+          screenshotContentVersionIds: [],
+          legacyTortId: product.legacyTortId ?? null,
+          tortNotes: product.tortNotes ?? null,
+          orderSpecs: product.orderSpecs ?? null,
+          orderAmount: product.orderAmount ?? null,
+          orderExpress: product.orderExpress ?? null,
+          orderTracking: product.orderTracking ?? null,
+          orderStatus: product.orderStatus ?? null,
+          exhibitNumber: product.exhibitNumber ?? null,
+          exhibitShelf: product.exhibitShelf ?? null,
+          exhibitOutbound: product.exhibitOutbound ?? null,
+          returnAmount: product.returnAmount ?? null,
+          returnShipping: product.returnShipping ?? null,
+        });
       }
       items.push({ ...entry, lead: { ...lead, products } });
     }
@@ -5057,6 +5081,19 @@ export class LeadService {
         commentCount: product.commentCount,
         estimatedAmount: product.estimatedAmount,
         screenshotContentVersionIds: [...product.screenshotContentVersionIds],
+        // 旧卡片的产品字段一并进快照，否则幂等回放会与首次返回不一致。
+        legacyTortId: product.legacyTortId ?? null,
+        tortNotes: product.tortNotes ?? null,
+        orderSpecs: product.orderSpecs ?? null,
+        orderAmount: product.orderAmount ?? null,
+        orderExpress: product.orderExpress ?? null,
+        orderTracking: product.orderTracking ?? null,
+        orderStatus: product.orderStatus ?? null,
+        exhibitNumber: product.exhibitNumber ?? null,
+        exhibitShelf: product.exhibitShelf ?? null,
+        exhibitOutbound: product.exhibitOutbound ?? null,
+        returnAmount: product.returnAmount ?? null,
+        returnShipping: product.returnShipping ?? null,
       })),
       leadScreenshotContentVersionIds: [
         ...response.leadScreenshotContentVersionIds,
@@ -5217,6 +5254,23 @@ export class LeadService {
       throw this.corruptReceipt();
     return {
       ...snapshot,
+      // 历史回执的快照里没有产品旧字段，这里补默认值，
+      // 既让回放与首次返回一致，也不让旧回执失效。
+      products: snapshot.products.map((product) => ({
+        ...product,
+        legacyTortId: product.legacyTortId ?? null,
+        tortNotes: product.tortNotes ?? null,
+        orderSpecs: product.orderSpecs ?? null,
+        orderAmount: product.orderAmount ?? null,
+        orderExpress: product.orderExpress ?? null,
+        orderTracking: product.orderTracking ?? null,
+        orderStatus: product.orderStatus ?? null,
+        exhibitNumber: product.exhibitNumber ?? null,
+        exhibitShelf: product.exhibitShelf ?? null,
+        exhibitOutbound: product.exhibitOutbound ?? null,
+        returnAmount: product.returnAmount ?? null,
+        returnShipping: product.returnShipping ?? null,
+      })),
       businessNo: current.businessNo,
       legacyClueSource: snapshot.legacyClueSource ?? null,
       legacyApprovedOn: snapshot.legacyApprovedOn ?? null,
