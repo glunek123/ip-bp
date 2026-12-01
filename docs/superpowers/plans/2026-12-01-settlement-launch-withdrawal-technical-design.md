@@ -160,3 +160,33 @@ S1→S2 与写接口解耦：先落读口径（无行为变化），再开写入
 
 1. **可撤回阶段**：仅「待归档、已归档」两种现有可发起阶段，还是也允许其它阶段？
 （以上三条已于 2026-12-01 确认：阶段与发起对称、实际收付不拦截只提示、权限归运营。）
+
+## 9. 实施记录（2026-12-01）
+
+**S1 迁移**（`e0e4c4c4` + `015558cb6` 修正）：
+
+- 新表 `settlement_launch_withdrawals`（13 列，含 `launch_id` 唯一约束与幂等唯一约束、案件侧索引、四个外键）；
+- 枚举 `permission_action` 新增 `settlement.launch.withdraw`（`ADD VALUE IF NOT EXISTS`）；
+- 迁移文件修正两处：枚举真实名是 `settlement_side`（不是 `SettlementSide`）；唯一索引名超过 PG 63 字符会被截断 → 改用 `settlement_launch_withdrawals_idem_key` / `..._case_idx` 短名；
+- 权限三处同步：`PermissionAction` 联合类型、Prisma 枚举、`actionMap`、`permission-catalog.ts`（新增「撤回结算发起」，DEPARTMENT scope），目录总数 111 → 118。
+
+**S2 读口径**（`e0e4c4c4`）：案内余额、账单可选行与生成账单事务、结算统计（总额／待入单／匹配 ID／合作方）统一用 `withdrawals: { none: {} }` 排除撤回行；明细列表仍展示撤回行并附 `withdrawn` / `withdrawalReason` / `withdrawnAt`。
+
+**验证**：本地隔离测试库手工执行迁移通过；UAT（`015558cb6`）执行迁移通过——表已建、`settlement.launch.withdraw` 枚举已加、服务 health 200。后端 settlements 350 项、access-control 172 项通过，`pnpm check:fast:prepared` 通过。
+
+### 过程中发现的既有缺陷（不属于本次改动，需单独立项）
+
+**空库从零部署必失败**：既有迁移 `20261127211000_grant_deletion_audit_permissions` 使用了小写 `'department'`，而 `permission_scope` 枚举值是大写 `DEPARTMENT`：
+
+```
+ERROR: invalid input value for enum permission_scope: "department"
+```
+
+该迁移已在 UAT 执行过，所以线上无感知；但任何**空环境**跑 `prisma migrate deploy` 都会卡在这里（P3009），本次本地测试库即被它拦住。
+
+修法需要用户在两条路径中选一条（都会改动已执行的迁移历史，需要一次运维动作）：
+
+1. **修正历史迁移文件**（把 `'department'` 改为 `'DEPARTMENT'`），然后在所有已应用环境执行 `UPDATE _prisma_migrations SET checksum = '<新值>' WHERE migration_name = '20261127211000_grant_deletion_audit_permissions'`；
+2. **保持历史不动**，新增一个补做授权的前向迁移，并在空环境用 `prisma migrate resolve --rolled-back 20261127211000_grant_deletion_audit_permissions` 跳过旧迁移（该迁移只是给已有角色模板复制授权，空环境无角色数据时跳过无影响）。
+
+另外，本次迁移在 UAT 首次执行失败后，是按 Prisma 官方流程把该条失败记录标记为 `rolled_back_at` 并同步 checksum 后重跑成功的——这属于失败迁移的正常恢复手段，已记录在此以免后续误判为“迁移被篡改”。
