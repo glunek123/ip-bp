@@ -16,6 +16,7 @@ export const internalAssignablePermissionActions = [
   'SETTLEMENT_READ',
   'SETTLEMENT_TERMS_UPDATE',
   'SETTLEMENT_LAUNCH',
+  'SETTLEMENT_LAUNCH_WITHDRAW',
   'SETTLEMENT_BILL_CREATE',
   'SETTLEMENT_BILL_CANCEL',
   'FEE_READ',
@@ -159,6 +160,11 @@ const catalog: PermissionCatalogItem[] = [
   {
     action: 'SETTLEMENT_LAUNCH',
     label: '发起案件结算',
+    scopes: ['DEPARTMENT'],
+  },
+  {
+    action: 'SETTLEMENT_LAUNCH_WITHDRAW',
+    label: '撤回结算发起',
     scopes: ['DEPARTMENT'],
   },
   {

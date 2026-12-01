@@ -20,6 +20,7 @@ const actionMap = {
   SETTLEMENT_READ: 'settlement.read',
   SETTLEMENT_TERMS_UPDATE: 'settlement.terms.update',
   SETTLEMENT_LAUNCH: 'settlement.launch',
+  SETTLEMENT_LAUNCH_WITHDRAW: 'settlement.launch.withdraw',
   SETTLEMENT_BILL_CREATE: 'settlement.bill.create',
   SETTLEMENT_BILL_CANCEL: 'settlement.bill.cancel',
   FEE_READ: 'fee.read',

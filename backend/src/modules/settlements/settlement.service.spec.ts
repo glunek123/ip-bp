@@ -748,6 +748,8 @@ describe('settlement center source selection and receipts', () => {
     expect(aggregate.mock.calls[0]![0].where).toEqual({
       departmentId: actor.departmentId,
       side: 'CUSTOMER',
+      // 统计口径排除已撤回的发起。
+      withdrawals: { none: {} },
     });
   });
   it('creates one bill with each actual payee and locks both cases in stable order', async () => {

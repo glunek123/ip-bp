@@ -140,6 +140,7 @@ enum PermissionAction {
   SETTLEMENT_READ @map("settlement.read")
   SETTLEMENT_TERMS_UPDATE @map("settlement.terms.update")
   SETTLEMENT_LAUNCH @map("settlement.launch")
+  SETTLEMENT_LAUNCH_WITHDRAW @map("settlement.launch.withdraw")
   SETTLEMENT_BILL_CREATE @map("settlement.bill.create")
   SETTLEMENT_BILL_CANCEL @map("settlement.bill.cancel")
   FEE_READ @map("fee.read")
@@ -750,6 +751,7 @@ model Team {
 
 model UserAccount {
   settlementLaunches CaseSettlementLaunch[] @relation("SettlementLaunchActor")
+  settlementLaunchWithdrawals SettlementLaunchWithdrawal[] @relation("SettlementLaunchWithdrawalActor")
   settlementBills SettlementBill[] @relation("SettlementBillActor")
   feeRecords FeeRecord[] @relation("FeeRecordActor")
   feeBatchReceipts FeeBatchReceipt[] @relation("FeeBatchReceiptActor")
@@ -929,6 +931,7 @@ model DepartmentMembership {
   caseHandlingGroupEvents CaseHandlingGroupEvent[]
   caseHandlingGroupReceipts CaseHandlingGroupReceipt[]
   settlementLaunches CaseSettlementLaunch[] @relation("SettlementLaunchInternalActor")
+  settlementLaunchWithdrawals SettlementLaunchWithdrawal[] @relation("SettlementLaunchWithdrawalInternalActor")
   settlementBills SettlementBill[] @relation("SettlementBillInternalActor")
   feeRecords FeeRecord[] @relation("FeeRecordInternalActor")
   earlyArchiveFacts CaseEarlyArchive[] @relation("EarlyArchiveInternalActor")
@@ -2361,6 +2364,7 @@ model Case {
   evidenceGroups EvidenceGroupVersion[]
   settlementTerms CaseSettlementTerms?
   settlementLaunches CaseSettlementLaunch[]
+  settlementLaunchWithdrawals SettlementLaunchWithdrawal[]
   feeRecords FeeRecord[]
   executionFeedbackVersions CaseExecutionFilingFeedback[]
   executionSupplementVersions CaseExecutionFilingSupplement[]
@@ -5382,6 +5386,7 @@ model CaseSettlementLaunch {
   lawyer LawyerProfile? @relation(fields: [lawyerId, departmentId], references: [id, departmentId], onDelete: Restrict, onUpdate: Restrict)
   bill SettlementBill? @relation("CurrentSettlementBill", fields: [billId, departmentId, side], references: [id, departmentId, side], onDelete: Restrict, onUpdate: Restrict)
   billItems SettlementBillItem[]
+  withdrawals SettlementLaunchWithdrawal[]
   actor UserAccount @relation("SettlementLaunchActor", fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "settlement_launch_actor_user_fk")
   actorMembership DepartmentMembership @relation("SettlementLaunchInternalActor", fields: [actorUserId, departmentId], references: [userId, departmentId], onDelete: Restrict, onUpdate: Restrict, map: "settlement_launch_actor_membership_fk")
   @@unique([caseId, side, nth])
@@ -5389,6 +5394,31 @@ model CaseSettlementLaunch {
   @@unique([id, departmentId, side])
   @@index([departmentId, side, launchDate, id])
   @@map("case_settlement_launches")
+}
+
+model SettlementLaunchWithdrawal {
+  id                 String        @id @default(uuid()) @db.Uuid
+  caseId             String        @map("case_id") @db.Uuid
+  departmentId       String        @map("department_id") @db.Uuid
+  side               SettlementSide
+  launchId           String        @map("launch_id") @db.Uuid
+  amount             Decimal       @db.Decimal(30, 2)
+  nth                Int
+  reason             String        @db.VarChar(500)
+  actorUserId        String        @map("actor_user_id") @db.Uuid
+  idempotencyKey     String        @map("idempotency_key") @db.VarChar(128)
+  requestFingerprint String        @map("request_fingerprint") @db.Char(64)
+  auditEventId       String        @unique @map("audit_event_id") @db.Uuid
+  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  case               Case          @relation(fields: [caseId, departmentId], references: [id, departmentId], onDelete: Restrict, onUpdate: Restrict)
+  launch             CaseSettlementLaunch @relation(fields: [launchId, departmentId, side], references: [id, departmentId, side], onDelete: Restrict, onUpdate: Restrict)
+  actor              UserAccount   @relation("SettlementLaunchWithdrawalActor", fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "settlement_launch_withdrawal_actor_user_fk")
+  actorMembership    DepartmentMembership @relation("SettlementLaunchWithdrawalInternalActor", fields: [actorUserId, departmentId], references: [userId, departmentId], onDelete: Restrict, onUpdate: Restrict, map: "settlement_launch_withdrawal_actor_membership_fk")
+
+  @@unique([launchId])
+  @@unique([departmentId, actorUserId, idempotencyKey])
+  @@index([caseId, side, createdAt])
+  @@map("settlement_launch_withdrawals")
 }
 
 model SettlementBill {

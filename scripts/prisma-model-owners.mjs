@@ -5,6 +5,7 @@ export const prismaModelOwners = Object.freeze({
   CaseSupplementEntry: 'cases',
   CaseSettlementTerms: 'settlements',
   CaseSettlementLaunch: 'settlements',
+  SettlementLaunchWithdrawal: 'settlements',
   SettlementActualFact: 'settlements',
   CaseSettlementActualAllocation: 'settlements',
   SettlementActualSourceSupplement: 'settlements',

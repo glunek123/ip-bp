@@ -186,7 +186,12 @@ export class SettlementService {
         );
         const record = await this.caseFacts(tx, actor, caseId);
         const launches = await tx.caseSettlementLaunch.findMany({
-          where: { caseId, departmentId: actor.departmentId },
+          where: {
+            caseId,
+            departmentId: actor.departmentId,
+            // 已撤回的发起不再占用余额。
+            withdrawals: { none: {} },
+          },
           orderBy: [{ side: 'asc' }, { nth: 'asc' }, { id: 'asc' }],
         });
         const figures = this.figures(record);
@@ -629,6 +634,11 @@ export class SettlementService {
         const rows = await tx.caseSettlementLaunch.findMany({
           where,
           include: {
+            withdrawals: {
+              select: { reason: true, createdAt: true },
+              take: 1,
+              orderBy: { createdAt: 'desc' },
+            },
             // 无律师发起的结算（lawyer_id 为空）显示案件当前承办律师，标为待归集。
             case: {
               select: {
@@ -652,24 +662,28 @@ export class SettlementService {
           take: query.pageSize,
         });
         const scope = { departmentId: actor.departmentId, side };
-        const filteredCount = await tx.caseSettlementLaunch.count({ where });
+        // 统计口径只算有效发起：已撤回的记录不再占用额度。
+        const effectiveScope = { withdrawals: { none: {} } };
+        const filteredCount = await tx.caseSettlementLaunch.count({
+          where: { ...where, ...effectiveScope },
+        });
         const total = await tx.caseSettlementLaunch.aggregate({
-          where: scope,
+          where: { ...scope, ...effectiveScope },
           _sum: { amount: true },
           _count: { _all: true },
         });
         const unbilled = await tx.caseSettlementLaunch.aggregate({
-          where: { ...scope, billId: null },
+          where: { ...scope, billId: null, ...effectiveScope },
           _sum: { amount: true },
           _count: { _all: true },
         });
         const matching = await tx.caseSettlementLaunch.findMany({
-          where: { AND: [where, { billId: null }] },
+          where: { ...where, billId: null, ...effectiveScope },
           select: { id: true },
           orderBy: { id: 'asc' },
         });
         const partners = await tx.caseSettlementLaunch.findMany({
-          where: scope,
+          where: { ...scope, ...effectiveScope },
           distinct: [side === 'CUSTOMER' ? 'customerId' : 'lawyerId'],
           select: {
             customerId: true,
@@ -708,6 +722,11 @@ export class SettlementService {
               receivedAmount: null,
               paidAmount: null,
               actualPaymentDate: null,
+              // 撤回的发起仍留痕展示，但不再计入统计与余额。
+              withdrawn: row.withdrawals.length > 0,
+              withdrawalReason: row.withdrawals[0]?.reason ?? null,
+              withdrawnAt:
+                row.withdrawals[0]?.createdAt.toISOString() ?? null,
             };
           }),
           total: filteredCount,
@@ -797,6 +816,8 @@ export class SettlementService {
               id: { in: input.launchIds },
               departmentId: actor.departmentId,
               side: input.side,
+              // 撤回后仍被提交的旧勾选行不再生成账单。
+              withdrawals: { none: {} },
             },
             select: { id: true, caseId: true },
           });
@@ -837,6 +858,7 @@ export class SettlementService {
               id: { in: input.launchIds },
               departmentId: actor.departmentId,
               side: input.side,
+              withdrawals: { none: {} },
             },
             include: { customer: true, lawyer: true },
           });

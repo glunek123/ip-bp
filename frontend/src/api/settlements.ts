@@ -77,6 +77,10 @@ export type CenterLaunch = SettlementLaunch & {
   receivedAmount: string | null;
   paidAmount: string | null;
   actualPaymentDate: string | null;
+  /** 已撤回的发起：仍留痕展示，但不再计入统计与余额。 */
+  withdrawn: boolean;
+  withdrawalReason: string | null;
+  withdrawnAt: string | null;
 };
 export type SettlementBill = {
   id: string;
@@ -485,6 +489,9 @@ export async function listSettlementLaunches(
       receivedAmount: nullableString(row.receivedAmount),
       paidAmount: nullableString(row.paidAmount),
       actualPaymentDate: nullableString(row.actualPaymentDate),
+      withdrawn: row.withdrawn === true,
+      withdrawalReason: nullableString(row.withdrawalReason),
+      withdrawnAt: nullableString(row.withdrawnAt),
     };
   });
   return {

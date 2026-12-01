@@ -12,6 +12,7 @@ export type PermissionAction =
   | 'settlement.read'
   | 'settlement.terms.update'
   | 'settlement.launch'
+  | 'settlement.launch.withdraw'
   | 'settlement.bill.create'
   | 'settlement.bill.cancel'
   | 'fee.read'
