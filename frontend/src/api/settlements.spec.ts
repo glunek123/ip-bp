@@ -229,6 +229,7 @@ describe('settlement API contracts', () => {
       read: true,
       termsUpdate: false,
       launch: false,
+      launchWithdraw: false,
       billCreate: false,
       billCancel: false,
       feeRead: true,
