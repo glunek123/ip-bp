@@ -989,27 +989,41 @@ export class CaseReadService {
                 ? { teamId: item.responsibleMembership.teamId }
                 : {}),
             })),
-          // 触发器已放行「finish 存在但阶段仍为强制执行中」，外部录入案件
-          // 可以继续用执行更新登记字段。
+          // 触发器已放行「finish 存在但阶段仍为强制执行中」，支持继续覆盖「执行更新」。
           canFinishExecution:
             item.stage === 'EXECUTING' &&
-            ((item.executionFiling != null &&
-              item.executionFiling.toVersion === item.version) ||
-              (item.externalEntry?.initialStage === 'EXECUTING' &&
-                item.executionFiling == null)) &&
-            item.executionFinish == null &&
-            (principal === 'LAWYER' ||
-              (await this.access.canAuthorizeCase(
-                actor,
-                'case.execution.finish',
-                {
-                  departmentId: actor.departmentId,
-                  responsibleUserId: item.responsibleUserId,
-                  ...(item.responsibleMembership.teamId
-                    ? { teamId: item.responsibleMembership.teamId }
-                    : {}),
-                },
-              ))),
+            ((item.executionFinish == null &&
+              ((item.executionFiling != null &&
+                item.executionFiling.toVersion === item.version) ||
+                (item.externalEntry?.initialStage === 'EXECUTING' &&
+                  item.executionFiling == null)) &&
+              (principal === 'LAWYER' ||
+                (await this.access.canAuthorizeCase(
+                  actor,
+                  'case.execution.finish',
+                  {
+                    departmentId: actor.departmentId,
+                    responsibleUserId: item.responsibleUserId,
+                    ...(item.responsibleMembership.teamId
+                      ? { teamId: item.responsibleMembership.teamId }
+                      : {}),
+                  },
+                )))) ||
+              (item.executionFinish != null &&
+                item.executionFinish.toVersion === item.version &&
+                item.closure == null &&
+                principal === 'INTERNAL' &&
+                (await this.access.canAuthorizeCase(
+                  actor,
+                  'case.execution.finish.correct',
+                  {
+                    departmentId: actor.departmentId,
+                    responsibleUserId: item.responsibleUserId,
+                    ...(item.responsibleMembership.teamId
+                      ? { teamId: item.responsibleMembership.teamId }
+                      : {}),
+                  },
+                )))),
           canSubmitExecutionFiling:
             item.stage === 'WAITING_EXECUTION_FILING' &&
             (item.executionMailing !== null ||
@@ -3625,19 +3639,38 @@ export class CaseReadService {
           }))),
       canFinishExecution:
         record.stage === 'EXECUTING' &&
-        ((record.executionFiling != null &&
-          record.executionFiling.toVersion === record.version) ||
-          (record.externalEntry?.initialStage === 'EXECUTING' &&
-            record.executionFiling == null)) &&
-        record.executionFinish == null &&
-        (principal === 'LAWYER' ||
-          (await this.access.canAuthorizeCase(actor, 'case.execution.finish', {
-            departmentId: actor.departmentId,
-            responsibleUserId: record.responsibleUserId,
-            ...(record.responsibleMembership.teamId
-              ? { teamId: record.responsibleMembership.teamId }
-              : {}),
-          }))),
+        ((record.executionFinish == null &&
+          ((record.executionFiling != null &&
+            record.executionFiling.toVersion === record.version) ||
+            (record.externalEntry?.initialStage === 'EXECUTING' &&
+              record.executionFiling == null)) &&
+          (principal === 'LAWYER' ||
+            (await this.access.canAuthorizeCase(
+              actor,
+              'case.execution.finish',
+              {
+                departmentId: actor.departmentId,
+                responsibleUserId: record.responsibleUserId,
+                ...(record.responsibleMembership.teamId
+                  ? { teamId: record.responsibleMembership.teamId }
+                  : {}),
+              },
+            )))) ||
+          (record.executionFinish != null &&
+            record.executionFinish.toVersion === record.version &&
+            record.closure == null &&
+            principal === 'INTERNAL' &&
+            (await this.access.canAuthorizeCase(
+              actor,
+              'case.execution.finish.correct',
+              {
+                departmentId: actor.departmentId,
+                responsibleUserId: record.responsibleUserId,
+                ...(record.responsibleMembership.teamId
+                  ? { teamId: record.responsibleMembership.teamId }
+                  : {}),
+              },
+            )))),
       canSubmitExecutionFiling:
         record.stage === 'WAITING_EXECUTION_FILING' &&
         (record.executionMailing !== null ||

@@ -461,7 +461,7 @@ describe('closure list actions', () => {
     );
   });
 
-  it('exposes settlement-update and closure in EXECUTING after executionFinish is recorded', () => {
+  it('keeps finish in EXECUTING list actions even after executionFinish is recorded, while keeping closure out of EXECUTING list actions', () => {
     const finishedExecuting = {
       ...baseItem,
       stage: 'EXECUTING' as const,
@@ -477,13 +477,16 @@ describe('closure list actions', () => {
       },
       canRecordClosure: true,
       canEarlyClose: false,
-      canFinishExecution: false,
+      canFinishExecution: true,
     };
     expect(
       resolveCaseListActions(finishedExecuting).map((a) => a.intent),
-    ).toContain('settlement-update');
+    ).toContain('finish');
+    expect(
+      resolveCaseListActions(finishedExecuting).map((a) => a.intent),
+    ).not.toContain('settlement-update');
     expect(
       resolveCaseDetailActions(finishedExecuting).map((a) => a.intent),
-    ).toContain('record-closure');
+    ).toContain('finish');
   });
 });

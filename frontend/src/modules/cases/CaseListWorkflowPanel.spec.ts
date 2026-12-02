@@ -2792,4 +2792,107 @@ describe('CaseListWorkflowPanel lawyer match reassignment & inline error', () =>
       }),
     );
   });
+
+  it('allows selecting an unlinked candidate lawyer without lawyerAccountId and resubmitting after discarding an unknown request', async () => {
+    const firstLawyerId = uid(81);
+    const secondLawyerId = uid(82);
+    const item: CaseDetail = {
+      ...baseItem,
+      id: uid(80),
+      stage: 'PENDING_MATCH',
+      version: 2,
+      canMatch: true,
+      defendants: [
+        {
+          id: uid(84),
+          kind: 'ORGANIZATION',
+          name: '被告公司',
+          idNo: '91110000',
+          phone: null,
+          address: null,
+          legalRepresentative: '法人甲',
+        },
+      ],
+      lawyers: [],
+    };
+    api.listCases.mockResolvedValue(
+      list([{ ...summary(item), canChooseJudgmentNextStep: false }]),
+    );
+    api.getCase.mockResolvedValue(item);
+    api.listLawyerMatchCandidates.mockResolvedValue([
+      {
+        lawyerProfileId: firstLawyerId,
+        lawyerAccountId: uid(83),
+        hasAccount: true,
+        accountStatus: 'ACTIVE',
+        username: 'lawyer1',
+        displayName: '律师甲',
+        phone: '13800000011',
+        lawFirm: '律所甲',
+        address: null,
+        region: null,
+        barNumber: null,
+      },
+      {
+        lawyerProfileId: secondLawyerId,
+        lawyerAccountId: null,
+        hasAccount: false,
+        accountStatus: null,
+        username: null,
+        displayName: '丛榕',
+        phone: '13800000012',
+        lawFirm: '江苏舜点律师事务所',
+        address: null,
+        region: null,
+        barNumber: null,
+      },
+    ]);
+    api.matchCase
+      .mockRejectedValueOnce(
+        new ApiError('network aborted', 0, 'NETWORK_ERROR'),
+      )
+      .mockResolvedValueOnce({
+        id: item.id,
+        stage: 'WAITING_COMPLAINT',
+        version: 3,
+      });
+
+    const { wrapper } = await render(
+      undefined,
+      '/cases?view=mine&stage=PENDING_MATCH',
+    );
+    await wrapper.get('[data-case-action="match"]').trigger('click');
+    await flushPromises();
+
+    await wrapper
+      .get(`[data-test="lawyer-option-${firstLawyerId}"]`)
+      .setValue(true);
+    await wrapper
+      .get('[data-test="case-list-workflow"] form')
+      .trigger('submit');
+    await flushPromises();
+
+    await wrapper.get('[data-test="discard-original"]').trigger('click');
+    await flushPromises();
+
+    await wrapper
+      .get(`[data-test="lawyer-option-${secondLawyerId}"]`)
+      .setValue(true);
+    await wrapper
+      .get('[data-test="case-list-workflow"] form')
+      .trigger('submit');
+    await flushPromises();
+
+    expect(api.matchCase).toHaveBeenCalledTimes(2);
+    expect(api.matchCase).toHaveBeenLastCalledWith(
+      item.id,
+      expect.objectContaining({
+        expectedVersion: 2,
+        lawyerProfileId: secondLawyerId,
+      }),
+    );
+    expect(api.matchCase.mock.calls[1]?.[1]).not.toHaveProperty(
+      'lawyerAccountId',
+    );
+  });
 });

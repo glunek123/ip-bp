@@ -491,17 +491,13 @@ function nextArchiveCase() {
   const item = archiveQueue.value[0];
   if (item && !openingAction.value) enterAction(item, 'archive');
 }
-function closureIntentForItem(
-  item: CaseSummary,
-): 'early-closure' | 'settlement-update' | null {
+function closureIntentForItem(item: CaseSummary): 'early-closure' | null {
   const actions = listActions(item);
-  if (actions.some((action) => action.intent === 'early-closure'))
-    return 'early-closure';
   if (
-    item.stage === 'EXECUTING' &&
-    actions.some((action) => action.intent === 'settlement-update')
+    actions.some((action) => action.intent === 'early-closure') ||
+    (item.stage === 'EXECUTING' && item.canRecordClosure)
   )
-    return 'settlement-update';
+    return 'early-closure';
   return null;
 }
 const canCloseSelection = computed(
@@ -962,9 +958,9 @@ function stageLabel(value: CaseSummary['stage']): string {
 }
 function listActions(item: CaseSummary) {
   const actions = resolveCaseListActions(item);
-  // 结案只有一张卡：执行中与待归档都由 settlement-update 承担。
+  // 结案更新仅用于待归档阶段；强制执行中保持「执行更新」。
   const closureAction =
-    item.stage === 'WAITING_ARCHIVE' || item.stage === 'EXECUTING'
+    item.stage === 'WAITING_ARCHIVE'
       ? actions.find((action) => action.intent === 'settlement-update')
       : undefined;
   const primary =

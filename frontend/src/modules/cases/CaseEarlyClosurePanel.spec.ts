@@ -4,7 +4,11 @@ import CaseEarlyClosurePanel from './CaseEarlyClosurePanel.vue';
 import CaseEarlyClosureForm, {
   type EarlyClosureDraft,
 } from './CaseEarlyClosureForm.vue';
-import { recordCaseEarlyClosure } from '../../api/case-closure-commands';
+import {
+  recordCaseEarlyClosure,
+  updateCaseClosureSettlement,
+} from '../../api/case-closure-commands';
+import { recordCaseClosure } from '../../api/cases';
 import { uploadMaterialFile } from '../../api/materials';
 import {
   preparePaymentProofUpload,
@@ -14,6 +18,11 @@ import { ApiError } from '../../api/http';
 import { createListWorkflowContext } from '../../app/list-workflow-context';
 vi.mock('../../api/case-closure-commands', () => ({
   recordCaseEarlyClosure: vi.fn(),
+  updateCaseClosureSettlement: vi.fn(),
+}));
+vi.mock('../../api/cases', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../api/cases')>()),
+  recordCaseClosure: vi.fn(),
 }));
 vi.mock('../../api/payment-proof-upload', () => ({
   preparePaymentProofUpload: vi.fn(),
@@ -611,5 +620,80 @@ describe('CaseEarlyClosurePanel', () => {
     await flushPromises();
     expect(wrapper.emitted('done')).toBeUndefined();
     expect(wrapper.text()).toContain('提前结案未完成');
+  });
+
+  it('records closure or settlement update instead of early-closure when executionFinishId is present', async () => {
+    vi.mocked(recordCaseClosure).mockResolvedValue({
+      id: caseId,
+      closureId: 'closure-1',
+      closureVersionId: 'cv-1',
+      finishId: 'finish-1',
+      stage: 'WAITING_ARCHIVE',
+      version: 4,
+      recordedAt: '2026-10-29T00:00:00Z',
+    });
+    const noPayments = mount(CaseEarlyClosurePanel, {
+      props: {
+        actorKey,
+        caseId,
+        stage: 'EXECUTING',
+        version: 3,
+        executionFinishId: 'finish-1',
+      },
+    });
+    submit(noPayments, { ...draft(), paymentRecords: [] });
+    await flushPromises();
+    expect(recordCaseEarlyClosure).not.toHaveBeenCalled();
+    expect(recordCaseClosure).toHaveBeenCalledWith(
+      caseId,
+      expect.objectContaining({
+        expectedVersion: 3,
+        expectedFinishId: 'finish-1',
+        closeAt: '2026-10-29',
+        closeAmountState: 'KNOWN',
+        closeAmt: '12.50',
+      }),
+    );
+
+    vi.mocked(updateCaseClosureSettlement).mockResolvedValue({
+      id: caseId,
+      stage: 'WAITING_ARCHIVE',
+      version: 5,
+      closureId: 'closure-1',
+      closureVersionId: 'cv-2',
+      recordedAt: '2026-10-29T00:00:00Z',
+      paymentVersionIds: ['pv-1'],
+      refundInventoryVersionId: null,
+      settlementAssessmentVersionId: null,
+      settlementTermsChange: null,
+    });
+    const withPayments = mount(CaseEarlyClosurePanel, {
+      props: {
+        actorKey: crypto.randomUUID(),
+        caseId,
+        stage: 'EXECUTING',
+        version: 3,
+        executionFinishId: 'finish-1',
+        canUpdateClosureSettlement: true,
+      },
+    });
+    submit(withPayments);
+    await flushPromises();
+    expect(recordCaseEarlyClosure).not.toHaveBeenCalled();
+    expect(updateCaseClosureSettlement).toHaveBeenCalledWith(
+      caseId,
+      expect.objectContaining({
+        expectedVersion: 3,
+        expectedClosureVersionId: null,
+        closeAt: '2026-10-29',
+        paymentType: 'ONE_TIME',
+        paymentRecords: [
+          expect.objectContaining({
+            paidOn: '2026-10-28',
+            amount: '12.50',
+          }),
+        ],
+      }),
+    );
   });
 });

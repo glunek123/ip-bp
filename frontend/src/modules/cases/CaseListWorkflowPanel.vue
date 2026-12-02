@@ -69,6 +69,7 @@ type Inputs = {
   'execution-mailing': api.MailCaseExecutionInput;
   'execution-filing': api.SubmitCaseExecutionFilingInput;
   finish: api.FinishCaseExecutionInput;
+  'finish-correction': api.CorrectExecutionFinishRecordInput;
   closure: api.RecordCaseClosureInput;
   'closure-correction': api.CorrectCaseClosureInput;
   archive: api.ArchiveCaseInput;
@@ -198,7 +199,7 @@ const schema = {
           legalRepresentative: optional(string),
         }),
       ),
-    lawyerAccountId: string,
+    lawyerAccountId: optional(string),
     lawyerProfileId: optional(string),
   },
   'prepare-defendants': {
@@ -325,6 +326,16 @@ const schema = {
     basisNote: nullable(string),
     basisContentVersionIds: strings,
   },
+  'finish-correction': {
+    finishId: string,
+    expectedFinishRevision: (value: unknown) =>
+      typeof value === 'number' && Number.isSafeInteger(value) && value >= 0,
+    finishedAt: string,
+    reason: string,
+    basisNote: nullable(string),
+    basisContentVersionIds: strings,
+    correctionReason: optional(string),
+  },
   closure: closureFields,
   'closure-correction': {
     ...closureFields,
@@ -347,7 +358,11 @@ function command(value: unknown): value is CaseListRequest {
   )
     return false;
   const entry = Object.entries(schema).find(([kind]) => kind === value.kind);
-  if (!entry || !shape({ ...common, ...entry[1] })(value.input)) return false;
+  const base =
+    value.kind === 'finish-correction'
+      ? { idempotencyKey: common.idempotencyKey }
+      : common;
+  if (!entry || !shape({ ...base, ...entry[1] })(value.input)) return false;
   if (value.kind === 'choice')
     return value.input.next === 'EXECUTION'
       ? value.input.executionReadinessConfirmed === true &&
@@ -405,6 +420,7 @@ import { resolveCaseDetailActions } from './case-workspace-actions';
 import {
   downloadMaterialVersion,
   listOwnerMaterials,
+  uploadCaseSectionRecordFile,
   uploadMaterialFile,
   type MaterialCategory,
   type CaseSectionRecordUploadTarget,
@@ -457,12 +473,15 @@ const allowed = computed(
   () =>
     (props.action !== 'payment-proof' ||
       item.value.owner.id === props.actorUserId) &&
-    (props.action === 'early-closure' ||
-    props.action === 'settlement-update' ||
-    props.action === 'payment-proof'
-      ? resolveCaseListActions(item.value)
-      : resolveCaseDetailActions(item.value)
-    ).some((action) => action.intent === props.action),
+    ((props.action === 'early-closure' &&
+      item.value.stage === 'EXECUTING' &&
+      item.value.canRecordClosure) ||
+      (props.action === 'early-closure' ||
+      props.action === 'settlement-update' ||
+      props.action === 'payment-proof'
+        ? resolveCaseListActions(item.value)
+        : resolveCaseDetailActions(item.value)
+      ).some((action) => action.intent === props.action)),
 );
 const submitBlockedReason = computed(() => {
   if (storageBlocked.value)
@@ -772,6 +791,8 @@ async function transport(id: string, request: CaseListRequest) {
       return api.submitCaseExecutionFiling(id, request.input);
     case 'finish':
       return api.finishCaseExecution(id, request.input);
+    case 'finish-correction':
+      return api.correctCaseExecutionFinishRecord(id, request.input);
     case 'closure':
       return api.recordCaseClosure(id, request.input);
     case 'closure-correction':
@@ -954,8 +975,8 @@ function discardOriginal() {
   error.value = '';
   // 未知结果不是「提交中」，endSubmit 不会复位它；必须显式清掉，
   // 否则抽屉会一直锁在 unknown，用户整页点不动。
-  ownedSession.endSubmit('failed');
-  ownedSession.clearUnknown?.();
+  props.session.endSubmit('failed');
+  props.session.clearUnknown?.();
 }
 async function retryOriginal() {
   if (!pending.value) return;
@@ -982,7 +1003,7 @@ async function refresh() {
   } catch (reason) {
     if (!current()) return;
     if (reason instanceof ApiError && [401, 403, 404].includes(reason.status))
-      ownedSession.deny();
+      props.session.deny();
     else error.value = '最新资料暂时无法读取，当前填写内容已保留，请重试。';
   }
 }
@@ -1032,6 +1053,16 @@ async function finishSubmit(
   checkId(id);
   const result = await submit({ kind: 'finish', input });
   if (!result || !('filingId' in result) || !('finishedAt' in result))
+    throw new ApiError('回执不匹配', 502, 'INVALID_RESPONSE');
+  return result;
+}
+async function finishCorrect(
+  id: string,
+  input: api.CorrectExecutionFinishRecordInput,
+): Promise<api.ExecutionFinishRecordCorrectionResult> {
+  checkId(id);
+  const result = await submit({ kind: 'finish-correction', input });
+  if (!result || !('correctionId' in result) || !('finishRevision' in result))
     throw new ApiError('回执不匹配', 502, 'INVALID_RESPONSE');
   return result;
 }
@@ -1113,6 +1144,20 @@ async function upload(
   >,
 ): Promise<api.CaseFile> {
   checkId(id);
+  if (category === 'EXECUTION_FINISH_BASIS' && item.value.executionFinish) {
+    const edit = item.value.recordEdits?.executionFinishes?.[0];
+    const uploaded = await uploadCaseSectionRecordFile(
+      id,
+      {
+        kind: 'EXECUTION_FINISH',
+        targetId: item.value.executionFinish.id,
+        expectedRevision: edit?.finishRevision ?? 0,
+      },
+      file,
+    );
+    checkId(id);
+    return uploaded;
+  }
   const result = await uploadMaterialFile({
     ownerType: 'CASE',
     ownerId: id,
@@ -1595,6 +1640,8 @@ async function complaint() {
       :case-id="item.id"
       :stage="item.stage"
       :version="item.version"
+      :execution-finish-id="item.executionFinish?.id ?? null"
+      :can-update-closure-settlement="item.canUpdateClosureSettlement"
       :session="session"
       @cancel="emit('cancel')"
     />
@@ -1913,8 +1960,12 @@ async function complaint() {
         v-else-if="action === 'finish'"
         :item="item"
         :context-key="actorKey"
+        :finish-revision="
+          item.recordEdits?.executionFinishes?.[0]?.finishRevision ?? 0
+        "
         :pending-request="null"
         :submit-finish="finishSubmit"
+        :correct-finish="finishCorrect"
         :list-basis-files="(id) => files(id, 'EXECUTION_FINISH_BASIS')"
         :upload-basis-file="
           (id, file) => upload(id, file, 'EXECUTION_FINISH_BASIS')

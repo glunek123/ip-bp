@@ -289,7 +289,7 @@ describe('case acceptance panel', () => {
     expect(api.registerCaseAcceptance.mock.calls[1]).toEqual(original);
   });
 
-  it('requires and submits the real court only for an external entry without filing', async () => {
+  it('submits external acceptance without rendering a duplicate court field', async () => {
     const item: TestItem = {
       ...baseItem,
       filingSubmission: null,
@@ -318,7 +318,10 @@ describe('case acceptance panel', () => {
     };
     const wrapper = mountPanel(item);
     await flushPromises();
-    expect(api.listFilingCourts).toHaveBeenCalledWith('case-1', 'internal');
+    expect(api.listFilingCourts).not.toHaveBeenCalled();
+    expect(wrapper.find('[data-test="acceptance-court-id"]').exists()).toBe(
+      false,
+    );
     expect(
       (
         wrapper.get('[data-test="acceptance-register"]')
@@ -327,16 +330,10 @@ describe('case acceptance panel', () => {
     ).toBe(true);
     await wrapper
       .get('[data-test="acceptance-accepted-at"]')
-      .setValue('2026-10-01');
-    await wrapper
-      .get('[data-test="acceptance-accepted-at"]')
       .setValue('2026-10-03');
     await wrapper
       .get('[data-test="acceptance-court-case-no"]')
       .setValue('真实案号');
-    await wrapper
-      .get('[data-test="acceptance-court-id"]')
-      .setValue('真实受理法院');
     expect(
       (
         wrapper.get('[data-test="acceptance-register"]')
@@ -348,9 +345,13 @@ describe('case acceptance panel', () => {
     expect(api.registerCaseAcceptance).toHaveBeenCalledWith(
       'case-1',
       expect.objectContaining({
-        courtId: '80000000-0000-4000-8000-000000000041',
+        acceptedAt: '2026-10-03',
+        courtCaseNo: '真实案号',
       }),
       'internal',
+    );
+    expect(api.registerCaseAcceptance.mock.calls[0]?.[1]).not.toHaveProperty(
+      'courtId',
     );
   });
 

@@ -2072,6 +2072,32 @@ describe('authorized internal case list display', () => {
     ).toBe(false);
   });
 
+  it('keeps row button as 执行更新 and opens early-closure from toolbar 结案 after executionFinish is saved in EXECUTING', async () => {
+    api.listCases.mockResolvedValue(
+      result([
+        {
+          ...summary(),
+          stage: 'EXECUTING',
+          canFinishExecution: true,
+          canRecordClosure: true,
+          canEarlyClose: false,
+          canUpdateClosureSettlement: true,
+        },
+      ]),
+    );
+    api.getCase.mockResolvedValue({ id: 'case-1' });
+    const { wrapper } = await mountList('/cases?view=mine&stage=EXECUTING');
+    const row = wrapper.get('tbody tr');
+    expect(row.get('[data-case-action="finish"]').text()).toBe('执行更新');
+    expect(row.find('[data-case-action="settlement-update"]').exists()).toBe(
+      false,
+    );
+    await wrapper.get('[data-test="select-case-case-1"]').setValue(true);
+    await wrapper.get('[data-test="close-selected-cases"]').trigger('click');
+    await flushPromises();
+    expect(document.body.textContent).toContain('case-1 early-closure');
+  });
+
   it('keeps at most one workflow action in a row, with details available through the number', async () => {
     api.listCases.mockResolvedValue(
       result([

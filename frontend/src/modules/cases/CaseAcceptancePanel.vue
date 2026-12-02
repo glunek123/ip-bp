@@ -16,13 +16,11 @@ import {
   registerCaseAcceptance,
   scheduleCaseHearing,
   caseAcceptanceDraft,
-  listFilingCourts,
   todayShanghai,
   type AcceptanceMaterials,
   type CaseFile,
   type CaseOrigin,
   type LawyerCaseOrigin,
-  type FilingCourt,
   type CaseWorkflowItem,
   type RegisterCaseAcceptanceInput,
 } from '../../api/cases';
@@ -79,23 +77,6 @@ watch(
 const acceptedAt = ref(todayShanghai());
 const courtCaseNo = ref('');
 const paymentDueAt = ref('');
-function syncCourtFromQuery(query: string): void {
-  const value = query.trim();
-  if (!value) {
-    courtId.value = '';
-    return;
-  }
-  const exact = courts.value.find((court) => court.name === value);
-  if (exact) {
-    courtId.value = exact.id;
-    return;
-  }
-  const hits = courts.value.filter((court) => court.name.includes(value));
-  courtId.value = hits.length === 1 ? hits[0]!.id : '';
-}
-
-const courtId = ref('');
-const courtQuery = ref('');
 const hearingAt = ref('');
 const hearingPlace = ref('');
 const judgeName = ref('');
@@ -108,8 +89,6 @@ const feeOpen = ref(false);
 const feeAmount = ref('');
 const feeSubmitting = ref(false);
 const feeError = ref('');
-const courts = ref<FilingCourt[]>([]);
-const courtsLoading = ref(false);
 const selected = ref(new Set<string>());
 const uploaded = ref<Record<Category, CaseFile[]>>({
   ACCEPTANCE_NOTICE: [],
@@ -157,8 +136,6 @@ function clearContext(): void {
   acceptedAt.value = todayShanghai();
   courtCaseNo.value = '';
   paymentDueAt.value = '';
-  courtId.value = '';
-  courtQuery.value = '';
   hearingAt.value = '';
   hearingPlace.value = '';
   judgeName.value = '';
@@ -170,7 +147,6 @@ function clearContext(): void {
   feeAmount.value = '';
   feeSubmitting.value = false;
   feeError.value = '';
-  courts.value = [];
   selected.value = new Set();
   uploaded.value = {
     ACCEPTANCE_NOTICE: [],
@@ -199,18 +175,8 @@ watch(
     revision += 1;
     abortDownloads();
     clearContext();
-    if (
-      props.item.origin?.kind === 'EXTERNAL_ENTRY' &&
-      !props.item.filingSubmission
-    )
-      void loadCourts();
   },
   { immediate: true, flush: 'sync' },
-);
-const needsCourt = computed(
-  () =>
-    props.item.origin?.kind === 'EXTERNAL_ENTRY' &&
-    props.item.filingSubmission === null,
 );
 const minimumAcceptedAt = computed(() => {
   const candidates = [props.item.filingSubmission?.submittedAt];
@@ -223,22 +189,6 @@ const minimumAcceptedAt = computed(() => {
       .at(-1) ?? ''
   );
 });
-async function loadCourts(): Promise<void> {
-  const context = captureContext();
-  courtsLoading.value = true;
-  try {
-    const result = await listFilingCourts(
-      context.caseId,
-      props.lawyer ? 'lawyer' : 'internal',
-    );
-    if (isCurrent(context)) courts.value = result;
-  } catch {
-    if (isCurrent(context))
-      error.value = '无法读取可选法院，请刷新案件后重试。';
-  } finally {
-    if (isCurrent(context)) courtsLoading.value = false;
-  }
-}
 watch(
   [() => props.item.stage, () => unknownRequest.value !== null] as const,
   ([stage, hasUnknownRequest], [previousStage, previouslyUnknown]) => {
@@ -362,9 +312,6 @@ watch(
       acceptedAt.value = draft.acceptedAt ?? '';
       paymentDueAt.value = draft.paymentDueAt ?? '';
       courtCaseNo.value = draft.courtCaseNo ?? '';
-      courtId.value = draft.courtId ?? '';
-      courtQuery.value =
-        courts.value.find((court) => court.id === draft.courtId)?.name ?? '';
       hearingAt.value = draft.hearingAt ?? '';
       hearingPlace.value = draft.hearingPlace ?? '';
       judgeName.value = draft.judgeName ?? '';
@@ -437,9 +384,8 @@ const ready = computed(
     validBusinessDate(acceptedAt.value) &&
     acceptedAt.value <= todayShanghai() &&
     acceptedAt.value >= minimumAcceptedAt.value &&
-    (needsCourt.value
-      ? courts.value.some((court) => court.id === courtId.value)
-      : props.item.filingSubmission !== null) &&
+    (props.item.filingSubmission !== null ||
+      props.item.origin?.kind === 'EXTERNAL_ENTRY') &&
     courtCaseNo.value.trim().length >= 1 &&
     courtCaseNo.value.trim().length <= 100 &&
     (!hearingAt.value ||
@@ -470,7 +416,6 @@ function makeInput(): RegisterCaseAcceptanceInput {
     paymentDueAt: paymentDueAt.value || null,
     acceptedAt: acceptedAt.value,
     courtCaseNo: courtCaseNo.value.trim(),
-    ...(needsCourt.value ? { courtId: courtId.value } : {}),
     acceptanceNoticeContentVersionIds: selectedIds('ACCEPTANCE_NOTICE'),
     paymentListContentVersionIds: selectedIds('PAYMENT_LIST'),
     serviceDocumentContentVersionIds: selectedIds('SERVICE_DOCUMENT'),
@@ -578,7 +523,6 @@ async function saveDraft(): Promise<void> {
       ...(courtCaseNo.value.trim()
         ? { courtCaseNo: courtCaseNo.value.trim() }
         : {}),
-      ...(needsCourt.value && courtId.value ? { courtId: courtId.value } : {}),
       acceptanceNoticeContentVersionIds: selectedIds('ACCEPTANCE_NOTICE'),
       paymentListContentVersionIds: selectedIds('PAYMENT_LIST'),
       serviceDocumentContentVersionIds: selectedIds('SERVICE_DOCUMENT'),
@@ -926,29 +870,6 @@ async function download(file: CaseFile): Promise<void> {
             success = '';
           "
         />
-      </label>
-      <label v-if="needsCourt">
-        <span>受理法院 <span class="required-mark">*</span></span>
-        <input
-          v-model="courtQuery"
-          list="acceptance-court-options"
-          data-test="acceptance-court-id"
-          placeholder="输入法院名称搜索，如：上海 浦东"
-          autocomplete="off"
-          required
-          :disabled="
-            courtsLoading || unknownRequest !== null || submitting || draftBusy
-          "
-          @input="
-            error = '';
-            success = '';
-            syncCourtFromQuery(courtQuery);
-          "
-        />
-        <datalist id="acceptance-court-options">
-          <option v-for="court in courts" :key="court.id" :value="court.name" />
-        </datalist>
-        <span v-if="courtsLoading" class="field-help">正在读取可选法院…</span>
       </label>
       <label>
         <span>开庭日期</span>

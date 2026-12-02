@@ -398,10 +398,10 @@ export function resolveCaseDetailActions(
   add(
     stage === 'EXECUTING' &&
       current.canFinishExecution &&
-      (!!current.executionFiling ||
+      (!!current.executionFinish ||
+        !!current.executionFiling ||
         (current.origin?.kind === 'EXTERNAL_ENTRY' &&
-          current.origin.initialStage === 'EXECUTING')) &&
-      !current.executionFinish,
+          current.origin.initialStage === 'EXECUTING')),
     'finish',
   );
   add(
@@ -504,16 +504,15 @@ export function resolveCaseListActions(
   add(
     current.stage !== 'WAITING_ARCHIVE' &&
       current.stage !== 'ARCHIVED' &&
-      current.canEarlyClose,
+      (current.canEarlyClose ||
+        (current.stage === 'EXECUTING' && current.canRecordClosure)),
     'early-closure',
   );
   add(
-    // 待归档或执行更新后的强制执行中，均走结案更新／登记结案。
-    (current.stage === 'WAITING_ARCHIVE' &&
+    current.stage === 'WAITING_ARCHIVE' &&
       (current.canUpdateClosureSettlement ||
         current.canCorrectClosure ||
-        current.canRecordClosure)) ||
-      (current.stage === 'EXECUTING' && current.canRecordClosure),
+        current.canRecordClosure),
     'settlement-update',
   );
   add(current.stage === 'WAITING_ARCHIVE' && current.canArchive, 'archive');

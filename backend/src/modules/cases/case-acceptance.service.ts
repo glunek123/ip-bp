@@ -14,7 +14,11 @@ import { currentLawyerBindingId } from '../../access-control/lawyer-case-access'
 import { DatabaseService } from '../../database/database.service';
 import { Prisma } from '../../generated/prisma/client';
 import { MaterialService } from '../materials';
-import { readCaseSourceAnchor, isEntryStartingAt } from './case-entry-source';
+import {
+  readCaseSourceAnchor,
+  isEntryStartingAt,
+  type CaseSourceAnchor,
+} from './case-entry-source';
 import {
   RegisterCaseAcceptanceDto,
   RegisterCaseAcceptanceResponseDto,
@@ -267,6 +271,7 @@ export class CaseAcceptanceService {
                 responsibleUserId: true,
                 responsibleMembership: { select: { teamId: true } },
                 filingSubmission: { select: { submittedAt: true } },
+                externalEntry: { select: { known: true } },
               },
             });
             if (record === null) throw this.notFound();
@@ -336,19 +341,30 @@ export class CaseAcceptanceService {
               record.filingSubmission === null &&
               (isEntryStartingAt(source, 'WAITING_FORMAL_ACCEPTANCE') ||
                 externalRemand);
-            if (
-              directExternalAcceptance
-                ? value.courtId === null
-                : input.courtId !== undefined
-            )
+            if (!directExternalAcceptance && input.courtId !== undefined)
               throw this.validation();
-            if (
-              value.courtId !== null &&
-              (await tx.filingCourt.count({
-                where: { id: value.courtId, departmentId: actor.departmentId },
-              })) !== 1
-            )
-              throw this.validation();
+            let resolvedCourtId: string | null = null;
+            if (directExternalAcceptance) {
+              if (value.courtId !== null) {
+                if (
+                  (await tx.filingCourt.count({
+                    where: {
+                      id: value.courtId,
+                      departmentId: actor.departmentId,
+                    },
+                  })) !== 1
+                )
+                  throw this.validation();
+                resolvedCourtId = value.courtId;
+              } else {
+                resolvedCourtId = await this.resolveExternalAcceptanceCourtId(
+                  tx,
+                  actor.departmentId,
+                  source,
+                  record.externalEntry?.known ?? null,
+                );
+              }
+            }
             if (record.version !== value.expectedVersion)
               throw this.versionConflict();
             if (
@@ -448,7 +464,9 @@ export class CaseAcceptanceService {
                   acceptedAt: value.acceptedAt,
                   paymentDueAt: value.paymentDueAt ?? null,
                   courtCaseNo: value.courtCaseNo,
-                  ...(value.courtId !== null ? { courtId: value.courtId } : {}),
+                  ...(resolvedCourtId !== null
+                    ? { courtId: resolvedCourtId }
+                    : {}),
                   acceptanceNoticeContentVersionIds:
                     value.acceptanceNoticeContentVersionIds,
                   paymentListContentVersionIds:
@@ -466,7 +484,7 @@ export class CaseAcceptanceService {
                 departmentId: actor.departmentId,
                 caseId,
                 trialRoundId,
-                courtId: value.courtId,
+                courtId: resolvedCourtId,
                 acceptedAt: new Date(`${value.acceptedAt}T00:00:00.000Z`),
                 courtCaseNo: value.courtCaseNo,
                 paymentDueAt:
@@ -720,6 +738,51 @@ export class CaseAcceptanceService {
       paymentListContentVersionIds: arrays[1],
       serviceDocumentContentVersionIds: arrays[2],
     };
+  }
+
+  private async resolveExternalAcceptanceCourtId(
+    tx: Prisma.TransactionClient,
+    departmentId: string,
+    source: CaseSourceAnchor,
+    known: Prisma.JsonValue | null,
+  ): Promise<string> {
+    if (source.kind === 'EXTERNAL_ENTRY' && source.known.courtId) {
+      const existing = await tx.filingCourt.findFirst({
+        where: { id: source.known.courtId, departmentId },
+        select: { id: true },
+      });
+      if (existing) return existing.id;
+    }
+    const rawCourtName =
+      known !== null &&
+      typeof known === 'object' &&
+      !Array.isArray(known) &&
+      typeof (known as Record<string, unknown>).courtName === 'string'
+        ? ((known as Record<string, unknown>).courtName as string).trim()
+        : '';
+    if (rawCourtName) {
+      const byName = await tx.filingCourt.findFirst({
+        where: { departmentId, name: rawCourtName },
+        select: { id: true },
+      });
+      if (byName) return byName.id;
+      const created = await tx.filingCourt.create({
+        data: { departmentId, name: rawCourtName },
+        select: { id: true },
+      });
+      return created.id;
+    }
+    const fallback = await tx.filingCourt.findFirst({
+      where: { departmentId },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true },
+    });
+    if (fallback) return fallback.id;
+    const placeholder = await tx.filingCourt.create({
+      data: { departmentId, name: '未登记法院' },
+      select: { id: true },
+    });
+    return placeholder.id;
   }
 
   private validation() {

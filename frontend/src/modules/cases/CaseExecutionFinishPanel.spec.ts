@@ -191,4 +191,54 @@ describe('execution finish injected panel', () => {
     expect(api.uploadBasisFile).toHaveBeenCalledTimes(1);
     expect(wrapper.text()).toContain('已选 1 份');
   });
+
+  it('allows overwriting an existing executionFinish in EXECUTING when correctFinish is provided', async () => {
+    const correctFinish = vi.fn().mockResolvedValue({
+      caseId: 'case-1',
+      correctionId: 'corr-1',
+      recordedAt: '2026-10-13T02:00:00Z',
+      finishId: 'finish-1',
+      finishRevision: 2,
+      finishedAt: '2026-10-12',
+    });
+    const wrapper = panel({
+      finishRevision: 1,
+      correctFinish,
+      item: {
+        ...item,
+        version: 11,
+        executionFinish: {
+          id: 'finish-1',
+          finishedAt: '2026-10-01',
+          reason: '（2026）浙0106执1234号',
+          basisNote: null,
+          filingId: 'filing-1',
+          recordedAt: '2026-10-02T01:00:00Z',
+          files: [file],
+        },
+      },
+    });
+    await flushPromises();
+    expect((control(wrapper, 'date').element as HTMLInputElement).value).toBe(
+      '2026-10-01',
+    );
+    expect((control(wrapper, 'reason').element as HTMLInputElement).value).toBe(
+      '（2026）浙0106执1234号',
+    );
+    await control(wrapper, 'date').setValue('2026-10-12');
+    await control(wrapper, 'reason').setValue('（2026）浙0106执9999号');
+    await submit(wrapper);
+    expect(correctFinish).toHaveBeenCalledWith(
+      'case-1',
+      expect.objectContaining({
+        finishId: 'finish-1',
+        expectedFinishRevision: 1,
+        finishedAt: '2026-10-12',
+        reason: '（2026）浙0106执9999号',
+        basisContentVersionIds: ['version-1'],
+        correctionReason: '执行更新覆盖',
+      }),
+    );
+    expect(wrapper.emitted('refresh')).toHaveLength(1);
+  });
 });

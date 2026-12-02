@@ -3306,6 +3306,22 @@ describe('CaseReadService', () => {
     expect(
       (await f.service.list(actor, 1, 20)).items[0].canFinishExecution,
     ).toBe(false);
+    const correctedRow = {
+      ...row,
+      version: 25,
+      executionFiling: { id: 'filing', toVersion: 24 },
+      executionFinish: { id: 'finish', toVersion: 25 },
+      closure: null,
+    };
+    f.db.case.findMany.mockResolvedValue([correctedRow]);
+    expect(
+      (await f.service.list(actor, 1, 20)).items[0].canFinishExecution,
+    ).toBe(true);
+    expect(f.access.canAuthorizeCase).toHaveBeenCalledWith(
+      actor,
+      'case.execution.finish.correct',
+      expect.any(Object),
+    );
   });
 
   it('lists second-instance actions by current choice, stage and actual authorization', async () => {

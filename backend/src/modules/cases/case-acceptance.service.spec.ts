@@ -57,7 +57,11 @@ describe('CaseAcceptanceService', () => {
       caseAcceptance: {
         create: jest.fn().mockResolvedValue({ id: 'acceptance' }),
       },
-      filingCourt: { count: jest.fn().mockResolvedValue(1) },
+      filingCourt: {
+        count: jest.fn().mockResolvedValue(1),
+        findFirst: jest.fn().mockResolvedValue({ id: courtId }),
+        create: jest.fn().mockResolvedValue({ id: courtId }),
+      },
       caseTrialRound: {
         create: jest.fn().mockResolvedValue({ id: 'round' }),
       },
@@ -204,7 +208,7 @@ describe('CaseAcceptanceService', () => {
     });
   });
 
-  it('requires an actual court only for an external acceptance without filing', async () => {
+  it('resolves court automatically or accepts explicit courtId for an external acceptance without filing', async () => {
     const f = fixture();
     const before = await f.tx.case.findFirst();
     f.tx.case.findFirst.mockResolvedValue({
@@ -217,10 +221,13 @@ describe('CaseAcceptanceService', () => {
         id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
         caseId,
         departmentId: actor.departmentId,
+        entryKind: 'HISTORICAL_BACKFILL',
+        source: '旧系统 (NocoBase) 数据迁移',
         initialStage: 'WAITING_FORMAL_ACCEPTANCE',
         stageReachedOn: new Date('2026-10-03T00:00:00.000Z'),
         known: {
           courtId: null,
+          courtName: '杭州市上城区人民法院',
           courtCaseNo: null,
           acceptedOn: null,
           secondInstanceAcceptedOn: null,
@@ -232,15 +239,14 @@ describe('CaseAcceptanceService', () => {
         },
       },
     });
-    await expect(
-      f.service.register(actor, caseId, input),
-    ).rejects.toMatchObject({
-      response: { code: 'VALIDATION_ERROR' },
-    });
-    expect(f.tx.caseAcceptance.create).not.toHaveBeenCalled();
-    await f.service.register(actor, caseId, { ...input, courtId });
-    expect(f.tx.filingCourt.count).toHaveBeenCalledWith({
-      where: { id: courtId, departmentId: actor.departmentId },
+    f.tx.filingCourt.findFirst.mockResolvedValueOnce(null);
+    await f.service.register(actor, caseId, input);
+    expect(f.tx.filingCourt.create).toHaveBeenCalledWith({
+      data: {
+        departmentId: actor.departmentId,
+        name: '杭州市上城区人民法院',
+      },
+      select: { id: true },
     });
     expect(f.tx.caseAcceptance.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
@@ -248,6 +254,14 @@ describe('CaseAcceptanceService', () => {
         externalEntryId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
       }),
       select: { id: true },
+    });
+    await f.service.register(actor, caseId, {
+      ...input,
+      idempotencyKey: 'acceptance-explicit-court',
+      courtId,
+    });
+    expect(f.tx.filingCourt.count).toHaveBeenCalledWith({
+      where: { id: courtId, departmentId: actor.departmentId },
     });
   });
 

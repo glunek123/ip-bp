@@ -92,7 +92,11 @@ describe('case filing panel', () => {
       '[data-test="filing-evidence-input"]',
       new File(['evidence'], '起诉状.pdf', { type: 'application/pdf' }),
     );
-    await wrapper.get('[data-test="filing-review"]').trigger('click');
+    await chooseFile(
+      wrapper,
+      '[data-test="filing-screenshot-input"]',
+      new File(['shot'], '立案截图.png', { type: 'image/png' }),
+    );
     await wrapper.get('[data-test="filing-prepare"]').trigger('click');
     expect(wrapper.emitted('prepared')?.[0]?.[0]).toMatchObject({
       expectedVersion: 5,
@@ -126,7 +130,14 @@ describe('case filing panel', () => {
             mimeType: 'application/pdf',
           },
         ],
-        preparedScreenshotFiles: [],
+        preparedScreenshotFiles: [
+          {
+            materialId: '11111111-1111-4111-8111-111111111112',
+            contentVersionId: '22222222-2222-4222-8222-222222222223',
+            originalFilename: '已选截图.png',
+            mimeType: 'image/png',
+          },
+        ],
       },
       global: { plugins: [createPinia()] },
     });
@@ -144,7 +155,6 @@ describe('case filing panel', () => {
       ).value,
     ).toBe('诉调-1');
     expect(wrapper.text()).toContain('已选诉状.pdf');
-    await wrapper.get('[data-test="filing-review"]').trigger('click');
     expect(
       (wrapper.get('[data-test="filing-prepare"]').element as HTMLButtonElement)
         .disabled,
@@ -180,26 +190,36 @@ describe('case filing panel', () => {
     expect(wrapper.text()).not.toContain('文件下载失败');
   });
 
-  it('automatically selects a single court and permits optional evidence before review', async () => {
+  it('automatically selects a single court, requires evidence & screenshot, and submits directly without extra court or review steps', async () => {
     const wrapper = mountPanel();
     await flushPromises();
     expect(wrapper.get('h2.form-section-title').text()).toBe('提交立案');
     expect(api.listFilingCourts).toHaveBeenCalledWith('case-1');
+    expect(wrapper.find('[data-test="filing-court-create"]').exists()).toBe(
+      false,
+    );
+    expect(wrapper.find('[data-test="filing-review"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain('刷新法院列表');
     expect(
       wrapper.get('[data-test="filing-court-fixed"]').element,
     ).toMatchObject({
       value: court.id,
     });
-    const review = wrapper.get('[data-test="filing-review"]');
-    expect((review.element as HTMLButtonElement).disabled).toBe(false);
+    const submitBtn = wrapper.get('[data-test="filing-submit"]');
+    expect((submitBtn.element as HTMLButtonElement).disabled).toBe(true);
     await chooseFile(
       wrapper,
       '[data-test="filing-evidence-input"]',
       new File(['evidence'], '起诉状.pdf', { type: 'application/pdf' }),
     );
-    expect((review.element as HTMLButtonElement).disabled).toBe(false);
-    await review.trigger('click');
-    await wrapper.get('[data-test="filing-submit"]').trigger('click');
+    expect((submitBtn.element as HTMLButtonElement).disabled).toBe(true);
+    await chooseFile(
+      wrapper,
+      '[data-test="filing-screenshot-input"]',
+      new File(['shot'], '立案截图.png', { type: 'image/png' }),
+    );
+    expect((submitBtn.element as HTMLButtonElement).disabled).toBe(false);
+    await submitBtn.trigger('click');
     await flushPromises();
     expect(api.submitCaseFiling.mock.calls[0]?.[1]).toMatchObject({
       courtId: court.id,
@@ -222,37 +242,6 @@ describe('case filing panel', () => {
     expect((select.element as HTMLSelectElement).value).toBe(court.id);
   });
 
-  it('registers a real court through the API and selects the returned stable id', async () => {
-    api.listFilingCourts.mockResolvedValueOnce([]);
-    const wrapper = mountPanel();
-    await flushPromises();
-    await wrapper
-      .get('[data-test="filing-court-name"]')
-      .setValue('  丙市中级人民法院  ');
-    await wrapper.get('[data-test="filing-court-create"]').trigger('click');
-    await flushPromises();
-    expect(api.createFilingCourt).toHaveBeenCalledWith('case-1', {
-      name: '  丙市中级人民法院  ',
-      province: null,
-    });
-    expect(
-      wrapper.get('[data-test="filing-court-fixed"]').element,
-    ).toMatchObject({
-      value: '70000000-0000-4000-8000-000000000032',
-    });
-    await chooseFile(
-      wrapper,
-      '[data-test="filing-evidence-input"]',
-      new File(['evidence'], '起诉状.pdf', { type: 'application/pdf' }),
-    );
-    await wrapper.get('[data-test="filing-review"]').trigger('click');
-    await wrapper.get('[data-test="filing-submit"]').trigger('click');
-    await flushPromises();
-    expect(api.submitCaseFiling.mock.calls[0]?.[1]).toMatchObject({
-      courtId: '70000000-0000-4000-8000-000000000032',
-    });
-  });
-
   it('retains the exact unknown request and idempotency key for retry', async () => {
     api.submitCaseFiling
       .mockRejectedValueOnce(new ApiError('timeout', 0, 'TIMEOUT'))
@@ -271,7 +260,11 @@ describe('case filing panel', () => {
       '[data-test="filing-evidence-input"]',
       new File(['evidence'], '起诉状.pdf', { type: 'application/pdf' }),
     );
-    await wrapper.get('[data-test="filing-review"]').trigger('click');
+    await chooseFile(
+      wrapper,
+      '[data-test="filing-screenshot-input"]',
+      new File(['shot'], '立案截图.png', { type: 'image/png' }),
+    );
     await wrapper.get('[data-test="filing-submit"]').trigger('click');
     await flushPromises();
     expect(wrapper.text()).toContain('提交结果暂时未知');
@@ -311,7 +304,11 @@ describe('case filing panel', () => {
         '[data-test="filing-evidence-input"]',
         new File(['evidence'], '起诉状.pdf', { type: 'application/pdf' }),
       );
-      await wrapper.get('[data-test="filing-review"]').trigger('click');
+      await chooseFile(
+        wrapper,
+        '[data-test="filing-screenshot-input"]',
+        new File(['shot'], '立案截图.png', { type: 'image/png' }),
+      );
       await wrapper.get('[data-test="filing-submit"]').trigger('click');
       await flushPromises();
 
@@ -322,7 +319,7 @@ describe('case filing panel', () => {
             .element as HTMLInputElement
         ).disabled,
       ).toBe(true);
-      expect(wrapper.find('[data-test="filing-review"]').exists()).toBe(false);
+      expect(wrapper.find('[data-test="filing-submit"]').exists()).toBe(false);
       const original = api.submitCaseFiling.mock.calls[0];
       await wrapper.get('[data-test="filing-retry"]').trigger('click');
       await flushPromises();

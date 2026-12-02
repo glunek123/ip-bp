@@ -31,6 +31,24 @@ type FinishResult = {
   finishedAt: string;
   recordedAt: string;
 };
+type CorrectFinishInput = {
+  finishId: string;
+  expectedFinishRevision: number;
+  idempotencyKey: string;
+  finishedAt: string;
+  reason: string;
+  basisNote: string | null;
+  basisContentVersionIds: string[];
+  correctionReason: string;
+};
+type CorrectFinishResult = {
+  caseId: string;
+  correctionId: string;
+  recordedAt: string;
+  finishId: string;
+  finishRevision: number;
+  finishedAt: string;
+};
 type FinishRecord = {
   id: string;
   filingId: string | null;
@@ -42,6 +60,7 @@ type FinishRecord = {
 };
 const props = defineProps<{
   readRevision?: number;
+  finishRevision?: number;
   item: {
     id: string;
     stage: string;
@@ -55,6 +74,10 @@ const props = defineProps<{
   contextKey: string;
   pendingRequest: FinishInput | null;
   submitFinish: (caseId: string, input: FinishInput) => Promise<FinishResult>;
+  correctFinish?: (
+    caseId: string,
+    input: CorrectFinishInput,
+  ) => Promise<CorrectFinishResult>;
   listBasisFiles: (caseId: string) => Promise<CaseFile[]>;
   uploadBasisFile: (caseId: string, file: globalThis.File) => Promise<CaseFile>;
   downloadBasisFile: (
@@ -82,6 +105,7 @@ const reason = ref('');
 const selected = ref<CaseFile[]>([]);
 const available = ref<CaseFile[]>([]);
 const pending = ref<FinishInput | null>(null);
+const pendingCorrection = ref<CorrectFinishInput | null>(null);
 const submitting = ref(false);
 const uploading = ref(false);
 const loading = ref(false);
@@ -131,13 +155,24 @@ function hydrate(input: FinishInput) {
   reviewing.value = false;
 }
 function clearDraft() {
-  finishedAt.value = todayShanghai();
-  reason.value = '';
-  selected.value = [];
-  available.value = [];
+  const existing =
+    props.item.stage === 'EXECUTING' && props.item.executionFinish
+      ? props.item.executionFinish
+      : null;
+  finishedAt.value = existing?.finishedAt ?? todayShanghai();
+  reason.value = existing?.reason ?? '';
+  selected.value = existing ? [...existing.files] : [];
+  available.value = existing ? [...existing.files] : [];
   reviewing.value = false;
   materialError.value = '';
 }
+const canCorrect = computed(
+  () =>
+    !!props.correctFinish &&
+    props.item.stage === 'EXECUTING' &&
+    props.item.canFinishExecution &&
+    !!props.item.executionFinish,
+);
 const editable = computed(
   () =>
     !denied.value &&
@@ -145,10 +180,11 @@ const editable = computed(
     !success.value &&
     props.item.canFinishExecution &&
     props.item.stage === 'EXECUTING' &&
-    (!!props.item.executionFiling ||
-      (props.item.origin?.kind === 'EXTERNAL_ENTRY' &&
-        props.item.origin.initialStage === 'EXECUTING')) &&
-    !props.item.executionFinish,
+    (!props.item.executionFinish
+      ? !!props.item.executionFiling ||
+        (props.item.origin?.kind === 'EXTERNAL_ENTRY' &&
+          props.item.origin.initialStage === 'EXECUTING')
+      : canCorrect.value),
 );
 function validDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/u.test(value)) return false;
@@ -166,6 +202,7 @@ const ready = computed(
   () =>
     editable.value &&
     !pending.value &&
+    !pendingCorrection.value &&
     !submitting.value &&
     !uploading.value &&
     validDate(finishedAt.value) &&
@@ -180,6 +217,7 @@ function loseAccess() {
   selectionRevision += 1;
   abortDownloads();
   clearDraft();
+  pendingCorrection.value = null;
   publish(null);
   denied.value = true;
   submitting.value = uploading.value = loading.value = false;
@@ -187,15 +225,29 @@ function loseAccess() {
   emit('refresh');
 }
 async function loadFiles() {
-  if (!active || !editable.value || pending.value) return;
+  if (!active || !editable.value || pending.value || pendingCorrection.value)
+    return;
   const context = capture();
   const selection = selectionRevision;
   loading.value = true;
   materialError.value = '';
   try {
     const files = await props.listBasisFiles(context.id);
-    if (current(context) && selection === selectionRevision && !pending.value)
-      available.value = files;
+    if (
+      current(context) &&
+      selection === selectionRevision &&
+      !pending.value &&
+      !pendingCorrection.value
+    )
+      available.value = [
+        ...selected.value,
+        ...files.filter(
+          (file) =>
+            !selected.value.some(
+              (entry) => entry.contentVersionId === file.contentVersionId,
+            ),
+        ),
+      ];
   } catch (failure) {
     if (!current(context)) return;
     if (isDenied(failure)) loseAccess();
@@ -214,6 +266,7 @@ watch(
     abortDownloads();
     clearDraft();
     pending.value = null;
+    pendingCorrection.value = null;
     submitting.value =
       uploading.value =
       loading.value =
@@ -242,6 +295,7 @@ watch(
     props.item.canFinishExecution,
     props.item.executionFiling?.id,
     props.item.executionFinish?.id,
+    props.finishRevision,
   ],
   (next, previous) => {
     if (next.every((value, index) => value === previous[index])) return;
@@ -339,9 +393,80 @@ async function upload(event: globalThis.Event) {
   }
 }
 async function submit() {
-  if (submitting.value || denied.value || (!pending.value && !ready.value))
+  if (
+    submitting.value ||
+    denied.value ||
+    (!pending.value && !pendingCorrection.value && !ready.value)
+  )
     return;
   const context = capture();
+  if (
+    pendingCorrection.value ||
+    (canCorrect.value && props.item.executionFinish && props.correctFinish)
+  ) {
+    const correction = pendingCorrection.value
+      ? {
+          ...pendingCorrection.value,
+          basisContentVersionIds: [
+            ...pendingCorrection.value.basisContentVersionIds,
+          ],
+        }
+      : {
+          finishId: props.item.executionFinish!.id,
+          expectedFinishRevision: props.finishRevision ?? 0,
+          idempotencyKey: globalThis.crypto.randomUUID(),
+          finishedAt: finishedAt.value,
+          reason: reason.value,
+          basisNote: reason.value.trim() ? reason.value : null,
+          basisContentVersionIds: selected.value.map(
+            (file) => file.contentVersionId,
+          ),
+          correctionReason: '执行更新覆盖',
+        };
+    submitting.value = true;
+    pendingCorrection.value = correction;
+    error.value = '';
+    try {
+      await props.correctFinish!(context.id, {
+        ...correction,
+        basisContentVersionIds: [...correction.basisContentVersionIds],
+      });
+      if (!current(context)) return;
+      pendingCorrection.value = null;
+      success.value = true;
+      emit('refresh');
+    } catch (failure) {
+      if (!current(context)) return;
+      if (isDenied(failure)) {
+        loseAccess();
+      } else if (
+        !(failure instanceof ApiError) ||
+        ['NETWORK_ERROR', 'TIMEOUT', 'INVALID_RESPONSE'].includes(failure.code)
+      ) {
+        error.value = '提交结果暂时未知。请使用原请求重试，或刷新核实记录。';
+      } else {
+        pendingCorrection.value = null;
+        reviewing.value = false;
+        if (failure.status === 409) {
+          conflict.value = true;
+          error.value =
+            failure.code === 'IDEMPOTENCY_CONFLICT'
+              ? '原请求键存在冲突，请刷新核对，不要重复登记。'
+              : failure.message.trim().length > 0
+                ? failure.message
+                : '案件状态或来源已变化，请刷新核对记录。';
+          emit('refresh');
+        } else
+          error.value =
+            failure.message.trim().length > 0
+              ? failure.message
+              : '执行更新保存未完成，请检查信息后重试。';
+      }
+    } finally {
+      submitting.value = false;
+    }
+    return;
+  }
   const input = copy(
     pending.value ?? {
       expectedVersion: props.item.version,
@@ -419,7 +544,7 @@ async function download(file: CaseFile) {
 <template>
   <section class="demo-card demo-card--pad" data-test="execution-finish-panel">
     <h2 class="form-section-title">执行更新</h2>
-    <template v-if="item.executionFinish && !denied">
+    <template v-if="item.executionFinish && !editable && !denied">
       <p data-test="execution-finish-fact">
         执行正式立案日期：{{ item.executionFinish.finishedAt }}；登记时间：{{
           new Date(item.executionFinish.recordedAt).toLocaleString('zh-CN', {
@@ -450,13 +575,23 @@ async function download(file: CaseFile) {
         </li>
       </ul>
     </template>
-    <template v-if="pending && !denied">
+    <template v-if="(pending || pendingCorrection) && !denied">
       <p role="status">原请求待核实。当前案件记录不能代替本次请求的结果。</p>
-      <p data-test="execution-finish-pending-summary">
+      <p v-if="pending" data-test="execution-finish-pending-summary">
         原立案日期：{{ pending.finishedAt }}；执行案号：{{
           pending.reason
         }}；执行文书版本：{{
           pending.basisContentVersionIds.join('、') || '未选择'
+        }}
+      </p>
+      <p
+        v-else-if="pendingCorrection"
+        data-test="execution-finish-pending-summary"
+      >
+        原立案日期：{{ pendingCorrection.finishedAt }}；执行案号：{{
+          pendingCorrection.reason
+        }}；执行文书版本：{{
+          pendingCorrection.basisContentVersionIds.join('、') || '未选择'
         }}
       </p>
       <ElButton

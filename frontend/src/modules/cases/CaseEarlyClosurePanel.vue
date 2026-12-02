@@ -6,9 +6,17 @@ import CaseEarlyClosureForm, {
 } from './CaseEarlyClosureForm.vue';
 import {
   recordCaseEarlyClosure,
+  updateCaseClosureSettlement,
+  type ClosureSettlementUpdateResult,
   type EarlyClosureResult,
   type RecordEarlyClosureInput,
+  type UpdateClosureSettlementInput,
 } from '../../api/case-closure-commands';
+import {
+  recordCaseClosure,
+  type CaseClosureResult,
+  type RecordCaseClosureInput,
+} from '../../api/cases';
 import { uploadMaterialFile } from '../../api/materials';
 import {
   preparePaymentProofUpload,
@@ -28,8 +36,16 @@ const props = defineProps<{
   caseId: string;
   stage: RecordEarlyClosureInput['expectedStage'];
   version: number;
+  executionFinishId?: string | null;
+  canUpdateClosureSettlement?: boolean;
 }>();
-const emit = defineEmits<{ done: [result: EarlyClosureResult]; cancel: [] }>();
+const emit = defineEmits<{
+  done: [
+    result:
+      EarlyClosureResult | CaseClosureResult | ClosureSettlementUpdateResult,
+  ];
+  cancel: [];
+}>();
 const uploading = ref(false);
 const uploadRecovery = shallowRef<{
   draft: EarlyClosureDraft;
@@ -140,7 +156,15 @@ async function sendPending(alreadyBegun = false, session = props.session) {
   command.status = 'sending';
   error.value = '';
   try {
-    const result = await recordCaseEarlyClosure(command.caseId, command.input);
+    const result =
+      command.mode === 'finish-closure' && command.closureInput
+        ? await recordCaseClosure(command.caseId, command.closureInput)
+        : command.mode === 'finish-settlement' && command.settlementInput
+          ? await updateCaseClosureSettlement(
+              command.caseId,
+              command.settlementInput,
+            )
+          : await recordCaseEarlyClosure(command.caseId, command.input);
     command.result = result;
     command.status = 'confirmed';
     if (sameIdentity(command.actorKey, command.caseId, session)) {
@@ -256,25 +280,64 @@ async function submit(draft: EarlyClosureDraft, retry = false) {
       error.value = '案件阶段或版本已变化，请重新打开并核对。';
       return;
     }
+    const paymentRecords = draft.paymentRecords.map((row, index) => ({
+      paidOn: row.paymentDate,
+      amount: row.amount,
+      payer: row.payer,
+      payee: row.payee,
+      screenshotContentVersionId: screenshotIds[index] ?? null,
+    }));
+    const idempotencyKey = globalThis.crypto.randomUUID();
     const input: RecordEarlyClosureInput = {
       expectedVersion,
       expectedStage,
-      idempotencyKey: globalThis.crypto.randomUUID(),
+      idempotencyKey,
       closeAt: draft.closeAt,
       closeAmountState: draft.closeAmountState,
       closeAmt: draft.closeAmt,
       closeContentVersionIds,
       paymentType: draft.paymentType,
-      paymentRecords: draft.paymentRecords.map((row, index) => ({
-        paidOn: row.paymentDate,
-        amount: row.amount,
-        payer: row.payer,
-        payee: row.payee,
-        screenshotContentVersionId: screenshotIds[index] ?? null,
-      })),
+      paymentRecords,
     };
     uploadRecovery.value = null;
-    recovery.value = retainEarlyClosureRecovery(actorKey, caseId, input);
+    if (props.executionFinishId) {
+      const needsSettlement =
+        paymentRecords.length > 0 || draft.paymentType !== 'ONE_TIME';
+      if (needsSettlement || props.canUpdateClosureSettlement) {
+        const settlementInput: UpdateClosureSettlementInput = {
+          expectedVersion,
+          idempotencyKey,
+          expectedClosureVersionId: null,
+          closeAt: draft.closeAt,
+          closeAmountState: draft.closeAmountState,
+          closeAmt: draft.closeAmt,
+          closeContentVersionIds,
+          paymentType: draft.paymentType,
+          paymentRecords,
+        };
+        recovery.value = retainEarlyClosureRecovery(actorKey, caseId, input, {
+          mode: 'finish-settlement',
+          settlementInput,
+        });
+      } else {
+        const closureInput: RecordCaseClosureInput = {
+          expectedVersion,
+          expectedFinishId: props.executionFinishId,
+          idempotencyKey,
+          closeAt: draft.closeAt,
+          closeAmountState: draft.closeAmountState,
+          closeAmt: draft.closeAmt,
+          note: null,
+          closeContentVersionIds,
+        };
+        recovery.value = retainEarlyClosureRecovery(actorKey, caseId, input, {
+          mode: 'finish-closure',
+          closureInput,
+        });
+      }
+    } else {
+      recovery.value = retainEarlyClosureRecovery(actorKey, caseId, input);
+    }
   } catch (cause) {
     const uncertain =
       !(cause instanceof ApiError) ||

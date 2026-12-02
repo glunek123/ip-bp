@@ -9,7 +9,6 @@ import {
 } from 'vue';
 import { ElButton } from 'element-plus/es/components/button/index.mjs';
 import {
-  createFilingCourt,
   listFilingCourts,
   submitCaseFiling,
   todayShanghai,
@@ -56,12 +55,10 @@ const emit = defineEmits<{
 const courts = ref<FilingCourt[]>([]);
 const courtsLoading = ref(false);
 const courtsError = ref('');
-const courtName = ref('');
 /** 下拉里把法院所在地跟在名称后面，便于同名法院区分。 */
 function courtLabel(court: { name: string; province?: string | null }): string {
   return court.province ? `${court.name} · ${court.province}` : court.name;
 }
-const courtProvince = ref('');
 const courtId = ref('');
 const courtQuery = ref('');
 const MAX_COURT_OPTIONS = 50;
@@ -141,7 +138,6 @@ const uploading = ref<'evidence' | 'screenshot' | null>(null);
 const uploadError = ref('');
 const error = ref('');
 const success = ref(false);
-const review = ref(false);
 const submitting = ref(false);
 const unknownRequest = ref<SubmitCaseFilingInput | null>(null);
 let requestFingerprint = '';
@@ -176,8 +172,6 @@ watch(() => [props.item.id, props.contextKey], abortDownloads, {
 });
 function clearContext() {
   courts.value = [];
-  courtName.value = '';
-  courtProvince.value = '';
   courtId.value = '';
   courtQuery.value = '';
   submittedAt.value = todayShanghai();
@@ -191,7 +185,6 @@ function clearContext() {
   courtsError.value = '';
   error.value = '';
   success.value = false;
-  review.value = false;
   submitting.value = false;
   unknownRequest.value = null;
   requestFingerprint = '';
@@ -294,6 +287,8 @@ const ready = computed(
       /^(0|[1-9]\d{0,13})(\.\d{1,2})?$/u.test(claimAmount.value)) &&
     evidenceFiles.value.length <= 50 &&
     sourceVersionIds.value.length <= 50 &&
+    (evidenceFiles.value.length > 0 || sourceVersionIds.value.length > 0) &&
+    screenshotFiles.value.length > 0 &&
     screenshotFiles.value.length <= 10 &&
     mediationNo.value.trim().length <= 100 &&
     uploading.value === null &&
@@ -309,7 +304,6 @@ function isBusinessDate(value: string): boolean {
   );
 }
 function editing() {
-  review.value = false;
   error.value = '';
 }
 function key(): string {
@@ -401,37 +395,6 @@ async function uploadFiles(
           : `${label}上传失败，请检查连接后重试。`;
   } finally {
     if (isCurrent(context)) uploading.value = null;
-  }
-}
-async function addCourt() {
-  if (!props.item.canSubmitFiling || !courtName.value.trim()) return;
-  const context = captureContext();
-  courtsLoading.value = true;
-  courtsError.value = '';
-  editing();
-  try {
-    const created = props.lawyer
-      ? await createFilingCourt(
-          context.caseId,
-          { name: courtName.value, province: courtProvince.value || null },
-          'lawyer',
-        )
-      : await createFilingCourt(context.caseId, {
-          name: courtName.value,
-          province: courtProvince.value || null,
-        });
-    if (!isCurrent(context)) return;
-    courts.value = [...courts.value, created];
-    courtId.value = created.id;
-    courtName.value = '';
-  } catch (reason) {
-    if (!isCurrent(context)) return;
-    courtsError.value =
-      reason instanceof ApiError && reason.status === 409
-        ? '该部门已登记同名法院，请从已有法院中选择。'
-        : '法院登记未完成，请检查名称后重试。';
-  } finally {
-    if (isCurrent(context)) courtsLoading.value = false;
   }
 }
 function makeInput(): SubmitCaseFilingInput {
@@ -537,7 +500,6 @@ function prepare() {
     evidenceFiles: [...evidenceFiles.value],
     screenshotFiles: [...screenshotFiles.value],
   });
-  review.value = false;
 }
 async function download(file: CaseFile) {
   const context = captureContext();
@@ -605,44 +567,6 @@ async function download(file: CaseFile) {
             </option>
           </select>
         </label>
-        <details
-          v-if="!locked && unknownRequest === null"
-          class="filing-fields__court-extra"
-        >
-          <summary>补录法院</summary>
-          <div class="demo-form-grid">
-            <label>
-              法院名称
-              <input
-                v-model="courtName"
-                class="text-input"
-                maxlength="200"
-                autocomplete="organization"
-                data-test="filing-court-name"
-                @input="editing"
-              />
-            </label>
-            <label>
-              法院所在地
-              <input
-                v-model="courtProvince"
-                class="text-input"
-                maxlength="100"
-                placeholder="如 浙江省/杭州市/西湖区，可留空"
-                autocomplete="address-level1"
-                data-test="filing-court-province"
-                @input="editing"
-              />
-            </label>
-            <ElButton
-              text
-              :disabled="courtsLoading || courtName.trim().length === 0"
-              data-test="filing-court-create"
-              @click="addCourt"
-              >登记法院</ElButton
-            >
-          </div>
-        </details>
         <label class="filing-fields__date">
           提交立案日期 <span aria-hidden="true">*</span>
           <input
@@ -682,7 +606,7 @@ async function download(file: CaseFile) {
         </label>
         <div class="filing-fields__evidence">
           <label>
-            证据材料
+            证据材料 <span aria-hidden="true">*</span>
             <input
               type="file"
               class="text-input"
@@ -734,7 +658,7 @@ async function download(file: CaseFile) {
         </div>
         <div class="filing-fields__screenshot">
           <label>
-            立案截图
+            立案截图 <span aria-hidden="true">*</span>
             <input
               type="file"
               class="text-input"
@@ -775,36 +699,18 @@ async function download(file: CaseFile) {
       <p v-if="uploadError" role="alert" class="submit-error">
         {{ uploadError }}
       </p>
-      <ElButton text :disabled="courtsLoading" @click="loadCourts"
-        >刷新法院列表</ElButton
+      <p
+        v-if="
+          !locked &&
+          unknownRequest === null &&
+          ((evidenceFiles.length === 0 && sourceVersionIds.length === 0) ||
+            screenshotFiles.length === 0)
+        "
+        class="field-help"
       >
-      <ElButton
-        v-if="unknownRequest === null"
-        type="primary"
-        :disabled="!ready"
-        data-test="filing-review"
-        @click="review = true"
-        >核对立案信息</ElButton
-      >
-      <section
-        v-if="review && unknownRequest === null"
-        class="demo-card demo-card--pad"
-        data-test="filing-review-summary"
-      >
-        <h3>提交内容核对</h3>
-        <p>法院：{{ courts.find((court) => court.id === courtId)?.name }}</p>
-        <p>提交立案日期：{{ submittedAt }}</p>
-        <p>
-          标的额（万元）：{{ claimAmount || originalClaimAmount || '未确认' }}
-        </p>
-        <p>诉调号：{{ mediationNo.trim() || '未填写' }}</p>
-        <p>
-          起诉及证据材料：{{ evidenceFiles.length }} 份；合案来源引用：{{
-            sourceVersionIds.length
-          }}
-          份；立案截图：{{ screenshotFiles.length }}
-          份
-        </p>
+        证据材料与立案截图为必填项，请上传后再提交。
+      </p>
+      <template v-if="unknownRequest === null">
         <ElButton
           v-if="prepareOnly"
           type="primary"
@@ -822,7 +728,7 @@ async function download(file: CaseFile) {
           @click="submit"
           >提交</ElButton
         >
-      </section>
+      </template>
       <template v-if="unknownRequest !== null">
         <p role="alert" class="submit-error">{{ error }}</p>
         <ElButton text :loading="courtsLoading" @click="emit('refresh')"
@@ -873,16 +779,9 @@ async function download(file: CaseFile) {
 .filing-fields__evidence {
   order: 6;
 }
-.filing-fields__court-extra {
-  order: 7;
-  grid-column: 1 / -1;
-}
 @media (max-width: 680px) {
   .filing-fields {
     grid-template-columns: 1fr;
-  }
-  .filing-fields__court-extra {
-    grid-column: 1;
   }
 }
 </style>
