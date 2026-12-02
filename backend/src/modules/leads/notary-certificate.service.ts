@@ -152,6 +152,7 @@ export class NotaryCertificateService {
                     evidenceAt: true,
                   },
                 },
+                opening: { select: { matterId: true } },
                 openingReviewDecision: { select: { id: true } },
                 issuanceDecision: { select: { id: true, decision: true } },
               },
@@ -315,6 +316,8 @@ export class NotaryCertificateService {
             }
             let effectiveIssuanceDecisionId = matter.issuanceDecision?.id;
             if (!effectiveIssuanceDecisionId) {
+              // 补建锚点时带上开立记录；历史回填事项可能没有开立记录，
+              // 这时 openingId 留空（外键已放宽为可选），不阻断出证。
               const actorDisplayName = account.displayName.trim() || '系统用户';
               const reviewId =
                 matter.openingReviewDecision?.id ??
@@ -324,6 +327,8 @@ export class NotaryCertificateService {
                       matterId,
                       departmentId: actor.departmentId,
                       customerId: matter.customerId,
+                      // 有开立记录就关联上；历史回填事项可能没有，留空不阻断出证。
+                      openingId: matter.opening?.matterId ?? null,
                       actorUserId: actor.userId,
                       actorKind: 'INTERNAL',
                       internalActorUserId: actor.userId,

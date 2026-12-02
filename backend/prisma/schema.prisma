@@ -4111,7 +4111,7 @@ model NotaryMatterOpening {
   recordedBy                   UserAccount                  @relation(fields: [recordedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   internalActorMembership      DepartmentMembership?        @relation("NotaryOpeningInternalActor", fields: [internalActorUserId, departmentId], references: [userId, departmentId], onDelete: Restrict, onUpdate: Restrict)
   notaryOfficeAccountBinding   NotaryOfficeAccountBinding?  @relation(fields: [notaryOfficeAccountBindingId, recordedByUserId, departmentId], references: [id, userId, departmentId], onDelete: Restrict, onUpdate: Restrict)
-  reviewDecision               NotaryOpeningReviewDecision?
+  reviewDecisions              NotaryOpeningReviewDecision[]
   senderCorrections             NotaryOpeningSenderCorrection[] @relation("NotaryOpeningSenderCorrectionOriginal")
 
   @@unique([matterId, departmentId], map: "notary_matter_opening_matter_department_key")
@@ -4200,7 +4200,8 @@ model NotaryOpeningReviewDecision {
   fromVersion              Int                            @map("from_version")
   toVersion                Int                            @map("to_version")
   matter                   NotaryMatter                   @relation(fields: [matterId, customerId, departmentId], references: [id, customerId, departmentId], onDelete: Restrict, onUpdate: Restrict, map: "notary_opening_review_decisions_matter_identity_fkey")
-  opening                  NotaryMatterOpening            @relation(fields: [matterId, departmentId], references: [matterId, departmentId], onDelete: Restrict, onUpdate: Restrict, map: "notary_opening_review_decisions_opening_fkey")
+  openingId                String?                        @map("opening_id") @db.Uuid
+  opening                  NotaryMatterOpening?           @relation(fields: [openingId], references: [matterId], onDelete: Restrict, onUpdate: Restrict, map: "notary_opening_review_decisions_opening_fkey")
   actor                    UserAccount                    @relation("NotaryOpeningReviewDecisionActor", fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   internalActor            DepartmentMembership?          @relation("NotaryOpeningReviewDecisionInternalActor", fields: [internalActorUserId, departmentId], references: [userId, departmentId], onDelete: Restrict, onUpdate: Restrict, map: "notary_opening_review_decisions_internal_actor_fkey")
   clientActor              CustomerAccountBinding?        @relation("NotaryOpeningReviewDecisionClientActor", fields: [customerAccountBindingId, actorUserId, customerId, departmentId], references: [id, userId, customerId, departmentId], onDelete: Restrict, onUpdate: Restrict, map: "notary_opening_review_decisions_client_actor_fkey")

@@ -606,10 +606,12 @@ async function execute(command: Command, recovery = false): Promise<void> {
     session.endSubmit('success');
   } catch (error) {
     if (!session.isCurrent()) return;
+    // 只有"拿不到服务端结论"才算结果未知：网络失败、超时、响应无法解析。
+    // 服务端已经给出业务错误码的失败（含 5xx）是有明确结论的，不能让用户
+    // 反复用同一请求键重试一个必然失败的请求。
     const uncertain =
       !(error instanceof ApiError) ||
       error.status === 0 ||
-      error.status >= 500 ||
       ['INVALID_RESPONSE', 'TIMEOUT', 'NETWORK_ERROR'].includes(error.code);
     unknown.value = uncertain;
     session.endSubmit(uncertain ? 'unknown' : 'failed');
@@ -835,6 +837,40 @@ onBeforeUnmount(() => {
         required
         :disabled="submitting || uploading"
       />
+      <label class="field-label field-label--spaced"
+        >公证书文件（选填，PDF、JPEG、PNG；单个不超过 50 MB，最多 10 个）<input
+          data-test="certificate-file-input"
+          type="file"
+          accept="application/pdf,image/jpeg,image/png"
+          multiple
+          :disabled="submitting || uploading"
+          @change="uploadCertificateFiles($event, 'NOTARY_CERTIFICATE')"
+      /></label>
+      <ul v-if="certificateFiles.length">
+        <li v-for="file in certificateFiles" :key="file.contentVersionId">
+          <label
+            ><input
+              :data-test="`certificate-select-${file.contentVersionId}`"
+              type="checkbox"
+              :checked="selectedCertificateIds.has(file.contentVersionId)"
+              :disabled="submitting || uploading"
+              @change="
+                updateCertificateSelection(
+                  file.contentVersionId,
+                  'certificate',
+                  $event,
+                )
+              "
+            />
+            {{ file.originalFilename }}（{{ file.mimeType }}）</label
+          ><ElButton
+            text
+            :data-test="`download-certificate-${file.contentVersionId}`"
+            @click="download(file.materialId, file.contentVersionId)"
+            >下载</ElButton
+          >
+        </li>
+      </ul>
       <label class="field-label" for="need-disclose"
         >是否需要披露<RequiredFieldMark
       /></label>
@@ -915,7 +951,9 @@ onBeforeUnmount(() => {
         type="primary"
         data-test="certificate-submit"
         :loading="submitting"
-        :disabled="submitting || uploading || !canSubmitCertificate"
+        :disabled="
+          submitting || uploading || !canSubmitCertificate || blocked || unknown
+        "
         @click="submitCertificate"
         >确认出证并归档</ElButton
       >
