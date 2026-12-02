@@ -3,11 +3,16 @@ import { ApiError, getJson, type RequestOptions } from './http';
 const invalid = (): never => {
   throw new ApiError('服务返回了无效的结案工作区数据', 200, 'INVALID_RESPONSE');
 };
-function object(value: unknown, keys: string[]): Record<string, unknown> {
+function object(
+  value: unknown,
+  keys: string[],
+  optional: string[] = [],
+): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value))
     return invalid();
+  const actual = Object.keys(value);
   if (
-    Object.keys(value).length !== keys.length ||
+    actual.some((key) => !keys.includes(key) && !optional.includes(key)) ||
     keys.some((key) => !Object.hasOwn(value, key))
   )
     return invalid();
@@ -216,15 +221,18 @@ export function decodeCaseClosureWorkspace(
       };
     }),
     documents: array(row.documents, (value) => {
-      const d = object(value, [
-        'closureVersionId',
-        'materialId',
-        'contentVersionId',
-      ]);
+      const d = object(
+        value,
+        ['closureVersionId', 'materialId', 'contentVersionId'],
+        ['originalFilename'],
+      );
       return {
         closureVersionId: id(d.closureVersionId),
         materialId: id(d.materialId),
         contentVersionId: id(d.contentVersionId),
+        ...(d.originalFilename !== undefined
+          ? { originalFilename: text(d.originalFilename) }
+          : {}),
       };
     }),
     litigationFee,

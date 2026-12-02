@@ -64,6 +64,7 @@ export const caseLegacyFactFields: Readonly<
   Record<CaseLegacyFactsSection, readonly CaseLegacyFactField[]>
 > = {
   'case-info': [
+    date('matchedOn', '委案日期'),
     date('submitRegisterOn', '立案提交日'),
     date('pleadingsApproveOn', '诉状确认日'),
     date('pleadingsConfirmOn', '诉状提交日'),
@@ -123,6 +124,8 @@ export const caseLegacyFactFields: Readonly<
     text('forensicsCheckInfo', '取证审核说明', 2000),
   ],
   'first-instance': [
+    text('courtCaseNo', '案号', 100),
+    text('judgeName', '承办法官', 100),
     text('mediationNo', '历史诉调号'),
     date('hearingOn', '历史开庭日期'),
   ],

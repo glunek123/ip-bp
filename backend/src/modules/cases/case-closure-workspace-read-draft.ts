@@ -599,6 +599,7 @@ export class CaseClosureWorkspaceReadDraft {
             closureVersionId: true,
             materialId: true,
             contentVersionId: true,
+            contentVersion: { select: { originalFilename: true } },
           },
           orderBy: [{ closureVersionId: 'asc' }, { contentVersionId: 'asc' }],
         });
@@ -713,6 +714,9 @@ export class CaseClosureWorkspaceReadDraft {
             closureVersionId: d.closureVersionId,
             materialId: d.materialId,
             contentVersionId: d.contentVersionId,
+            ...('contentVersion' in d && d.contentVersion?.originalFilename
+              ? { originalFilename: d.contentVersion.originalFilename }
+              : {}),
           })),
           // 判决登记的已付诉讼费，供结案退费区自动带入。
           litigationFee: judgment

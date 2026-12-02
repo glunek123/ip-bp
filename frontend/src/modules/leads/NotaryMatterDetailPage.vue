@@ -2207,11 +2207,12 @@ async function saveLegacyFields() {
   font-variant-numeric: tabular-nums;
 }
 .product-link {
-  display: block;
-  max-width: 260px;
+  display: inline-block;
+  max-width: 220px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  vertical-align: bottom;
 }
 
 section[id] {

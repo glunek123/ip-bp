@@ -143,6 +143,7 @@ import {
   RegisterCaseJudgmentDto,
 } from './case-judgment.dto';
 import {
+  AdvanceCaseHearingDto,
   CaseHearingCommandResultDto,
   CorrectCaseHearingDto,
   SaveCaseHearingDto,
@@ -723,6 +724,16 @@ export class CaseReadController {
     @Body() body: CorrectCaseHearingDto,
   ) {
     return this.hearing.correct(actor, id, body);
+  }
+
+  @Post(':id/hearing-advance')
+  @ApiCreatedResponse({ type: CaseHearingCommandResultDto })
+  advanceHearingNow(
+    @CurrentActor() actor: ActorContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() body: AdvanceCaseHearingDto,
+  ) {
+    return this.hearing.advanceNow(actor, id, body);
   }
 
   @Post(':id/judgment-register')

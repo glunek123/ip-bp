@@ -552,6 +552,15 @@
   font-weight: 500;
 }
 
+.case-workspace-link-ellipsis {
+  display: inline-block;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
 .case-workspace-group--history > summary {
   cursor: pointer;
   color: var(--color-ink-muted);

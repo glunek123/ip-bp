@@ -326,6 +326,14 @@
 .app-reminders__panel header {
   justify-content: space-between;
 }
+.app-reminders__header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.app-reminders__header-actions button[data-test='mark-all-reminders-read'] {
+  order: -1;
+}
 .app-reminders__panel ul {
   padding: 0;
   list-style: none;

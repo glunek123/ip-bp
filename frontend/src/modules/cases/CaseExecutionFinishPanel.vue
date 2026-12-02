@@ -329,7 +329,11 @@ async function upload(event: globalThis.Event) {
   } catch (failure) {
     if (!current(context)) return;
     if (isDenied(failure)) loseAccess();
-    else materialError.value = '依据附件上传失败，请检查文件后重试。';
+    else
+      materialError.value =
+        failure instanceof ApiError && failure.message.trim().length > 0
+          ? failure.message
+          : '依据附件上传失败，请检查文件后重试。';
   } finally {
     if (current(context)) uploading.value = false;
   }

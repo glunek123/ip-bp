@@ -449,6 +449,30 @@ export class CalendarReminderService {
     return { readAt: receipt.readAt.toISOString() };
   }
 
+  async markAllRead(
+    actor: ActorContext,
+    now = new Date(),
+  ): Promise<{ markedCount: number; readAt: string }> {
+    const dueItems = await this.due(actor, now);
+    const unread = dueItems.filter((item) => item.readAt === null);
+    const readAt = now.toISOString();
+    if (unread.length === 0) return { markedCount: 0, readAt };
+
+    await this.database.calendarReminderRead.createMany({
+      data: unread.map((item) => ({
+        departmentId: actor.departmentId,
+        ownerUserId: actor.userId,
+        sourceType: item.sourceType,
+        sourceId: item.sourceId,
+        sourceEpoch: item.sourceEpoch,
+        eventDate: new Date(`${item.eventDate}T00:00:00.000Z`),
+        readAt: now,
+      })),
+      skipDuplicates: true,
+    });
+    return { markedCount: unread.length, readAt };
+  }
+
   async registerRefundApplication(
     actor: ActorContext,
     input: {

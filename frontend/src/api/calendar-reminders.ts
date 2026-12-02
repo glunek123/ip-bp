@@ -171,6 +171,21 @@ export async function markReminderRead(item: DueReminder): Promise<void> {
     },
   });
 }
+export async function markAllRemindersRead(): Promise<{
+  markedCount: number;
+  readAt: string;
+}> {
+  const value = await requestJson('/calendar/reminders/read-all', {
+    method: 'POST',
+  });
+  if (
+    !record(value) ||
+    typeof value.markedCount !== 'number' ||
+    typeof value.readAt !== 'string'
+  )
+    throw new Error('一键已读响应无效');
+  return { markedCount: value.markedCount, readAt: value.readAt };
+}
 export async function registerRefundApplication(
   item: DueReminder,
   applicationDate: string,

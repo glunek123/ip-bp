@@ -460,4 +460,30 @@ describe('closure list actions', () => {
       'early-closure',
     );
   });
+
+  it('exposes settlement-update and closure in EXECUTING after executionFinish is recorded', () => {
+    const finishedExecuting = {
+      ...baseItem,
+      stage: 'EXECUTING' as const,
+      executionFinish: {
+        id: 'finish-1',
+        filingId: 'filing-1',
+        finishedAt: '2026-12-01',
+        reason: '已执行结束',
+        basisNote: null,
+        files: [],
+        recordedAt: '2026-12-01T00:00:00.000Z',
+        recordedByUserId: 'user-1',
+      },
+      canRecordClosure: true,
+      canEarlyClose: false,
+      canFinishExecution: false,
+    };
+    expect(
+      resolveCaseListActions(finishedExecuting).map((a) => a.intent),
+    ).toContain('settlement-update');
+    expect(
+      resolveCaseDetailActions(finishedExecuting).map((a) => a.intent),
+    ).toContain('record-closure');
+  });
 });

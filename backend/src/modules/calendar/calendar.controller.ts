@@ -111,6 +111,11 @@ export class CalendarController {
     return this.reminders.markRead(actor, input);
   }
 
+  @Post('reminders/read-all')
+  readAllReminders(@CurrentActor() actor: ActorContext) {
+    return this.reminders.markAllRead(actor);
+  }
+
   @Post('refund-applications')
   registerRefundApplication(
     @CurrentActor() actor: ActorContext,

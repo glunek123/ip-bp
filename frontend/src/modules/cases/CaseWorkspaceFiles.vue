@@ -45,6 +45,7 @@ const props = defineProps<{
     caseId: string,
     selections: FileSelection[],
     options?: RequestOptions,
+    legacyAttachmentIds?: string[],
   ) => Promise<{
     blob: globalThis.Blob;
     filename: string;
@@ -61,6 +62,7 @@ type FileRow = CaseFile & {
 const pool = ref<OwnerMaterial[]>([]);
 const catalog = ref<FileCatalog | null>(null);
 const selected = ref(new Set<string>());
+const selectedLegacy = ref(new Set<string>());
 const exporting = ref(false);
 const exportMessage = ref('');
 const showOther = ref(false);
@@ -94,11 +96,8 @@ const catalogVersionCount = computed(
         .filter((key) => !invalidFiles.value.has(key)),
     ).size,
 );
-const visibleCatalogFiles = computed(() =>
-  [
-    ...(catalog.value?.groups.flatMap((group) => group.files) ?? []),
-    ...(showOther.value ? (catalog.value?.otherFiles ?? []) : []),
-  ].filter((file) => !invalidFiles.value.has(catalogFileKey(file))),
+const totalSelectedCount = computed(
+  () => selected.value.size + selectedLegacy.value.size,
 );
 function availableGroupFiles(files: CatalogFile[]): CatalogFile[] {
   return files.filter((file) => !invalidFiles.value.has(catalogFileKey(file)));
@@ -166,13 +165,6 @@ const legacyOtherGroups = computed(() => {
 function onOtherToggle(event: globalThis.Event): void {
   showOther.value = (event.target as globalThis.HTMLDetailsElement).open;
 }
-const allVisibleSelected = computed(
-  () =>
-    visibleCatalogFiles.value.length > 0 &&
-    visibleCatalogFiles.value.every((file) =>
-      selected.value.has(catalogFileKey(file)),
-    ),
-);
 function toggleFile(file: FileSelection): void {
   const next = new Set(selected.value);
   const key = catalogFileKey(file);
@@ -180,39 +172,26 @@ function toggleFile(file: FileSelection): void {
   else next.add(key);
   selected.value = next;
 }
-function toggleAllVisible(): void {
-  const next = new Set(selected.value);
-  for (const file of visibleCatalogFiles.value) {
-    const key = catalogFileKey(file);
-    if (allVisibleSelected.value) next.delete(key);
-    else next.add(key);
-  }
-  selected.value = next;
+function toggleLegacyFile(legacyId: string): void {
+  const next = new Set(selectedLegacy.value);
+  if (next.has(legacyId)) next.delete(legacyId);
+  else next.add(legacyId);
+  selectedLegacy.value = next;
 }
-function catalogFileLabel(file: CatalogFile): string {
-  const detail = rows.value.find(
-    (row) =>
-      row.materialId === file.materialId &&
-      row.contentVersionId === file.contentVersionId,
-  );
-  const matches = (candidate: CaseFile) =>
-    candidate.materialId === file.materialId &&
-    candidate.contentVersionId === file.contentVersionId;
-  const roundLabels = [
-    ...[props.item.judgment.current, ...props.item.judgment.history]
-      .filter((fact) => fact?.files.some(matches))
-      .map((fact) => `一审轮次 ${fact!.trialRoundId}`),
-    ...props.item.secondInstance.progresses
-      .filter((progress) =>
-        [...progress.documentFiles, ...progress.serviceFiles].some(matches),
-      )
-      .map((progress) => `二审轮次 ${progress.trialRoundId}`),
-    ...props.item.secondInstance.results
-      .filter((result) => result.files.some(matches))
-      .map((result) => `二审轮次 ${result.trialRoundId}`),
-  ];
-  const labels = [...file.labels, ...(detail?.sources ?? []), ...roundLabels];
-  return `${file.originalFilename} · ${[...new Set(labels)].join(' / ')} · ${file.contentVersionId}`;
+function clearAllSelected(): void {
+  selected.value = new Set();
+  selectedLegacy.value = new Set();
+}
+function catalogFileLabel(file: CatalogFile, showCategory = false): string {
+  const categoryLabel =
+    materialCategoryLabel(file.groupId as OwnerMaterial['category']) ??
+    '其他材料';
+  const suffix = showCategory
+    ? categoryLabel
+    : file.isCurrent
+      ? '当前版本'
+      : '历史版本';
+  return `${file.originalFilename} · ${suffix}`;
 }
 async function exportFiles(): Promise<void> {
   if (!props.exportSelected || !catalog.value || exporting.value) return;
@@ -230,13 +209,23 @@ async function exportFiles(): Promise<void> {
       materialId: file.materialId,
       contentVersionId: file.contentVersionId,
     }));
-  if (!selections.length) return;
+  const legacyIds = [
+    ...new Set([
+      ...catalog.value.groups.flatMap((group) =>
+        legacyFilesOf(group).map((file) => file.id),
+      ),
+      ...(catalog.value.otherLegacyFiles ?? []).map((file) => file.id),
+    ]),
+  ].filter((id) => selectedLegacy.value.has(id));
+  if (!selections.length && !legacyIds.length) return;
   exporting.value = true;
   exportMessage.value = '';
   const currentRevision = revision;
   const caseId = props.item.id;
   try {
-    const result = await props.exportSelected(caseId, selections);
+    const result = legacyIds.length
+      ? await props.exportSelected(caseId, selections, undefined, legacyIds)
+      : await props.exportSelected(caseId, selections);
     if (currentRevision !== revision || caseId !== props.item.id) return;
     const url = globalThis.URL.createObjectURL(result.blob);
     try {
@@ -609,6 +598,7 @@ watch(
     pool.value = [];
     catalog.value = null;
     selected.value = new Set();
+    selectedLegacy.value = new Set();
     exportMessage.value = '';
     invalidFiles.value = new Set();
     showOther.value = false;
@@ -707,21 +697,18 @@ async function download(row: FileRow | CatalogFile): Promise<void> {
         >
       </p>
       <div class="case-file-actions">
-        <label
-          ><input
-            type="checkbox"
-            data-test="select-all-files"
-            :checked="allVisibleSelected"
-            :disabled="!visibleCatalogFiles.length"
-            @change="toggleAllVisible"
-          />全选当前显示的文件版本</label
-        >
         <ElButton
           data-test="export-selected-files"
           :loading="exporting"
-          :disabled="selected.size === 0 || !exportSelected"
+          :disabled="totalSelectedCount === 0 || !exportSelected"
           @click="exportFiles"
-          >批量下载 ZIP（{{ selected.size }}）</ElButton
+          >批量下载 ZIP（{{ totalSelectedCount }}）</ElButton
+        >
+        <ElButton
+          v-if="totalSelectedCount > 0"
+          data-test="clear-selected-files"
+          @click="clearAllSelected"
+          >清空选择</ElButton
         >
       </div>
       <p v-if="exportMessage" role="status">{{ exportMessage }}</p>
@@ -768,7 +755,13 @@ async function download(row: FileRow | CatalogFile): Promise<void> {
               :key="file.id"
               data-test="legacy-file"
             >
-              <span>{{ legacyFileLabel(file) }}</span>
+              <label
+                ><input
+                  type="checkbox"
+                  :checked="selectedLegacy.has(file.id)"
+                  @change="toggleLegacyFile(file.id)"
+                />{{ legacyFileLabel(file) }}</label
+              >
               <span class="case-file-buttons">
                 <a
                   :href="legacyAttachmentContentUrl(file.id)"
@@ -849,7 +842,7 @@ async function download(row: FileRow | CatalogFile): Promise<void> {
                 type="checkbox"
                 :checked="selected.has(catalogFileKey(file))"
                 @change="toggleFile(file)"
-              />{{ catalogFileLabel(file) }} · {{ file.groupId }}</label
+              />{{ catalogFileLabel(file, true) }}</label
             >
             <ElButton size="small" @click="download(file)">下载</ElButton>
           </li>
@@ -867,7 +860,13 @@ async function download(row: FileRow | CatalogFile): Promise<void> {
               :key="file.id"
               data-test="legacy-file"
             >
-              <span>{{ legacyFileLabel(file) }}</span>
+              <label
+                ><input
+                  type="checkbox"
+                  :checked="selectedLegacy.has(file.id)"
+                  @change="toggleLegacyFile(file.id)"
+                />{{ legacyFileLabel(file) }}</label
+              >
               <span class="case-file-buttons">
                 <a
                   :href="legacyAttachmentContentUrl(file.id)"

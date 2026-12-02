@@ -13,7 +13,10 @@ function setup(
   legacyRows: Array<Record<string, unknown>> = [],
 ) {
   const database = {
-    legacyAttachment: { findMany: jest.fn().mockResolvedValue(legacyRows) },
+    legacyAttachment: {
+      findMany: jest.fn().mockResolvedValue(legacyRows),
+      findFirst: jest.fn().mockResolvedValue(null),
+    },
     case: {
       findFirst: jest.fn().mockResolvedValue({
         businessNo: 'CA-1',
@@ -61,6 +64,21 @@ function setup(
 }
 
 describe('CaseFileCatalogService', () => {
+  it('maps EXECUTION_FINISH_BASIS into EXECUTION_FORMAL_DOCUMENT group', async () => {
+    const { service } = setup('EXECUTION_FINISH_BASIS');
+    const result = await service.catalog(actor as never, caseId);
+    const executionDocs = result.groups.find(
+      (group) => group.id === 'EXECUTION_FORMAL_DOCUMENT',
+    )?.files;
+    expect(executionDocs).toEqual([
+      expect.objectContaining({
+        materialId,
+        contentVersionId: versionId,
+        groupId: 'EXECUTION_FORMAL_DOCUMENT',
+      }),
+    ]);
+  });
+
   it('retains an older frozen notary certificate version even when it is not current', async () => {
     const { service } = setup('NOTARY_CERTIFICATE');
     const result = await service.catalog(actor as never, caseId);
@@ -191,5 +209,45 @@ describe('CaseFileCatalogService', () => {
       ]),
     ).rejects.toMatchObject({ response: { code: 'CASE_EXPORT_EMPTY' } });
     expect(materials.openVersion).not.toHaveBeenCalled();
+  });
+
+  it('exports selected migrated legacy attachments into the zip', async () => {
+    const legacyId = '66666666-6666-4666-8666-666666666666';
+    const { service, database } = setup();
+    database.legacyAttachment.findFirst.mockResolvedValue({
+      id: legacyId,
+      categoryCode: 'CASE_CASE_PLEADINGS_FILE',
+      categoryLabel: '起诉状材料',
+      title: '旧起诉状',
+      filename: '历史诉状.pdf',
+      sizeBytes: BigInt(9),
+      ossUrl: 'https://oss.example.com/pleading.pdf',
+    });
+    const fetchSpy = jest
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(
+        new Response(Buffer.from('legacy-ok'), { status: 200 }),
+      );
+    try {
+      const result = await service.export(
+        actor as never,
+        caseId,
+        [],
+        [legacyId],
+      );
+      const entries = unzipSync(result.bytes);
+      expect(Object.keys(entries)).toEqual(
+        expect.arrayContaining(['CA-1/起诉状/历史诉状.pdf', 'manifest.json']),
+      );
+      expect(result.results).toEqual([
+        expect.objectContaining({
+          legacyAttachmentId: legacyId,
+          status: 'SUCCESS',
+          path: 'CA-1/起诉状/历史诉状.pdf',
+        }),
+      ]);
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });

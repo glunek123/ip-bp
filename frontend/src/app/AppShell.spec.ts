@@ -25,6 +25,7 @@ const api = vi.hoisted(() => ({
   listLawyerCases: vi.fn(),
   getCalendarSummary: vi.fn(),
   listDueReminders: vi.fn(),
+  markAllRemindersRead: vi.fn(),
   markReminderRead: vi.fn(),
   registerRefundApplication: vi.fn(),
   getSettlementContext: vi.fn(),
@@ -58,6 +59,7 @@ vi.mock('../api/calendar', () => ({
 }));
 vi.mock('../api/calendar-reminders', () => ({
   listDueReminders: api.listDueReminders,
+  markAllRemindersRead: api.markAllRemindersRead,
   markReminderRead: api.markReminderRead,
   registerRefundApplication: api.registerRefundApplication,
 }));
@@ -494,6 +496,39 @@ describe('AppShell', () => {
     window.dispatchEvent(new Event(workflowChangedEvent));
     await flushPromises();
     expect(wrapper.find('.app-reminders__panel').exists()).toBe(false);
+  });
+
+  it('marks all due reminders read when clicking mark-all-reminders-read', async () => {
+    const unreadItem = {
+      sourceType: 'MANUAL' as const,
+      sourceId: 'manual-2',
+      sourceEpoch: '1',
+      eventDate: '2026-10-27',
+      dueAt: '2026-10-27T01:00:00.000Z',
+      title: '提醒一',
+      note: null,
+      caseId: null,
+      customerId: null,
+      readAt: null,
+    };
+    api.listDueReminders.mockResolvedValue([unreadItem]);
+    api.markAllRemindersRead.mockImplementationOnce(async () => {
+      api.listDueReminders.mockResolvedValue([
+        { ...unreadItem, readAt: '2026-10-27T03:00:00.000Z' },
+      ]);
+      return { markedCount: 1, readAt: '2026-10-27T03:00:00.000Z' };
+    });
+    const { wrapper } = await mountShell();
+    await wrapper.get('.app-reminders__toggle').trigger('click');
+    await flushPromises();
+    const bulkBtn = wrapper.get('[data-test="mark-all-reminders-read"]');
+    expect(bulkBtn.text()).toBe('一键已读所有');
+    await bulkBtn.trigger('click');
+    await flushPromises();
+    expect(api.markAllRemindersRead).toHaveBeenCalledTimes(1);
+    expect(wrapper.find('[data-test="mark-all-reminders-read"]').exists()).toBe(
+      false,
+    );
   });
 
   it.each([

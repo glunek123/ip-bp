@@ -7,6 +7,7 @@ import CaseAcceptancePanel from './CaseAcceptancePanel.vue';
 
 const api = vi.hoisted(() => ({
   registerCaseAcceptance: vi.fn(),
+  advanceCaseHearingNow: vi.fn(),
   caseAcceptanceDraft: vi.fn(),
   listFilingCourts: vi.fn(),
   todayShanghai: vi.fn(() => '2026-10-06'),
@@ -17,6 +18,7 @@ const api = vi.hoisted(() => ({
 vi.mock('../../api/cases', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../api/cases')>()),
   registerCaseAcceptance: api.registerCaseAcceptance,
+  advanceCaseHearingNow: api.advanceCaseHearingNow,
   caseAcceptanceDraft: api.caseAcceptanceDraft,
   listFilingCourts: api.listFilingCourts,
   todayShanghai: api.todayShanghai,
@@ -615,5 +617,86 @@ describe('case acceptance panel', () => {
     expect(wrapper.find('[data-test="acceptance-fee-dialog"]').exists()).toBe(
       false,
     );
+  });
+
+  it('renders and allows saving hearing info when dockActions is true with delayed or absent drawer footer', async () => {
+    const waitingHearingItem = {
+      ...baseItem,
+      stage: 'WAITING_HEARING' as const,
+      canRegisterAcceptance: false,
+      canUploadAcceptanceMaterials: true,
+      acceptance: acceptedFact,
+    };
+    const wrapper = mount(CaseAcceptancePanel, {
+      props: {
+        item: waitingHearingItem as never,
+        contextKey: 'INTERNAL:user-1:1',
+        dockActions: true,
+      },
+    });
+    await flushPromises();
+    expect(wrapper.find('[data-test="acceptance-hearing-save"]').exists()).toBe(
+      true,
+    );
+
+    wrapper.unmount();
+    const host = document.createElement('div');
+    host.setAttribute('data-workflow-footer-actions', '');
+    document.body.appendChild(host);
+    try {
+      const docked = mount(CaseAcceptancePanel, {
+        props: {
+          item: waitingHearingItem as never,
+          contextKey: 'INTERNAL:user-1:2',
+          dockActions: true,
+        },
+      });
+      await flushPromises();
+      expect(
+        host.querySelector('[data-test="acceptance-hearing-save"]'),
+      ).not.toBeNull();
+      docked.unmount();
+    } finally {
+      host.remove();
+    }
+  });
+
+  it('allows advancing a due same-day hearing to WAITING_JUDGMENT manually', async () => {
+    api.advanceCaseHearingNow.mockResolvedValue({
+      id: 'case-1',
+      stage: 'WAITING_JUDGMENT',
+      version: 7,
+      arrangementId: 'arr-1',
+      hearingAt: '2026-10-06',
+      recordedAt: '2026-10-06T02:00:00.000Z',
+    });
+    const waitingHearingItem = {
+      ...baseItem,
+      stage: 'WAITING_HEARING' as const,
+      canRegisterAcceptance: false,
+      canUploadAcceptanceMaterials: true,
+      canScheduleHearing: true,
+      acceptance: acceptedFact,
+      hearing: {
+        currentArrangement: {
+          hearingAt: '2026-10-06',
+          hearingPlace: '第一法庭',
+          judgeName: '张法官',
+        },
+      },
+    };
+    const wrapper = mount(CaseAcceptancePanel, {
+      props: {
+        item: waitingHearingItem as never,
+        contextKey: 'INTERNAL:user-1:3',
+      },
+    });
+    await flushPromises();
+    const advanceBtn = wrapper.get('[data-test="acceptance-hearing-advance"]');
+    await advanceBtn.trigger('click');
+    await flushPromises();
+    expect(api.advanceCaseHearingNow).toHaveBeenCalledWith('case-1', 6);
+    expect(workflowRefreshCount).toBe(1);
+    wrapper.unmount();
   });
 });

@@ -201,10 +201,36 @@ export class CaseSectionInlineEditService {
       const columns = Object.keys(data);
       const before = (await tx.case.findUnique({
         where: { id: caseId },
-        select: Object.fromEntries(
-          columns.map((column) => [column, true]),
-        ) as unknown as Prisma.CaseSelect,
-      })) as unknown as Record<string, unknown> | null;
+        select: {
+          ...Object.fromEntries(columns.map((column) => [column, true])),
+          ...(Object.prototype.hasOwnProperty.call(data, 'courtCaseNo')
+            ? {
+                currentAcceptanceId: true,
+                externalEntry: { select: { id: true, known: true } },
+              }
+            : {}),
+        } as unknown as Prisma.CaseSelect,
+      })) as unknown as
+        | (Record<string, unknown> & {
+            currentAcceptanceId?: string | null;
+            externalEntry?: { id: string; known: unknown } | null;
+          })
+        | null;
+
+      if (Object.prototype.hasOwnProperty.call(data, 'courtCaseNo')) {
+        if (before?.currentAcceptanceId) {
+          throw new BadRequestException({
+            code: 'VALIDATION_ERROR',
+            message: '已正式受理的案件请通过「更正已登记受理」修改案号',
+          });
+        }
+        if (!before?.externalEntry && data.courtCaseNo !== null) {
+          throw new BadRequestException({
+            code: 'VALIDATION_ERROR',
+            message: '尚未正式立案的案件请先通过正式受理登记案号',
+          });
+        }
+      }
 
       // 先比对再写：没有实际变化就不落库，也不写空审计。
       const changes: LegacyFactChange[] = [];
@@ -220,6 +246,24 @@ export class CaseSectionInlineEditService {
         return { id: caseId, updatedCount: 0, auditEventId: null };
 
       await tx.case.update({ where: { id: caseId }, data });
+
+      if (
+        Object.prototype.hasOwnProperty.call(data, 'courtCaseNo') &&
+        before?.externalEntry &&
+        before.externalEntry.known &&
+        typeof before.externalEntry.known === 'object' &&
+        !Array.isArray(before.externalEntry.known)
+      ) {
+        const nextKnown = {
+          ...(before.externalEntry.known as Record<string, unknown>),
+        };
+        if (data.courtCaseNo === null) delete nextKnown.courtCaseNo;
+        else nextKnown.courtCaseNo = data.courtCaseNo;
+        await tx.caseExternalEntry.update({
+          where: { id: before.externalEntry.id },
+          data: { known: nextKnown as Prisma.InputJsonValue },
+        });
+      }
 
       const audit = await tx.auditEvent.create({
         data: {

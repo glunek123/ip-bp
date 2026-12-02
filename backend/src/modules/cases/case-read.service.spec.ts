@@ -3661,4 +3661,43 @@ describe('CaseReadService', () => {
       },
     );
   });
+  describe('courtName and judgeName fallbacks on case detail', () => {
+    it('falls back courtName to filingSubmission.courtName and judgeName to currentHearingArrangement.judgeName', async () => {
+      const f = fixture();
+      const base = externalRecord('WAITING_HEARING');
+      const record = {
+        ...base,
+        judgeName: null,
+        legacyCourtId: null,
+        acceptance: null,
+        filingSubmission: {
+          courtId: 'court-filing-1',
+          courtName: '七台河市新兴区人民法院',
+          submittedAt: new Date('2026-12-01T00:00:00.000Z'),
+          recordedAt: new Date('2026-12-01T01:00:00.000Z'),
+          recordedByUserId: actor.userId,
+          mediationNo: null,
+          claimAmount: null,
+        },
+        currentHearingArrangement: {
+          id: 'arr-fallback-1',
+          trialRoundId: 'round-1',
+          hearingAt: new Date('2026-12-02T00:00:00.000Z'),
+          hearingPlace: '第一法庭',
+          judgeName: '测试法官',
+          source: 'ACCEPTANCE',
+          recordedAt: new Date('2026-12-02T01:00:00.000Z'),
+          recordedByUserId: actor.userId,
+        },
+      };
+      (f.materials as Record<string, unknown>).listFrozenCaseFilingFiles = jest
+        .fn()
+        .mockResolvedValue([]);
+      f.db.case.findFirst.mockResolvedValue(record);
+      await expect(f.service.get(actor, base.id)).resolves.toMatchObject({
+        courtName: '七台河市新兴区人民法院',
+        judgeName: '测试法官',
+      });
+    });
+  });
 });

@@ -63,6 +63,24 @@ function courtLabel(court: { name: string; province?: string | null }): string {
 }
 const courtProvince = ref('');
 const courtId = ref('');
+const courtQuery = ref('');
+const MAX_COURT_OPTIONS = 50;
+const filteredCourts = computed(() => {
+  const keyword = courtQuery.value.trim().toLowerCase();
+  const matched = keyword
+    ? courts.value.filter(
+        (court) =>
+          court.name.toLowerCase().includes(keyword) ||
+          (court.province ?? '').toLowerCase().includes(keyword),
+      )
+    : courts.value;
+  const sliced = matched.slice(0, MAX_COURT_OPTIONS);
+  if (courtId.value && !sliced.some((court) => court.id === courtId.value)) {
+    const selected = courts.value.find((court) => court.id === courtId.value);
+    if (selected) return [selected, ...sliced];
+  }
+  return sliced;
+});
 const submittedAt = ref(todayShanghai());
 const claimAmount = ref('');
 const originalClaimAmount = computed(() => {
@@ -161,6 +179,7 @@ function clearContext() {
   courtName.value = '';
   courtProvince.value = '';
   courtId.value = '';
+  courtQuery.value = '';
   submittedAt.value = todayShanghai();
   claimAmount.value = originalClaimAmount.value;
   mediationNo.value = '';
@@ -556,6 +575,15 @@ async function download(file: CaseFile) {
       <div class="filing-fields">
         <label v-if="courts.length > 0" class="filing-fields__court">
           立案法院 <span aria-hidden="true">*</span>
+          <input
+            v-if="courts.length > 1"
+            v-model="courtQuery"
+            class="text-input"
+            type="search"
+            data-test="filing-court-search"
+            :disabled="locked || unknownRequest !== null"
+            :placeholder="`输入法院名称或地区筛选（共 ${courts.length} 家，显示前 ${MAX_COURT_OPTIONS} 家）`"
+          />
           <select
             v-model="courtId"
             class="text-input"
@@ -568,7 +596,11 @@ async function download(file: CaseFile) {
             @change="editing"
           >
             <option v-if="courts.length > 1" value="">请选择法院</option>
-            <option v-for="court in courts" :key="court.id" :value="court.id">
+            <option
+              v-for="court in filteredCourts"
+              :key="court.id"
+              :value="court.id"
+            >
               {{ courtLabel(court) }}
             </option>
           </select>

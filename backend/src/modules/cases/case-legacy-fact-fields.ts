@@ -67,6 +67,7 @@ const money = (key: string, column: string, label: string) => ({
  * 只包含「事实/联系/备注」类字段，绝不包含 stage、archiveState、closureState 等工作流状态列。
  */
 export const LEGACY_FACT_FIELDS: readonly LegacyFactField[] = [
+  date('matchedOn', 'matchedOn', '委案日期'),
   date('submitRegisterOn', 'legacySubmitRegisterOn', '立案提交日'),
   date('pleadingsApproveOn', 'legacyPleadingsApproveOn', '诉状确认日'),
   date('pleadingsConfirmOn', 'legacyPleadingsConfirmOn', '诉状提交日'),
@@ -77,6 +78,8 @@ export const LEGACY_FACT_FIELDS: readonly LegacyFactField[] = [
   textarea('customerSettleNote', 'legacyCustomerSettleNote', '客户结算备注'),
   text('lawyerSettlement', 'legacyLawyerSettlement', '律师结算进度', 500),
   textarea('lawyerSettleNote', 'legacyLawyerSettleNote', '律师结算备注'),
+  text('courtCaseNo', 'courtCaseNo', '案号', 100),
+  text('judgeName', 'judgeName', '承办法官', 100),
   text('mediationNo', 'legacyMediationNo', '历史诉调号'),
   date('hearingOn', 'legacyHearingOn', '历史开庭日期'),
   text('notarizationNumber', 'legacyNotarizationNumber', '公证书编号'),
@@ -164,6 +167,7 @@ export const LEGACY_FACT_FIELD_BY_KEY = new Map(
 /** 七张折叠卡片各自负责的补充字段；一张卡只能改自己的字段。 */
 export const CASE_SECTION_FACT_KEYS = {
   'case-info': [
+    'matchedOn',
     'submitRegisterOn',
     'pleadingsApproveOn',
     'pleadingsConfirmOn',
@@ -201,7 +205,7 @@ export const CASE_SECTION_FACT_KEYS = {
     'senderTracking',
     'senderAddress',
   ],
-  'first-instance': ['mediationNo', 'hearingOn'],
+  'first-instance': ['courtCaseNo', 'judgeName', 'mediationNo', 'hearingOn'],
   'second-instance': [
     'secondInstanceCourt',
     'secondInstanceCaseNo',

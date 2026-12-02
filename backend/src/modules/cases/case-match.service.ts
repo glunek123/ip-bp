@@ -405,12 +405,17 @@ export class CaseMatchService {
               normalized.lawyerProfileId,
               normalized.lawyerAccountId,
             );
-            if (assigned && assigned.lawyerId !== target.profileId)
-              throw new ConflictException({
-                code: 'LAWYER_ALREADY_ASSIGNED',
-                message: '本案已分配其他律师，不能在匹配时改派',
-              });
+            const reassignedFromLawyerId =
+              assigned && assigned.lawyerId !== target.profileId
+                ? assigned.lawyerId
+                : null;
             const matchedAt = new Date();
+            if (assigned && assigned.lawyerId !== target.profileId) {
+              await tx.caseLawyerAssignment.update({
+                where: { id: assigned.id },
+                data: { endedAt: matchedAt },
+              });
+            }
             const changed = await tx.case.updateMany({
               where: {
                 id: caseId,
@@ -440,7 +445,7 @@ export class CaseMatchService {
               Number(normalized.baseFee) !== 0
             )
               throw this.validation();
-            if (!assigned)
+            if (!assigned || reassignedFromLawyerId !== null)
               await tx.caseLawyerAssignment.create({
                 data: {
                   caseId,
@@ -481,6 +486,9 @@ export class CaseMatchService {
                   toVersion: result.version,
                   defendantCount: normalized.defendants.length,
                   lawyerProfileId: lawyer.id,
+                  ...(reassignedFromLawyerId !== null
+                    ? { previousLawyerId: reassignedFromLawyerId }
+                    : {}),
                   matchedOn: normalized.matchedOn,
                 },
               },

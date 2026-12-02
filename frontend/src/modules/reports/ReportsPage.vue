@@ -339,12 +339,12 @@ onBeforeUnmount(() => {
       </div>
     </header>
     <div class="reports-kpis" aria-label="报表指标">
-      <section class="reports-card" aria-label="案件总数">
+      <section class="reports-card reports-card--total" aria-label="案件总数">
         <h2>案件总数</h2>
-        <p data-test="report-total-count">
+        <p class="reports-card__value" data-test="report-total-count">
           {{ overview ? `${overview.totalCases} 件` : '统计未读取' }}
         </p>
-        <p data-test="report-in-progress-count">
+        <p class="reports-card__sub" data-test="report-in-progress-count">
           进行中：{{
             overview ? `${overview.inProgressCases} 件` : '统计未读取'
           }}
@@ -399,23 +399,31 @@ onBeforeUnmount(() => {
 <style scoped>
 .reports-page {
   display: grid;
-  gap: 12px;
-  padding: 12px 16px;
+  gap: 16px;
+  padding: 20px 24px 32px;
   font-size: 13px;
+  background: var(--color-canvas);
 }
 .reports-page > .page-head {
   flex-wrap: wrap;
-  gap: 8px 12px;
+  gap: 12px 16px;
   min-width: 0;
   margin: 0;
+  padding: 18px 22px;
+  border: 1px solid var(--color-hairline);
+  border-radius: 12px;
+  background: linear-gradient(135deg, #ffffff 0%, #f5f7ff 100%);
+  box-shadow: 0 2px 10px rgb(15 16 17 / 4%);
 }
 .reports-page h1 {
   margin: 0;
   font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }
 .reports-subtitle {
   margin: 4px 0 0;
-  font-size: 12px;
+  font-size: 13px;
 }
 .reports-view-picker {
   display: flex;
@@ -427,7 +435,11 @@ onBeforeUnmount(() => {
 }
 .reports-view-picker select {
   min-height: var(--app-control-height);
-  padding: 4px 8px;
+  padding: 4px 10px;
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: 8px;
+  background: var(--color-surface-1);
+  color: var(--color-ink);
   font: inherit;
   font-size: 13px;
 }
@@ -436,7 +448,7 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 4px 8px;
+  gap: 4px 10px;
   margin-left: auto;
 }
 .reports-export p {
@@ -446,30 +458,53 @@ onBeforeUnmount(() => {
 .reports-kpis,
 .reports-distributions {
   display: grid;
-  gap: 12px;
+  gap: 16px;
 }
 .reports-kpis {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .reports-distributions {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .reports-card {
   min-width: 0;
-  padding: 12px;
+  padding: 16px 18px;
   border: 1px solid var(--color-hairline);
+  border-top: 3px solid var(--color-primary);
+  border-radius: 12px;
   background: var(--color-surface-1);
+  box-shadow: 0 2px 10px rgb(15 16 17 / 4%);
+  transition:
+    transform 0.16s ease,
+    box-shadow 0.16s ease;
+}
+.reports-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgb(15 16 17 / 7%);
 }
 .reports-card h2 {
   margin: 0;
-  font-size: 14px;
-  color: var(--color-ink);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-ink-muted);
 }
 .reports-card p {
-  margin: 8px 0 0;
+  margin: 10px 0 0;
   font-size: 13px;
 }
-.reports-card p,
+.reports-card .reports-card__value {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--color-ink);
+}
+.reports-card .reports-card__sub {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--color-ink-muted);
+}
 .reports-subtitle,
 .reports-definition,
 .reports-export p {
@@ -477,27 +512,35 @@ onBeforeUnmount(() => {
 }
 .reports-definition {
   margin: 0;
+  padding: 10px 16px;
+  border: 1px solid var(--color-hairline);
+  border-radius: 10px;
+  background: var(--color-surface-1);
   font-size: 12px;
 }
 .reports-definition summary {
   width: fit-content;
+  font-weight: 600;
+  color: var(--color-ink);
   cursor: pointer;
 }
 .reports-definition p {
   margin: 6px 0 0;
+  line-height: 1.5;
 }
 .reports-export p {
   margin: 0;
   font-size: 12px;
 }
-@media (max-width: 1100px) {
-  .reports-kpis {
+@media (max-width: 1180px) {
+  .reports-kpis,
+  .reports-distributions {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (max-width: 760px) {
   .reports-page {
-    padding: 10px 12px;
+    padding: 12px;
   }
 }
 @media (max-width: 640px) {

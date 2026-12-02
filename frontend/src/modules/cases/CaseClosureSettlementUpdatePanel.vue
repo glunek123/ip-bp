@@ -432,7 +432,7 @@ const source = computed<SettlementUpdateSource | null>(() => {
     paymentType: paymentType ?? '',
     documents: w.documents.map((d) => ({
       id: d.contentVersionId,
-      name: `历史文书 ${d.contentVersionId}`,
+      name: d.originalFilename ?? `历史文书 ${d.contentVersionId}`,
     })),
     payments: w.effectivePayments.map((p) => ({
       id: p.paymentId,
@@ -583,7 +583,8 @@ async function submit(draft: Draft, recovery = false) {
   if (draft.settlement) {
     try {
       const settlement = await getCaseSettlement(props.caseId);
-      draft.settlement.expectedTermsVersion = settlement.termsVersion;
+      draft.settlement.expectedTermsVersion =
+        settlement.termsVersion > 0 ? settlement.termsVersion : null;
     } catch {
       // 读取失败时沿用草稿版本，由服务端冲突校验兜底。
     }

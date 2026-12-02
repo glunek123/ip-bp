@@ -491,13 +491,24 @@ function nextArchiveCase() {
   const item = archiveQueue.value[0];
   if (item && !openingAction.value) enterAction(item, 'archive');
 }
+function closureIntentForItem(
+  item: CaseSummary,
+): 'early-closure' | 'settlement-update' | null {
+  const actions = listActions(item);
+  if (actions.some((action) => action.intent === 'early-closure'))
+    return 'early-closure';
+  if (
+    item.stage === 'EXECUTING' &&
+    actions.some((action) => action.intent === 'settlement-update')
+  )
+    return 'settlement-update';
+  return null;
+}
 const canCloseSelection = computed(
   () =>
     selectedCases.value.length > 0 &&
     selectedCases.value.length === selectedCaseIds.value.length &&
-    selectedCases.value.every((item) =>
-      listActions(item).some((action) => action.intent === 'early-closure'),
-    ),
+    selectedCases.value.every((item) => closureIntentForItem(item) !== null),
 );
 const closureSelectionTitle = computed(() => {
   if (!selectedCaseIds.value.length) return '请先勾选可结案的案件';
@@ -523,7 +534,8 @@ function startClosureSelection() {
 }
 function nextClosureCase() {
   const item = closureQueue.value[0];
-  if (item && !openingAction.value) enterAction(item, 'early-closure');
+  const intent = item ? closureIntentForItem(item) : null;
+  if (item && intent && !openingAction.value) enterAction(item, intent);
 }
 function startComplaintBatch(action: ComplaintBatchAction) {
   if (
@@ -651,7 +663,8 @@ function workflowSucceeded() {
   const completedId = workflowContext.value?.recordId;
   const completedCase = items.value.find((item) => item.id === completedId);
   if (
-    selectedAction.value === 'early-closure' &&
+    (selectedAction.value === 'early-closure' ||
+      selectedAction.value === 'settlement-update') &&
     closureQueue.value[0]?.id === workflowContext.value?.recordId
   )
     closureQueue.value = closureQueue.value.slice(1);
@@ -694,7 +707,8 @@ function workflowClosed() {
   if (closedId) {
     // 取消退出视为放弃整批，避免按钮停在「继续逐案…（剩余 1 件）」指向同一件。
     if (
-      selectedAction.value === 'early-closure' &&
+      (selectedAction.value === 'early-closure' ||
+        selectedAction.value === 'settlement-update') &&
       closureQueue.value[0]?.id === closedId
     )
       closureQueue.value = [];

@@ -190,6 +190,7 @@ describe('CaseCalendarSourceService', () => {
     expect(database.case.findMany.mock.calls[0][0]).toMatchObject({
       where: {
         departmentId: actor.departmentId,
+        stage: { not: 'ARCHIVED' },
         responsibleUserId: actor.userId,
       },
       select: {
@@ -201,6 +202,73 @@ describe('CaseCalendarSourceService', () => {
         },
       },
     });
+  });
+
+  it('prefers judgmentReceivedAt/resultReceivedAt over migration recordedAt and projects non-archived legacy hearing dates', async () => {
+    const { service, database } = fixture('INTERNAL');
+    database.case.findMany.mockResolvedValue([
+      {
+        id: 'case-legacy',
+        businessNo: 'BUS-LEGACY',
+        responsibilityEpoch: 0,
+        rightsHolder: { name: '权利人甲' },
+        defendants: [{ name: '被告甲' }],
+        legacyHearingOn: new Date('2026-12-08T00:00:00.000Z'),
+        legacySecondInstanceHearingOn: new Date('2026-12-18T00:00:00.000Z'),
+        acceptance: null,
+        currentHearingArrangement: null,
+        currentSecondInstanceProgress: null,
+        judgmentFacts: [
+          {
+            id: 'j-legacy',
+            judgmentReceivedAt: new Date('2025-08-01T00:00:00.000Z'),
+            recordedAt: new Date('2026-11-25T08:00:00.000Z'),
+          },
+        ],
+        secondInstanceResults: [
+          {
+            id: 's-legacy',
+            resultReceivedAt: new Date('2025-09-10T00:00:00.000Z'),
+            recordedAt: new Date('2026-11-25T08:00:00.000Z'),
+          },
+        ],
+      },
+    ]);
+    const listFacts = await service.list(actor);
+    expect(listFacts).toEqual([
+      expect.objectContaining({
+        sourceType: 'FIRST_INSTANCE_HEARING',
+        sourceId: 'case-legacy',
+        date: '2026-12-08',
+      }),
+      expect.objectContaining({
+        sourceType: 'SECOND_INSTANCE_HEARING',
+        sourceId: 'case-legacy',
+        date: '2026-12-18',
+      }),
+    ]);
+    const reminders = await service.listOwnedReminders(actor);
+    expect(reminders).toContainEqual(
+      expect.objectContaining({
+        sourceType: 'FIRST_INSTANCE_JUDGMENT',
+        sourceId: 'j-legacy',
+        date: '2025-08-01',
+      }),
+    );
+    expect(reminders).toContainEqual(
+      expect.objectContaining({
+        sourceType: 'SECOND_INSTANCE_RESULT',
+        sourceId: 's-legacy',
+        date: '2025-09-10',
+      }),
+    );
+    expect(reminders).toContainEqual(
+      expect.objectContaining({
+        sourceType: 'FIRST_INSTANCE_HEARING',
+        sourceId: 'case-legacy',
+        date: '2026-12-08',
+      }),
+    );
   });
 
   it('uses the current PRIMARY lawyer predicate', async () => {

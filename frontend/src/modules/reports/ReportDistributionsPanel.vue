@@ -176,59 +176,84 @@ const sections = computed(() => {
 <style scoped>
 .report-distributions {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
 }
 .distribution-card {
   min-width: 0;
-  padding: 12px;
+  padding: 16px 18px;
   border: 1px solid var(--color-hairline);
+  border-top: 3px solid var(--color-primary);
+  border-radius: 12px;
   background: var(--color-surface-1);
+  box-shadow: 0 2px 10px rgb(15 16 17 / 4%);
 }
 .distribution-card h2 {
-  margin: 0 0 8px;
-  font-size: 14px;
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 600;
   color: var(--color-ink);
 }
 .distribution-list {
   display: grid;
-  gap: 8px;
+  gap: 11px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .distribution-row {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
   font-size: 13px;
+  font-weight: 500;
 }
 .distribution-label {
   min-width: 0;
   overflow-wrap: anywhere;
+  color: var(--color-ink);
 }
 .distribution-count {
   flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--color-primary-subtle);
+  color: var(--color-primary);
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 600;
 }
 .distribution-track {
-  height: 5px;
-  margin-top: 4px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 999px;
   background: var(--color-surface-2);
+  overflow: hidden;
 }
 .distribution-track span {
   display: block;
   height: 100%;
-  background: var(--color-primary);
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    var(--color-primary) 0%,
+    var(--color-progress) 100%
+  );
 }
 .distribution-note {
-  margin: 8px 0 0;
+  margin: 10px 0 0;
   color: var(--color-ink-muted);
   font-size: 12px;
+  line-height: 1.45;
 }
-@media (max-width: 640px) {
+@media (max-width: 1180px) {
+  .report-distributions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 720px) {
   .report-distributions {
     grid-template-columns: minmax(0, 1fr);
   }

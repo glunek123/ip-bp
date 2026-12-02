@@ -6555,11 +6555,12 @@ export class MaterialService {
            UNION ALL
            SELECT c."id" FROM "cases" c
            JOIN "case_external_entries" e ON e."case_id"=c."id" AND e."department_id"=c."department_id"
-           LEFT JOIN "case_execution_filings" f ON f."case_id"=c."id" AND f."department_id"=c."department_id" AND f."external_entry_id"=e."id"
+           LEFT JOIN "case_execution_filings" f ON f."case_id"=c."id" AND f."department_id"=c."department_id"
+             AND (f."external_entry_id"=e."id" OR f."external_entry_id" IS NULL)
            WHERE c."id"=$1::uuid AND c."department_id"=$2::uuid AND c."stage"='EXECUTING'
              AND c."source_lead_id" IS NULL AND c."source_notary_matter_id" IS NULL AND c."certificate_id" IS NULL
              AND NOT EXISTS (SELECT 1 FROM "case_execution_finishes" ef WHERE ef."case_id"=c."id" AND ef."department_id"=c."department_id")
-             AND ((e."initial_stage"='EXECUTING' AND c."version"=1 AND f."id" IS NULL)
+             AND ((e."initial_stage"='EXECUTING' AND f."id" IS NULL)
                OR (f."id" IS NOT NULL AND f."to_version"=c."version"))`,
           ownerId,
           actor.departmentId,

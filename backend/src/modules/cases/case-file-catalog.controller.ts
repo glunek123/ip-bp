@@ -11,8 +11,8 @@ import {
 import { ApiBearerAuth, ApiBody, ApiProduces, ApiTags } from '@nestjs/swagger';
 import {
   ArrayMaxSize,
-  ArrayMinSize,
   IsArray,
+  IsOptional,
   IsString,
   Matches,
   ValidateNested,
@@ -32,12 +32,19 @@ class CaseFileSelectionDto {
   @IsString() @Matches(uuid) contentVersionId!: string;
 }
 class CaseFileExportDto {
+  @IsOptional()
   @IsArray()
-  @ArrayMinSize(1)
   @ArrayMaxSize(100)
   @ValidateNested({ each: true })
   @Type(() => CaseFileSelectionDto)
-  selections!: CaseFileSelectionDto[];
+  selections?: CaseFileSelectionDto[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  @Matches(uuid, { each: true })
+  legacyAttachmentIds?: string[];
 }
 
 @ApiTags('cases')
@@ -62,7 +69,12 @@ export class CaseFileCatalogController {
     @Body() body: CaseFileExportDto,
     @Res() response: Response,
   ) {
-    const result = await this.files.export(actor, caseId, body.selections);
+    const result = await this.files.export(
+      actor,
+      caseId,
+      body.selections ?? [],
+      body.legacyAttachmentIds ?? [],
+    );
     response.setHeader('Content-Type', 'application/zip');
     response.setHeader(
       'Content-Disposition',
@@ -73,9 +85,16 @@ export class CaseFileCatalogController {
       'X-Case-Export-Result',
       JSON.stringify(
         result.results.map(
-          ({ materialId, contentVersionId, status, reason }) => ({
+          ({
             materialId,
             contentVersionId,
+            legacyAttachmentId,
+            status,
+            reason,
+          }) => ({
+            ...(materialId !== undefined ? { materialId } : {}),
+            ...(contentVersionId !== undefined ? { contentVersionId } : {}),
+            ...(legacyAttachmentId !== undefined ? { legacyAttachmentId } : {}),
             status,
             reason,
           }),

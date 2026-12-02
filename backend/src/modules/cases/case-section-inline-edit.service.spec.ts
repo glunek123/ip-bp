@@ -18,6 +18,9 @@ describe('CaseSectionInlineEditService', () => {
         findUnique: jest.fn().mockResolvedValue(null),
         update: jest.fn().mockResolvedValue({ id: 'case-1' }),
       },
+      caseExternalEntry: {
+        update: jest.fn().mockResolvedValue({ id: 'entry-1' }),
+      },
       auditEvent: {
         create: jest.fn().mockResolvedValue({ id: 'audit-1' }),
         findMany: jest.fn().mockResolvedValue([]),
@@ -337,5 +340,54 @@ describe('CaseSectionInlineEditService', () => {
     expect(result.updatedCount).toBe(0);
     expect(tx.case.update).not.toHaveBeenCalled();
     expect(tx.auditEvent.create).not.toHaveBeenCalled();
+  });
+
+  it('edits first-instance judgeName and syncs externalEntry courtCaseNo when no formal acceptance exists', async () => {
+    const { db, tx, service } = createService();
+    allowCase(db);
+    tx.case.findUnique.mockResolvedValueOnce({
+      courtCaseNo: 'OLD-NO',
+      judgeName: null,
+      currentAcceptanceId: null,
+      externalEntry: {
+        id: 'entry-1',
+        known: { courtCaseNo: 'OLD-NO', courtName: '一审法院' },
+      },
+    });
+    const result = await service.update(actor, 'case-1', {
+      section: 'first-instance',
+      fields: { courtCaseNo: '（2026）沪0104民初999号', judgeName: '张法官' },
+    });
+    expect(result.updatedCount).toBe(2);
+    expect(tx.case.update).toHaveBeenCalledWith({
+      where: { id: 'case-1' },
+      data: { courtCaseNo: '（2026）沪0104民初999号', judgeName: '张法官' },
+    });
+    expect(tx.caseExternalEntry.update).toHaveBeenCalledWith({
+      where: { id: 'entry-1' },
+      data: {
+        known: {
+          courtCaseNo: '（2026）沪0104民初999号',
+          courtName: '一审法院',
+        },
+      },
+    });
+  });
+
+  it('rejects editing courtCaseNo directly when a formal acceptance exists', async () => {
+    const { db, tx, service } = createService();
+    allowCase(db);
+    tx.case.findUnique.mockResolvedValueOnce({
+      courtCaseNo: '（2026）沪0104民初1号',
+      currentAcceptanceId: 'acc-1',
+      externalEntry: null,
+    });
+    await expect(
+      service.update(actor, 'case-1', {
+        section: 'first-instance',
+        fields: { courtCaseNo: '（2026）沪0104民初2号' },
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(tx.case.update).not.toHaveBeenCalled();
   });
 });

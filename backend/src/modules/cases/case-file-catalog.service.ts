@@ -167,14 +167,21 @@ export class CaseFileCatalogService {
       },
     });
     const files: CaseFile[] = metadata.flatMap((file) => {
-      const groupId = file.category;
       if (
-        supplementGroups.has(groupId) &&
+        supplementGroups.has(file.category) &&
         !supplementKeys.has(
-          JSON.stringify([file.materialId, file.contentVersionId, groupId]),
+          JSON.stringify([
+            file.materialId,
+            file.contentVersionId,
+            file.category,
+          ]),
         )
       )
         return [];
+      const groupId =
+        file.category === 'EXECUTION_FINISH_BASIS'
+          ? 'EXECUTION_FORMAL_DOCUMENT'
+          : file.category;
       return [
         {
           materialId: file.materialId,
@@ -379,23 +386,28 @@ export class CaseFileCatalogService {
   async export(
     actor: ActorContext,
     caseId: string,
-    selections: Array<{ materialId: string; contentVersionId: string }>,
+    selections: Array<{ materialId: string; contentVersionId: string }> = [],
+    legacyAttachmentIds: string[] = [],
   ) {
+    const totalRequested = selections.length + legacyAttachmentIds.length;
     if (
       !Array.isArray(selections) ||
-      selections.length < 1 ||
-      selections.length > maxFiles ||
+      !Array.isArray(legacyAttachmentIds) ||
+      totalRequested < 1 ||
+      totalRequested > maxFiles ||
       selections.some(
         (item) =>
           !item ||
           !uuid.test(item.materialId) ||
           !uuid.test(item.contentVersionId),
       ) ||
+      legacyAttachmentIds.some((id) => !uuid.test(id)) ||
       new Set(
         selections.map((item) =>
           JSON.stringify([item.materialId, item.contentVersionId]),
         ),
-      ).size !== selections.length
+      ).size !== selections.length ||
+      new Set(legacyAttachmentIds).size !== legacyAttachmentIds.length
     )
       throw new BadRequestException({ code: 'VALIDATION_ERROR' });
     if (actor.clientCustomerId || actor.notaryOfficeId || actor.lawyerAccountId)
@@ -404,8 +416,9 @@ export class CaseFileCatalogService {
     const entries: Record<string, Uint8Array> = {};
     const used = new Set<string>(['manifest.json']);
     const results: Array<{
-      materialId: string;
-      contentVersionId: string;
+      materialId?: string;
+      contentVersionId?: string;
+      legacyAttachmentId?: string;
       status: 'SUCCESS' | 'FAILED';
       path?: string;
       reason?: string;
@@ -414,10 +427,10 @@ export class CaseFileCatalogService {
       labels?: string[];
     }> = [];
     let totalBytes = 0;
+    const available = await this.catalog(actor, caseId);
     for (const selected of selections) {
       try {
         await this.access.authorizeDepartmentAction(actor, 'case.export');
-        const available = await this.catalog(actor, caseId);
         const file = [
           ...available.groups.flatMap((group) => group.files),
           ...available.otherFiles,
@@ -478,6 +491,66 @@ export class CaseFileCatalogService {
               ? 'VERSION_UNAVAILABLE'
               : 'FILE_UNAVAILABLE';
         results.push({ ...selected, status: 'FAILED', reason });
+      }
+    }
+    for (const legacyId of legacyAttachmentIds) {
+      try {
+        const legacy = await this.database.legacyAttachment.findFirst({
+          where: { id: legacyId, ownerType: 'CASE', ownerId: caseId },
+          select: {
+            id: true,
+            categoryCode: true,
+            categoryLabel: true,
+            title: true,
+            filename: true,
+            sizeBytes: true,
+            ossUrl: true,
+          },
+        });
+        if (!legacy || !legacy.ossUrl) throw new NotFoundException();
+        const declaredSize =
+          legacy.sizeBytes === null ? 0 : Number(legacy.sizeBytes);
+        if (declaredSize > maxBytes - totalBytes)
+          throw new ConflictException({ code: 'SIZE_LIMIT' });
+        const response = await fetch(legacy.ossUrl, {
+          signal: AbortSignal.timeout(30_000),
+        });
+        if (!response.ok) throw new Error(`OSS_${response.status}`);
+        const content = new Uint8Array(await response.arrayBuffer());
+        if (!content.byteLength) throw new Error('EMPTY_LEGACY_FILE');
+        if (content.byteLength > maxBytes - totalBytes)
+          throw new ConflictException({ code: 'SIZE_LIMIT' });
+        const groupId = legacyCategoryToCaseGroup[legacy.categoryCode];
+        const groupName =
+          caseFileGroups.find((group) => group.id === groupId)?.name ??
+          (legacy.categoryLabel || '其他材料与历史');
+        const originalFilename =
+          legacy.filename || legacy.title || `${legacy.id}`;
+        const folder = `${safeZipSegment(available.businessNo)}/${safeZipSegment(groupName)}`;
+        const filename = uniqueName(safeZipSegment(originalFilename), used);
+        const path = `${folder}/${filename}`;
+        entries[path] = content;
+        totalBytes += content.byteLength;
+        results.push({
+          legacyAttachmentId: legacy.id,
+          status: 'SUCCESS',
+          path,
+          ...(groupId ? { groupId } : {}),
+          filename: originalFilename,
+          labels: [legacy.categoryLabel],
+        });
+      } catch (error) {
+        const reason =
+          error instanceof ConflictException
+            ? 'SIZE_LIMIT'
+            : error instanceof NotFoundException
+              ? 'VERSION_UNAVAILABLE'
+              : 'FILE_UNAVAILABLE';
+        results.push({
+          legacyAttachmentId: legacyId,
+          status: 'FAILED',
+          reason,
+        });
       }
     }
     if (!results.some((result) => result.status === 'SUCCESS'))

@@ -359,6 +359,7 @@ watch(
 }
 .payment-table {
   width: 100%;
+  min-width: 680px;
   border-collapse: collapse;
   table-layout: fixed;
 }
@@ -379,13 +380,16 @@ watch(
   width: 40px;
 }
 .col-date {
-  width: 118px;
+  width: 128px;
 }
 .col-amount {
-  width: 88px;
+  width: 96px;
+}
+.col-party {
+  min-width: 112px;
 }
 .col-receipt {
-  width: 124px;
+  width: 132px;
 }
 .col-action {
   width: 88px;

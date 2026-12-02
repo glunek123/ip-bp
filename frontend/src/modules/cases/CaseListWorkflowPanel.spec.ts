@@ -626,7 +626,9 @@ describe('case list workflow session', () => {
     await flushPromises();
     expect(
       archiveReadiness.getCaseArchiveReadiness,
-    ).toHaveBeenCalledExactlyOnceWith(first.id, false);
+    ).toHaveBeenCalledExactlyOnceWith(first.id, false, {
+      signal: expect.any(AbortSignal),
+    });
     await wrapper.get('[data-test="archive-date"]').setValue('2026-10-29');
     await wrapper.get('[data-test="archive-type"]').setValue('SETTLEMENT');
     await wrapper
@@ -651,6 +653,7 @@ describe('case list workflow session', () => {
     expect(archiveReadiness.getCaseArchiveReadiness).toHaveBeenLastCalledWith(
       second.id,
       false,
+      { signal: expect.any(AbortSignal) },
     );
     expect(
       (
@@ -2662,5 +2665,131 @@ describe('case list with the original six record forms and adapters', () => {
     await flushPromises();
     expect(api.correctCaseHearingRecord.mock.calls[1]![1]).toEqual(original[1]);
     expect(sessionStorage.length).toBe(0);
+  });
+});
+
+describe('CaseListWorkflowPanel lawyer match reassignment & inline error', () => {
+  it('allows overriding an already-assigned primary lawyer, shows reassignment cues, and renders match errors inside the form', async () => {
+    const existingLawyerId = uid(71);
+    const replacementLawyerId = uid(72);
+    const replacementAccountId = uid(73);
+    const item: CaseDetail = {
+      ...baseItem,
+      id: uid(70),
+      stage: 'PENDING_MATCH',
+      version: 2,
+      canMatch: true,
+      defendants: [
+        {
+          id: uid(74),
+          kind: 'ORGANIZATION',
+          name: '被告公司',
+          idNo: '91110000',
+          phone: null,
+          address: null,
+          legalRepresentative: '法人甲',
+        },
+      ],
+      lawyers: [
+        {
+          id: existingLawyerId,
+          role: 'PRIMARY',
+          assignedAt: '2026-10-01T00:00:00Z',
+          fullName: '顾言',
+          phone: '13800000001',
+          lawFirm: '远泽律所',
+        },
+      ],
+    };
+    api.listCases.mockResolvedValue(
+      list([{ ...summary(item), canChooseJudgmentNextStep: false }]),
+    );
+    api.getCase.mockResolvedValue(item);
+    api.listLawyerMatchCandidates.mockResolvedValue([
+      {
+        lawyerProfileId: existingLawyerId,
+        lawyerAccountId: null,
+        hasAccount: false,
+        accountStatus: null,
+        username: null,
+        displayName: '顾言',
+        phone: '13800000001',
+        lawFirm: '远泽律所',
+        address: null,
+        region: null,
+        barNumber: null,
+      },
+      {
+        lawyerProfileId: replacementLawyerId,
+        lawyerAccountId: replacementAccountId,
+        hasAccount: true,
+        accountStatus: 'ACTIVE',
+        username: 'lisi',
+        displayName: '李四',
+        phone: '13800000002',
+        lawFirm: '明川律所',
+        address: null,
+        region: null,
+        barNumber: null,
+      },
+    ]);
+    api.matchCase
+      .mockRejectedValueOnce(
+        new ApiError('目标律师暂不可指派', 409, 'LAWYER_CONFLICT'),
+      )
+      .mockResolvedValueOnce({
+        id: item.id,
+        stage: 'WAITING_COMPLAINT',
+        version: 3,
+      });
+
+    const { wrapper } = await render(
+      undefined,
+      '/cases?view=department&stage=PENDING_MATCH&page=2',
+    );
+    await wrapper.get('[data-case-action="match"]').trigger('click');
+    await flushPromises();
+
+    expect(
+      wrapper.get('[data-test="lawyer-current-assignment"]').text(),
+    ).toContain('顾言');
+    const submitButton = wrapper.get(
+      '[data-test="case-list-workflow"] form button[type="submit"]',
+    );
+    expect(submitButton.text()).toBe('完成匹配');
+
+    await wrapper
+      .get(`[data-test="lawyer-option-${replacementLawyerId}"]`)
+      .setValue(true);
+    await flushPromises();
+
+    expect(
+      wrapper.get('[data-test="lawyer-reassign-notice"]').text(),
+    ).toContain('李四');
+    expect(
+      wrapper.get('[data-test="lawyer-reassign-notice"]').text(),
+    ).toContain('顾言');
+    expect(submitButton.text()).toBe('改选承办律师');
+
+    await wrapper
+      .get('[data-test="case-list-workflow"] form')
+      .trigger('submit');
+    await flushPromises();
+    expect(wrapper.get('[data-test="match-submit-error"]').text()).toContain(
+      '目标律师暂不可指派',
+    );
+
+    await wrapper
+      .get('[data-test="case-list-workflow"] form')
+      .trigger('submit');
+    await flushPromises();
+    expect(api.matchCase).toHaveBeenLastCalledWith(
+      item.id,
+      expect.objectContaining({
+        expectedVersion: 2,
+        lawyerProfileId: replacementLawyerId,
+        lawyerAccountId: replacementAccountId,
+      }),
+    );
   });
 });

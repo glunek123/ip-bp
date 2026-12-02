@@ -672,11 +672,13 @@ describe('CaseHearingService', () => {
             currentHearingArrangement: {
               is: {
                 OR: [
-                  { hearingAt: { lt: new Date('2026-10-08T00:00:00.000Z') } },
+                  { hearingAt: { lte: new Date('2026-10-08T00:00:00.000Z') } },
                   {
                     recordCorrections: {
                       some: {
-                        hearingAt: { lt: new Date('2026-10-08T00:00:00.000Z') },
+                        hearingAt: {
+                          lte: new Date('2026-10-08T00:00:00.000Z'),
+                        },
                       },
                     },
                   },
@@ -736,6 +738,34 @@ describe('CaseHearingService', () => {
     expect(
       await f.service.advanceDue(new Date('2026-10-08T10:00:00.000Z')),
     ).toEqual({ advanced: 1, failed: 0 });
+    expect(f.tx.caseHearingAdvance.create).toHaveBeenCalled();
+  });
+
+  it('scans and advances a same-day original hearing when due', async () => {
+    const f = effectiveScanFixture('2026-10-08');
+    expect(
+      await f.service.advanceDue(new Date('2026-10-08T10:00:00.000Z')),
+    ).toEqual({ advanced: 1, failed: 0 });
+    expect(f.database.case.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          currentHearingArrangement: {
+            is: {
+              OR: [
+                { hearingAt: { lte: new Date('2026-10-08T00:00:00.000Z') } },
+                {
+                  recordCorrections: {
+                    some: {
+                      hearingAt: { lte: new Date('2026-10-08T00:00:00.000Z') },
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        }),
+      }),
+    );
     expect(f.tx.caseHearingAdvance.create).toHaveBeenCalled();
   });
 
@@ -1009,6 +1039,70 @@ describe('CaseHearingService', () => {
         data: expect.objectContaining({ hearingPlace: null, judgeName: null }),
       }),
     );
+  });
+
+  it('manually advances a scheduled same-day hearing to WAITING_JUDGMENT before cutoff', async () => {
+    const f = fixture();
+    f.tx.case.findFirst.mockResolvedValue({
+      id: caseId,
+      departmentId: actor.departmentId,
+      stage: 'WAITING_HEARING',
+      version: 9,
+      responsibleUserId: actor.userId,
+      responsibleMembership: { teamId: null },
+      currentTrialRoundId: trialRoundId,
+      currentHearingArrangementId: arrangementId,
+      currentHearingAdvanceId: null,
+      currentHearingArrangement: {
+        id: arrangementId,
+        hearingAt: new Date('2026-10-08T00:00:00.000Z'),
+        externalEntryId: null,
+        recordCorrections: [],
+      },
+    });
+    const res = await f.service.advanceNow(actor, caseId, {
+      expectedVersion: 9,
+    });
+    expect(res).toMatchObject({
+      id: caseId,
+      stage: 'WAITING_JUDGMENT',
+      version: 10,
+      arrangementId,
+      hearingAt: '2026-10-08',
+    });
+    expect(f.tx.caseHearingAdvance.create).toHaveBeenCalled();
+    expect(f.tx.auditEvent.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: 'case.hearing.manually_advanced',
+        }),
+      }),
+    );
+  });
+
+  it('rejects manual advanceNow when effective hearingAt is in the future', async () => {
+    const f = fixture();
+    f.tx.case.findFirst.mockResolvedValue({
+      id: caseId,
+      departmentId: actor.departmentId,
+      stage: 'WAITING_HEARING',
+      version: 9,
+      responsibleUserId: actor.userId,
+      responsibleMembership: { teamId: null },
+      currentTrialRoundId: trialRoundId,
+      currentHearingArrangementId: arrangementId,
+      currentHearingAdvanceId: null,
+      currentHearingArrangement: {
+        id: arrangementId,
+        hearingAt: new Date('2026-10-12T00:00:00.000Z'),
+        externalEntryId: null,
+        recordCorrections: [],
+      },
+    });
+    await expect(
+      f.service.advanceNow(actor, caseId, { expectedVersion: 9 }),
+    ).rejects.toMatchObject({ response: { code: 'INVALID_STATE' } });
+    expect(f.tx.caseHearingAdvance.create).not.toHaveBeenCalled();
   });
 });
 

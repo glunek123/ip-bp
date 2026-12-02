@@ -3866,8 +3866,17 @@ export class CaseReadService {
       ),
       createdAt: record.createdAt.toISOString(),
       courtCaseNo: record.courtCaseNo,
-      judgeName: record.judgeName ?? null,
-      courtName: legacyCourt?.name ?? null,
+      judgeName:
+        (currentHearingRecord !== undefined
+          ? currentHearingRecord.effective.judgeName
+          : record.currentHearingArrangement?.judgeName) ??
+        record.judgeName ??
+        null,
+      courtName:
+        record.acceptance?.court?.name ??
+        record.filingSubmission?.courtName ??
+        legacyCourt?.name ??
+        null,
       courtProvince: legacyCourt?.province ?? null,
       // 旧库迁移快照（只读展示）
       // 历史实收流水（旧库 ip_payment_case 迁移，收款方无来源，标记待核）

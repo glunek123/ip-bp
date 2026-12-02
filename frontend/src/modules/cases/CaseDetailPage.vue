@@ -71,6 +71,7 @@ import CaseConsolidationTrace from './CaseConsolidationTrace.vue';
 import CaseWorkspaceFiles from './CaseWorkspaceFiles.vue';
 import ProductLegacyAttachmentsCell from '../../components/ProductLegacyAttachmentsCell.vue';
 import {
+  legacyAttachmentContentUrl,
   listLegacyAttachments,
   type LegacyAttachmentItem,
 } from '../../api/legacy-attachments';
@@ -1164,6 +1165,46 @@ const tortAttachmentsByLegacyId = computed(() => {
   }
   return map;
 });
+type DisclosureDisplayFile =
+  | {
+      kind: 'material';
+      key: string;
+      name: string;
+      materialId: string;
+      contentVersionId: string;
+    }
+  | {
+      kind: 'legacy';
+      key: string;
+      name: string;
+      url: string;
+    };
+const disclosureAttachmentFiles = computed<DisclosureDisplayFile[]>(() => {
+  const files: DisclosureDisplayFile[] = [];
+  for (const file of item.value?.certificate?.disclosureFiles ?? []) {
+    files.push({
+      kind: 'material',
+      key: `material:${file.materialId}:${file.contentVersionId}`,
+      name: file.originalFilename,
+      materialId: file.materialId,
+      contentVersionId: file.contentVersionId,
+    });
+  }
+  for (const att of legacyAttachments.value) {
+    if (
+      att.categoryCode !== 'CASE_DISCLOSURE_FILE' &&
+      att.categoryCode !== 'CASE_DISCLOSURE_SALES_FILE'
+    )
+      continue;
+    files.push({
+      kind: 'legacy',
+      key: `legacy:${att.id}`,
+      name: att.filename || att.title || '披露文件',
+      url: legacyAttachmentContentUrl(att.id),
+    });
+  }
+  return files;
+});
 const legacyProductsEditing = ref(false);
 const legacyProductsSaving = ref(false);
 const legacyProductsError = ref('');
@@ -1251,6 +1292,9 @@ const legacyFactsInitial = computed<Record<string, string>>(() => {
   for (const section of legacyFactsSections)
     for (const key of caseLegacyFactKeys(section))
       values[key] = facts?.[key] ?? '';
+  values.matchedOn = item.value?.matchedOn?.slice(0, 10) ?? '';
+  values.courtCaseNo = item.value?.courtCaseNo ?? '';
+  values.judgeName = item.value?.judgeName ?? '';
   return values;
 });
 
@@ -1276,6 +1320,7 @@ function openLegacyFactsInline(section: CaseLegacyFactsSection): void {
 
 function closeLegacyFactsInline(): void {
   legacyInlineSection.value = null;
+  if (!routineEditing.value) inlineEditSection.value = null;
   legacyError.value = '';
 }
 
@@ -1309,6 +1354,7 @@ async function saveLegacyFacts(payload: {
       fields,
     });
     legacyInlineSection.value = null;
+    inlineEditSection.value = null;
     await load();
   } catch (error) {
     legacyError.value =
@@ -1554,7 +1600,7 @@ watch(
       )
         return;
       routine.value = profile;
-      if (item.value?.legacyProducts?.length) {
+      if (item.value?.legacyProducts?.length || item.value?.disclosure) {
         void listLegacyAttachments('CASE', caseId, {
           signal: controller.signal,
         })
@@ -2738,22 +2784,24 @@ watch(
       !item.value.canMatch
     )
       return;
-    // 已有当前主办律师时直接沿用，不再拉候选列表，避免在匹配时换人。
     const assigned = item.value?.lawyers?.[0] ?? null;
-    if (assigned) {
-      selectedLawyer.value = {
-        lawyerProfileId: assigned.id,
-        lawyerAccountId: null,
-        hasAccount: false,
-        accountStatus: null,
-        username: null,
-        displayName: assigned.fullName,
-        phone: assigned.phone,
-        lawFirm: assigned.lawFirm,
-        address: null,
-        region: null,
-      } as LawyerMatchCandidate;
-      return;
+    const assignedCandidate: LawyerMatchCandidate | null = assigned
+      ? {
+          lawyerProfileId: assigned.id,
+          lawyerAccountId: null,
+          hasAccount: false,
+          accountStatus: null,
+          username: null,
+          displayName: assigned.fullName,
+          phone: assigned.phone,
+          lawFirm: assigned.lawFirm,
+          address: null,
+          region: null,
+          barNumber: null,
+        }
+      : null;
+    if (assignedCandidate && !selectedProfileId) {
+      selectedLawyer.value = assignedCandidate;
     }
     lawyerCandidatesLoading.value = true;
     try {
@@ -2763,16 +2811,33 @@ watch(
         { signal: controller.signal },
       );
       if (!current || controller.signal.aborted) return;
-      lawyerCandidates.value = candidates;
-      selectedLawyer.value = candidates.find(
-        (candidate) => candidate.lawyerProfileId === selectedProfileId,
-      );
+      const mergedCandidates =
+        assignedCandidate &&
+        !lawyerQuery.value.trim() &&
+        !candidates.some(
+          (candidate) =>
+            candidate.lawyerProfileId === assignedCandidate.lawyerProfileId,
+        )
+          ? [assignedCandidate, ...candidates]
+          : candidates;
+      lawyerCandidates.value = mergedCandidates;
+      const preferredId =
+        selectedProfileId ?? assignedCandidate?.lawyerProfileId;
+      selectedLawyer.value =
+        mergedCandidates.find(
+          (candidate) => candidate.lawyerProfileId === preferredId,
+        ) ?? (selectedProfileId ? undefined : (assignedCandidate ?? undefined));
     } catch (reason) {
-      if (current && !controller.signal.aborted)
+      if (current && !controller.signal.aborted) {
+        if (assignedCandidate && !lawyerQuery.value.trim()) {
+          lawyerCandidates.value = [assignedCandidate];
+          selectedLawyer.value = assignedCandidate;
+        }
         lawyerCandidatesError.value =
           reason instanceof ApiError && reason.status === 403
             ? '当前账号无权读取该案的律师候选。'
             : '律师候选暂时无法加载。';
+      }
     } finally {
       if (current) lawyerCandidatesLoading.value = false;
     }
@@ -3742,7 +3807,9 @@ onBeforeUnmount(() => {
                     <td>
                       <a
                         v-if="product.url"
+                        class="product-link-ellipsis"
                         :href="product.url"
+                        :title="product.url"
                         target="_blank"
                         rel="noopener noreferrer"
                         >{{ product.url }}</a
@@ -3820,52 +3887,104 @@ onBeforeUnmount(() => {
                   </button>
                 </div>
               </div>
-              <dl v-if="item.disclosure" class="case-workspace-fields">
-                <div class="case-workspace-field">
-                  <dt class="case-workspace-field__label">营业执照</dt>
+              <dl
+                v-if="item.disclosure || disclosureAttachmentFiles.length > 0"
+                class="case-workspace-fields"
+              >
+                <template v-if="item.disclosure">
+                  <div class="case-workspace-field">
+                    <dt class="case-workspace-field__label">营业执照</dt>
+                    <dd class="case-workspace-field__value">
+                      {{ item.disclosure.license ?? '未登记' }}
+                    </dd>
+                  </div>
+                  <div class="case-workspace-field">
+                    <dt class="case-workspace-field__label">披露经营者</dt>
+                    <dd class="case-workspace-field__value">
+                      {{ item.disclosure.entityName ?? '未登记' }}
+                    </dd>
+                  </div>
+                  <div class="case-workspace-field">
+                    <dt class="case-workspace-field__label">主体类型</dt>
+                    <dd class="case-workspace-field__value">
+                      {{
+                        translateLegacy(
+                          legacyDisclosureTypeLabels,
+                          item.disclosure.entityType,
+                        ) ?? '未登记'
+                      }}
+                    </dd>
+                  </div>
+                  <div class="case-workspace-field">
+                    <dt class="case-workspace-field__label">
+                      披露法人单位名称
+                    </dt>
+                    <dd class="case-workspace-field__value">
+                      {{ item.disclosure.legalPerson ?? '未登记' }}
+                    </dd>
+                  </div>
+                  <div class="case-workspace-field">
+                    <dt class="case-workspace-field__label">联系电话</dt>
+                    <dd class="case-workspace-field__value">
+                      {{ item.disclosure.phone ?? '未登记' }}
+                    </dd>
+                  </div>
+                  <div class="case-workspace-field">
+                    <dt class="case-workspace-field__label">经营地址</dt>
+                    <dd class="case-workspace-field__value">
+                      {{ item.disclosure.address ?? '未登记' }}
+                    </dd>
+                  </div>
+                  <div class="case-workspace-field">
+                    <dt class="case-workspace-field__label">销售额</dt>
+                    <dd class="case-workspace-field__value">
+                      {{ item.disclosure.salesAmount ?? '未登记' }}
+                    </dd>
+                  </div>
+                </template>
+                <div
+                  class="case-workspace-field"
+                  data-test="disclosure-files-field"
+                >
+                  <dt class="case-workspace-field__label">披露文件</dt>
                   <dd class="case-workspace-field__value">
-                    {{ item.disclosure.license ?? '未登记' }}
-                  </dd>
-                </div>
-                <div class="case-workspace-field">
-                  <dt class="case-workspace-field__label">披露经营者</dt>
-                  <dd class="case-workspace-field__value">
-                    {{ item.disclosure.entityName ?? '未登记' }}
-                  </dd>
-                </div>
-                <div class="case-workspace-field">
-                  <dt class="case-workspace-field__label">主体类型</dt>
-                  <dd class="case-workspace-field__value">
-                    {{
-                      translateLegacy(
-                        legacyDisclosureTypeLabels,
-                        item.disclosure.entityType,
-                      ) ?? '未登记'
-                    }}
-                  </dd>
-                </div>
-                <div class="case-workspace-field">
-                  <dt class="case-workspace-field__label">披露法人单位名称</dt>
-                  <dd class="case-workspace-field__value">
-                    {{ item.disclosure.legalPerson ?? '未登记' }}
-                  </dd>
-                </div>
-                <div class="case-workspace-field">
-                  <dt class="case-workspace-field__label">联系电话</dt>
-                  <dd class="case-workspace-field__value">
-                    {{ item.disclosure.phone ?? '未登记' }}
-                  </dd>
-                </div>
-                <div class="case-workspace-field">
-                  <dt class="case-workspace-field__label">经营地址</dt>
-                  <dd class="case-workspace-field__value">
-                    {{ item.disclosure.address ?? '未登记' }}
-                  </dd>
-                </div>
-                <div class="case-workspace-field">
-                  <dt class="case-workspace-field__label">销售额</dt>
-                  <dd class="case-workspace-field__value">
-                    {{ item.disclosure.salesAmount ?? '未登记' }}
+                    <span
+                      v-if="disclosureAttachmentFiles.length === 0"
+                      class="case-workspace-field__value--empty"
+                    >
+                      未登记
+                    </span>
+                    <div v-else class="disclosure-files-list">
+                      <template
+                        v-for="file in disclosureAttachmentFiles"
+                        :key="file.key"
+                      >
+                        <button
+                          v-if="file.kind === 'material'"
+                          type="button"
+                          class="case-workspace-section__view"
+                          :title="file.name"
+                          @click="
+                            downloadMaterialVersion(
+                              file.materialId,
+                              file.contentVersionId,
+                            )
+                          "
+                        >
+                          {{ file.name }}
+                        </button>
+                        <a
+                          v-else
+                          :href="file.url"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="case-workspace-section__view"
+                          :title="file.name"
+                        >
+                          {{ file.name }}
+                        </a>
+                      </template>
+                    </div>
                   </dd>
                 </div>
               </dl>
@@ -4000,7 +4119,10 @@ onBeforeUnmount(() => {
           </template>
           <template #edit-judgment>
             <section
-              v-if="inlineEditSection === 'judgment'"
+              v-if="
+                inlineEditSection === 'judgment' &&
+                (inlineOptions.length > 0 || Boolean(inlineCommand))
+              "
               class="case-inline-editor"
               data-test="judgment-inline-editor"
             >
@@ -4029,7 +4151,10 @@ onBeforeUnmount(() => {
           </template>
           <template #edit-first-instance>
             <section
-              v-if="inlineEditSection === 'first-instance'"
+              v-if="
+                inlineEditSection === 'first-instance' &&
+                (inlineOptions.length > 0 || Boolean(inlineCommand))
+              "
               class="case-inline-editor"
               data-test="first-instance-inline-editor"
             >
@@ -4080,13 +4205,21 @@ onBeforeUnmount(() => {
               :initial="legacyFactsInitial"
               :saving="legacySaving"
               :error="legacyError"
+              :hidden-keys="
+                item.acceptance || item.origin?.kind !== 'EXTERNAL_ENTRY'
+                  ? ['courtCaseNo']
+                  : []
+              "
               @save="saveLegacyFacts"
               @cancel="closeLegacyFactsInline"
             />
           </template>
           <template #edit-execution>
             <section
-              v-if="inlineEditSection === 'execution'"
+              v-if="
+                inlineEditSection === 'execution' &&
+                (inlineOptions.length > 0 || Boolean(inlineCommand))
+              "
               class="case-inline-editor"
               data-test="execution-inline-editor"
             >
@@ -4160,7 +4293,10 @@ onBeforeUnmount(() => {
           </template>
           <template #edit-second-instance>
             <section
-              v-if="inlineEditSection === 'second-instance'"
+              v-if="
+                inlineEditSection === 'second-instance' &&
+                (inlineOptions.length > 0 || Boolean(inlineCommand))
+              "
               class="case-inline-editor"
               data-test="second-instance-inline-editor"
             >
@@ -4186,7 +4322,10 @@ onBeforeUnmount(() => {
           </template>
           <template #edit-closure-info>
             <section
-              v-if="inlineEditSection === 'closure-info'"
+              v-if="
+                inlineEditSection === 'closure-info' &&
+                (inlineOptions.length > 0 || Boolean(inlineCommand))
+              "
               class="case-inline-editor"
               data-test="closure-info-inline-editor"
             >
@@ -4774,16 +4913,15 @@ onBeforeUnmount(() => {
                   currentPrimaryLawyer.lawFirm
                     ? `（${currentPrimaryLawyer.lawFirm}）`
                     : ''
-                }}
-                ；匹配将沿用该律师，如需更换请先使用「变更承办律师」。
+                }}；可直接沿用或在下方改选其他承办律师。
               </p>
-              <label v-else
+              <label
                 >输入姓名搜索<input
                   v-model="lawyerQuery"
                   class="text-input"
                   autocomplete="off"
               /></label>
-              <label v-if="!currentPrimaryLawyer"
+              <label
                 >承办律师 <span aria-hidden="true">*</span
                 ><select
                   v-model="selectedLawyer"
@@ -4814,18 +4952,14 @@ onBeforeUnmount(() => {
                   </option>
                 </select></label
               >
-              <p
-                v-if="currentPrimaryLawyer"
-                class="field-help"
-                data-test="lawyer-contact"
-              >
-                律师电话：{{ currentPrimaryLawyer.phone ?? '—' }} · 律所名称：{{
-                  currentPrimaryLawyer.lawFirm ?? '—'
+              <p class="field-help" data-test="lawyer-contact">
+                律师电话：{{
+                  selectedLawyer?.phone ?? currentPrimaryLawyer?.phone ?? '—'
                 }}
-              </p>
-              <p v-else class="field-help" data-test="lawyer-contact">
-                律师电话：{{ selectedLawyer?.phone ?? '—' }} · 律所名称：{{
-                  selectedLawyer?.lawFirm ?? '—'
+                · 律所名称：{{
+                  selectedLawyer?.lawFirm ??
+                  currentPrimaryLawyer?.lawFirm ??
+                  '—'
                 }}
                 · 律师地址：{{ selectedLawyer?.address ?? '—' }}
               </p>
@@ -5124,5 +5258,18 @@ onBeforeUnmount(() => {
   gap: 10px;
   align-items: center;
   margin-bottom: 4px;
+}
+.product-link-ellipsis {
+  display: inline-block;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+.disclosure-files-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 </style>

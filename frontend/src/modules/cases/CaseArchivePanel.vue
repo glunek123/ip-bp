@@ -4,18 +4,22 @@ import {
   onActivated,
   onBeforeUnmount,
   onDeactivated,
+  onMounted,
   ref,
   watch,
 } from 'vue';
 import { ElButton } from 'element-plus/es/components/button/index.mjs';
 import {
+  archiveCheckReason,
   decodeArchiveChecks,
   getCaseArchiveReadiness,
   type ArchiveChecks,
+  type ArchiveCheckState,
   type CaseArchiveReadiness,
 } from '../../api/case-archive-readiness';
 import { todayShanghai } from '../../api/cases';
 import { ApiError } from '../../api/http';
+import { workflowChangedEvent } from '../../app/workflow-events';
 
 type ArchiveType =
   | 'VOIDED'
@@ -134,8 +138,26 @@ const financialReady = computed(
     readiness.value.state === 'PASSED' &&
     !latestChecks.value,
 );
+const displayChecks = computed(
+  () => latestChecks.value ?? readiness.value?.checks ?? null,
+);
+const readinessItems = [
+  { key: 'payment', label: '结案付款' },
+  { key: 'refund', label: '诉讼退费' },
+  { key: 'customer', label: '客户回款' },
+  { key: 'lawyer', label: '律师开票' },
+] as const;
+function checkStateLabel(state: ArchiveCheckState): string {
+  if (state === 'PASSED') return '已通过';
+  if (state === 'EXEMPT') return '免校验';
+  if (state === 'BLOCKED') return '未满足';
+  return '待确认';
+}
+let checkController: globalThis.AbortController | undefined;
 function invalidateCheck() {
   checkSequence += 1;
+  checkController?.abort();
+  checkController = undefined;
   readiness.value = null;
   latestChecks.value = null;
   checking.value = false;
@@ -148,25 +170,34 @@ async function checkReadiness() {
     !canArchive.value ||
     denied.value ||
     pending.value ||
-    submitting.value ||
-    checking.value
+    submitting.value
   )
     return;
   const context = capture();
   const sequence = ++checkSequence;
+  checkController?.abort();
+  const controller = new globalThis.AbortController();
+  checkController = controller;
   checking.value = true;
   readiness.value = null;
   latestChecks.value = null;
   checkError.value = '';
   try {
-    const result = await getCaseArchiveReadiness(context.id, !!props.lawyer);
+    const result = await getCaseArchiveReadiness(context.id, !!props.lawyer, {
+      signal: controller.signal,
+    });
     if (!current(context) || sequence !== checkSequence) return;
     readiness.value = result;
     checkExpired.value =
       result.caseVersion !== props.item.version ||
       result.closureVersionId !== props.item.closure?.current.id;
   } catch (failure) {
-    if (!current(context) || sequence !== checkSequence) return;
+    if (
+      !current(context) ||
+      sequence !== checkSequence ||
+      controller.signal.aborted
+    )
+      return;
     if (failure instanceof ApiError && [401, 403].includes(failure.status))
       loseAccess();
     else checkError.value = '归档条件核查失败，请重新核查。';
@@ -376,20 +407,35 @@ function cancelEdit(): void {
   clearDraft();
   emit('cancel');
 }
+function onWorkflowChanged(): void {
+  if (active && canArchive.value && !correcting.value) void checkReadiness();
+}
+onMounted(() => {
+  globalThis.window?.addEventListener(workflowChangedEvent, onWorkflowChanged);
+});
 onDeactivated(() => {
   active = false;
   revision += 1;
   invalidateCheck();
   submitting.value = false;
+  globalThis.window?.removeEventListener(
+    workflowChangedEvent,
+    onWorkflowChanged,
+  );
 });
 onActivated(() => {
   active = true;
+  globalThis.window?.addEventListener(workflowChangedEvent, onWorkflowChanged);
   if (!readiness.value) void checkReadiness();
 });
 onBeforeUnmount(() => {
   active = false;
   revision += 1;
   invalidateCheck();
+  globalThis.window?.removeEventListener(
+    workflowChangedEvent,
+    onWorkflowChanged,
+  );
 });
 async function submit() {
   if (
@@ -665,6 +711,47 @@ function recordedTime(value: string) {
               :disabled="submitting"
             />
           </label>
+          <section
+            v-if="canArchive && !correcting"
+            class="archive-readiness"
+            data-test="archive-readiness"
+          >
+            <div class="archive-readiness__head">
+              <span>归档条件核查（须全部通过或免校验）</span>
+              <ElButton
+                size="small"
+                data-test="archive-check"
+                :loading="checking"
+                :disabled="submitting"
+                @click="checkReadiness"
+                >重新核查</ElButton
+              >
+            </div>
+            <p v-if="checking" class="field-help" role="status">
+              正在核查归档条件…
+            </p>
+            <p v-else-if="checkError" class="submit-error" role="alert">
+              {{ checkError }}
+            </p>
+            <ul v-else-if="displayChecks" class="archive-readiness__list">
+              <li
+                v-for="entry in readinessItems"
+                :key="entry.key"
+                :data-test="`archive-check-${entry.key}`"
+                class="archive-readiness__item"
+              >
+                <span class="archive-readiness__label">{{ entry.label }}</span>
+                <span
+                  class="archive-readiness__state"
+                  :class="`is-${displayChecks[entry.key].state.toLowerCase()}`"
+                  >{{ checkStateLabel(displayChecks[entry.key].state) }}</span
+                >
+                <span class="archive-readiness__reason">{{
+                  archiveCheckReason(displayChecks[entry.key].reason)
+                }}</span>
+              </li>
+            </ul>
+          </section>
           <ElButton
             type="primary"
             native-type="submit"
@@ -728,5 +815,45 @@ article {
 .preserve-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.archive-readiness {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--color-surface-2, #f8fafc);
+  border: 1px solid var(--color-hairline, #e5e7eb);
+  border-radius: 6px;
+}
+.archive-readiness__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.archive-readiness__list {
+  display: grid;
+  gap: 6px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.archive-readiness__item {
+  display: grid;
+  grid-template-columns: 72px 64px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+}
+.archive-readiness__state.is-passed,
+.archive-readiness__state.is-exempt {
+  color: var(--el-color-success, #16a34a);
+}
+.archive-readiness__state.is-blocked {
+  color: var(--el-color-danger, #dc2626);
+}
+.archive-readiness__state.is-unknown {
+  color: var(--el-color-warning, #d97706);
 }
 </style>

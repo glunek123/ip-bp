@@ -48,6 +48,7 @@ function fixture() {
     calendarReminderRead: {
       findMany: jest.fn().mockResolvedValue([]),
       upsert: jest.fn(),
+      createMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
     caseRefundApplication: {
       findMany: jest.fn().mockResolvedValue([]),
@@ -253,5 +254,42 @@ describe('calendar reminder dates', () => {
     expect(await service.due(actor, new Date('2026-11-11T02:00:00Z'))).toEqual(
       [],
     );
+  });
+
+  it('marks all currently due unread reminders in bulk', async () => {
+    const { service, cases, database } = fixture();
+    cases.listOwnedReminders.mockResolvedValue([
+      judgment,
+      { ...judgment, sourceId: manualId, date: '2026-10-28' },
+    ]);
+    database.calendarReminderRead.findMany.mockResolvedValue([
+      {
+        sourceType: judgment.sourceType,
+        sourceId: judgmentId,
+        sourceEpoch: epoch,
+        eventDate: new Date('2026-10-27T00:00:00Z'),
+        readAt: new Date('2026-11-11T02:00:00Z'),
+      },
+    ]);
+    const now = new Date('2026-11-13T02:00:00Z');
+    const result = await service.markAllRead(actor, now);
+    expect(result).toEqual({
+      markedCount: 1,
+      readAt: now.toISOString(),
+    });
+    expect(database.calendarReminderRead.createMany).toHaveBeenCalledWith({
+      data: [
+        {
+          departmentId: actor.departmentId,
+          ownerUserId: actor.userId,
+          sourceType: judgment.sourceType,
+          sourceId: manualId,
+          sourceEpoch: epoch,
+          eventDate: new Date('2026-10-28T00:00:00.000Z'),
+          readAt: now,
+        },
+      ],
+      skipDuplicates: true,
+    });
   });
 });

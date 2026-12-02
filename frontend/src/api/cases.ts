@@ -6382,6 +6382,23 @@ export async function correctCaseHearing(
     throw invalidResponse();
   return response;
 }
+export async function advanceCaseHearingNow(
+  id: string,
+  expectedVersion: number,
+): Promise<CaseHearingCommandResult> {
+  if (!Number.isInteger(expectedVersion) || expectedVersion < 1)
+    throw new ApiError('请求版本无效。', 400, 'VALIDATION_ERROR');
+  const response = await requestJson(
+    `/cases/${encodeURIComponent(id)}/hearing-advance`,
+    {
+      method: 'POST',
+      body: { expectedVersion },
+    },
+  );
+  if (!validCaseHearingCommandResult(response, id, expectedVersion))
+    throw invalidResponse();
+  return response;
+}
 export async function listFilingCourts(
   id: string,
   audience: 'internal' | 'lawyer' = 'internal',

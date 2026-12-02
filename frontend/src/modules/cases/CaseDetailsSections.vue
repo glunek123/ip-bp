@@ -375,12 +375,6 @@ function hiddenWhileEditing(key: SectionKey, label: string): boolean {
 }
 const supplementsBySection: Partial<Record<SectionKey, CaseSupplementKind[]>> =
   {
-    'first-instance': [
-      'COURT_PREPAYMENT_NOTICE',
-      'COURT_DISCLOSURE',
-      'RECORD_RETRIEVAL_DOCUMENT',
-      'PRESERVATION_DOCUMENT',
-    ],
     execution: ['EXECUTION_FORMAL_ACCEPTANCE'],
     judgment: ['REFUND_SOURCE_LINK'],
     timeline: ['MANUAL_ANNOTATION'],
@@ -407,7 +401,9 @@ watch(
 onDeactivated(cancelFileDownloads);
 onBeforeUnmount(cancelFileDownloads);
 function edit(key: SectionKey): void {
-  if (props.actions[key].enabled) emit('edit', key);
+  if (!props.actions[key].enabled) return;
+  expandedOverride.value = { ...expandedOverride.value, [key]: true };
+  emit('edit', key);
 }
 </script>
 
@@ -627,7 +623,18 @@ function edit(key: SectionKey): void {
                     "
                   />
                 </template>
-                <template v-else>{{ displayValue(field.value) }}</template>
+                <template v-else>
+                  <span
+                    v-if="
+                      field.label === '链接' &&
+                      /^https?:\/\//i.test(field.value)
+                    "
+                    class="case-workspace-link-ellipsis"
+                    :title="field.value"
+                    >{{ displayValue(field.value) }}</span
+                  >
+                  <template v-else>{{ displayValue(field.value) }}</template>
+                </template>
                 <button
                   v-for="file in field.fileVersions ?? []"
                   :key="`${file.materialId}:${file.contentVersionId}`"

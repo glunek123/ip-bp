@@ -51,10 +51,9 @@ describe('CaseEarlyClosureForm', () => {
     await wrapper.get('form').trigger('submit');
     expect(wrapper.emitted('submit')).toBeUndefined();
     expect(wrapper.find('[data-test="date-error"]').exists()).toBe(true);
-    expect(wrapper.find('[data-test="amount-error"]').exists()).toBe(true);
+    expect(wrapper.find('[data-test="amount-state"]').exists()).toBe(false);
 
     await wrapper.get('[data-test="close-date"]').setValue('2026-10-29');
-    await wrapper.get('[data-test="amount-state"]').setValue('PENDING');
     await wrapper.get('form').trigger('submit');
     expect(wrapper.emitted('submit')?.at(-1)?.[0]).toMatchObject({
       closeAt: '2026-10-29',
@@ -62,6 +61,25 @@ describe('CaseEarlyClosureForm', () => {
       closeAmt: null,
       closeDocuments: [],
       paymentRecords: [],
+    });
+    wrapper.unmount();
+  });
+
+  it('rejects invalid nonempty amounts and submits a valid amount as known', async () => {
+    const wrapper = mount(CaseEarlyClosureForm);
+    await wrapper.get('[data-test="close-date"]').setValue('2026-10-29');
+    const input = wrapper.get('[data-test="close-amount"]');
+
+    await input.setValue('10.123');
+    await wrapper.get('form').trigger('submit');
+    expect(wrapper.emitted('submit')).toBeUndefined();
+    expect(wrapper.find('[data-test="amount-error"]').exists()).toBe(true);
+
+    await input.setValue(' 125.50 ');
+    await wrapper.get('form').trigger('submit');
+    expect(wrapper.emitted('submit')?.[0]?.[0]).toMatchObject({
+      closeAmountState: 'KNOWN',
+      closeAmt: '125.50',
     });
     wrapper.unmount();
   });

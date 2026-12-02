@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import {
   caseLegacyFactFields,
   type CaseLegacyFactsSection,
@@ -13,6 +13,8 @@ const props = defineProps<{
   error: string;
   /** 公证处主数据；缺省时只保留当前值与「未登记」。 */
   notaryOffices?: string[];
+  /** 已有正式主记录替代时隐藏的字段键（如已有受理记录时由更正受理修改案号）。 */
+  hiddenKeys?: string[];
 }>();
 const emit = defineEmits<{
   save: [payload: { values: Record<string, string>; reason: string }];
@@ -20,6 +22,9 @@ const emit = defineEmits<{
 }>();
 
 const fields = caseLegacyFactFields[props.section];
+const visibleFields = computed(() =>
+  fields.filter((field) => !props.hiddenKeys?.includes(field.key)),
+);
 const draft = reactive<Record<string, string>>({});
 const reason = ref('');
 let lastSection = props.section;
@@ -77,7 +82,7 @@ function submit(): void {
 <template>
   <section class="case-legacy-inline" data-test="case-legacy-inline-editor">
     <div class="case-legacy-inline__grid">
-      <label v-for="field in fields" :key="field.key">
+      <label v-for="field in visibleFields" :key="field.key">
         <span>{{ field.label }}</span>
         <select
           v-if="field.kind === 'select'"

@@ -246,6 +246,7 @@ onBeforeUnmount(() => request?.abort());
                       v-if="product.url"
                       class="product-link"
                       :href="product.url"
+                      :title="product.url"
                       target="_blank"
                       rel="noreferrer"
                       >{{ product.url }}</a

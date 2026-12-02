@@ -198,31 +198,55 @@ const rows = computed(() => {
 .report-amounts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: 16px;
 }
 .report-amounts--partial {
   display: contents;
 }
 .amount-card {
   min-width: 0;
-  padding: 12px;
+  padding: 16px 18px;
   border: 1px solid var(--color-hairline);
+  border-top: 3px solid var(--color-info);
+  border-radius: 12px;
   background: var(--color-surface-1);
+  box-shadow: 0 2px 10px rgb(15 16 17 / 4%);
+  transition:
+    transform 0.16s ease,
+    box-shadow 0.16s ease;
+}
+.amount-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgb(15 16 17 / 7%);
+}
+.amount-card[data-test='report-closure-rate'] {
+  border-top-color: var(--color-success);
+}
+.amount-card.amount-buckets {
+  border-top-color: var(--color-primary);
 }
 .amount-card h2 {
-  margin: 0 0 8px;
-  font-size: 14px;
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-ink-muted);
+}
+.amount-card.amount-buckets h2 {
+  font-size: 15px;
   color: var(--color-ink);
 }
 .amount-value {
-  font: 600 20px var(--font-mono);
-  margin: 8px 0 0;
+  font: 700 26px / 1.2 var(--font-mono);
+  margin: 10px 0 0;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+  color: var(--color-ink);
 }
 .amount-unit {
   font-size: 12px;
-  font-weight: 400;
+  font-weight: 500;
+  color: var(--color-ink-muted);
+  margin-left: 4px;
 }
 .amount-note,
 .bucket-boundary {
@@ -231,36 +255,54 @@ const rows = computed(() => {
 }
 .amount-note {
   margin: 8px 0 0;
+  line-height: 1.5;
 }
 .amount-buckets {
   grid-column: 1 / -1;
 }
 .bucket-list {
   display: grid;
-  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 24px;
   list-style: none;
-  padding: 0;
+  padding: 4px 0 6px;
   margin: 0;
 }
 .bucket-row {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: 8px;
   font-size: 13px;
+  font-weight: 500;
 }
 .bucket-count {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--color-primary-subtle);
+  color: var(--color-primary);
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 600;
 }
 .bucket-track {
-  height: 5px;
-  margin-block: 4px;
+  height: 8px;
+  margin-block: 6px;
+  border-radius: 999px;
   background: var(--color-surface-2);
+  overflow: hidden;
 }
 .bucket-track span {
   display: block;
   height: 100%;
-  background: var(--color-primary);
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--color-primary) 0%, #818cf8 100%);
+}
+@media (max-width: 760px) {
+  .bucket-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 @media (max-width: 640px) {
   .report-amounts {

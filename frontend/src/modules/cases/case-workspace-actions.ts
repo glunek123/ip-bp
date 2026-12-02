@@ -155,7 +155,7 @@ const actionDefinitions = {
   finish: {
     id: 'finish',
     section: 'execution',
-    label: '登记执行结束',
+    label: '执行更新',
   },
   'record-closure': {
     id: 'closure',
@@ -251,14 +251,20 @@ export function resolveCaseDetailActions(
     'mail-complaint',
   );
   add(stage === 'WAITING_FILING' && current.canSubmitFiling, 'filing');
-  add(
+  if (
     (stage === 'WAITING_FORMAL_ACCEPTANCE' &&
       current.canRegisterAcceptance &&
       !current.acceptance) ||
-      ((stage === 'WAITING_FORMAL_ACCEPTANCE' || stage === 'WAITING_HEARING') &&
-        current.canUploadAcceptanceMaterials),
-    'acceptance',
-  );
+    ((stage === 'WAITING_FORMAL_ACCEPTANCE' || stage === 'WAITING_HEARING') &&
+      current.canUploadAcceptanceMaterials)
+  ) {
+    const action = actionForIntent('acceptance');
+    result.push(
+      stage === 'WAITING_HEARING'
+        ? { ...action, label: '更新开庭信息' }
+        : action,
+    );
+  }
   add(
     ((!!current.acceptance ||
       (current.origin?.kind === 'EXTERNAL_ENTRY' &&
@@ -400,7 +406,7 @@ export function resolveCaseDetailActions(
   );
   add(
     // 结案资料只在待归档阶段；执行中走「执行更新/执行结束」推进到待归档。
-    stage === 'WAITING_ARCHIVE' &&
+    (stage === 'WAITING_ARCHIVE' || stage === 'EXECUTING') &&
       (!!current.executionFinish ||
         (current.origin?.kind === 'EXTERNAL_ENTRY' &&
           current.origin.initialStage === 'WAITING_ARCHIVE')) &&
@@ -502,11 +508,12 @@ export function resolveCaseListActions(
     'early-closure',
   );
   add(
-    // 结案只在待归档：执行中由「执行更新/执行结束」推进阶段后再结案。
-    current.stage === 'WAITING_ARCHIVE' &&
+    // 待归档或执行更新后的强制执行中，均走结案更新／登记结案。
+    (current.stage === 'WAITING_ARCHIVE' &&
       (current.canUpdateClosureSettlement ||
         current.canCorrectClosure ||
-        current.canRecordClosure),
+        current.canRecordClosure)) ||
+      (current.stage === 'EXECUTING' && current.canRecordClosure),
     'settlement-update',
   );
   add(current.stage === 'WAITING_ARCHIVE' && current.canArchive, 'archive');

@@ -772,4 +772,41 @@ describe('CaseDetailsSections defendant inline edit keys', () => {
       '13900000000',
     ]);
   });
+
+  it('omits first-instance supplement menu and opens collapsed card on edit', async () => {
+    const acts = actions();
+    acts['first-instance'] = { enabled: true, label: '编辑', hint: '' };
+    const wrapper = mount(CaseDetailsSections, {
+      attachTo: document.body,
+      props: {
+        item: caseFixture(),
+        lead: null,
+        leadState: 'idle',
+        actions: acts,
+        contextKey: 'case-1:user-1:revision-1',
+        supplementActorKey: 'INTERNAL:user-1:department-1',
+        supplementWorkspace: {
+          canEdit: true,
+          entries: [],
+          recorders: [],
+          sources: {
+            executionFiling: null,
+            trialRounds: [],
+            judgments: [],
+            secondResults: [],
+            refundItems: [],
+            materials: [],
+          },
+        },
+      },
+    });
+    wrappers.push(wrapper);
+
+    const firstInstance = wrapper.get('[data-section="first-instance"]');
+    expect(firstInstance.find('[data-test="supplement-menu"]').exists()).toBe(
+      false,
+    );
+    await firstInstance.get('.case-workspace-section__edit').trigger('click');
+    expect(wrapper.emitted('edit')?.[0]).toEqual(['first-instance']);
+  });
 });

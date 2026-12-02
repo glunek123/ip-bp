@@ -780,4 +780,29 @@ describe('CaseArchivePanel', () => {
     expect(onPendingChange).toHaveBeenCalledTimes(events);
     expect(onChanged).not.toHaveBeenCalled();
   });
+
+  it('displays the four archive readiness checks and re-checks on workflow changes', async () => {
+    const { notifyWorkflowChanged } = await import('../../app/workflow-events');
+    const wrapper = panel();
+    await flushPromises();
+    expect(wrapper.get('[data-test="archive-check-payment"]').text()).toContain(
+      '有效付款已达到结案金额',
+    );
+    expect(wrapper.get('[data-test="archive-check-refund"]').text()).toContain(
+      '无诉讼退费（0元）',
+    );
+    expect(
+      wrapper.get('[data-test="archive-check-customer"]').text(),
+    ).toContain('实际客户回款已足额');
+    expect(wrapper.get('[data-test="archive-check-lawyer"]').text()).toContain(
+      '实际律师开票已足额',
+    );
+    const beforeCalls = vi.mocked(getCaseArchiveReadiness).mock.calls.length;
+    notifyWorkflowChanged();
+    await flushPromises();
+    expect(
+      vi.mocked(getCaseArchiveReadiness).mock.calls.length,
+    ).toBeGreaterThan(beforeCalls);
+    wrapper.unmount();
+  });
 });

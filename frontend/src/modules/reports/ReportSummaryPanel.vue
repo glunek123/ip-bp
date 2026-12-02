@@ -160,9 +160,19 @@ onBeforeUnmount(() => {
 <style scoped>
 .report-summary {
   min-width: 0;
-  padding: 12px;
+  padding: 16px 18px;
   border: 1px solid var(--color-hairline);
+  border-top: 3px solid var(--color-progress);
+  border-radius: 12px;
   background: var(--color-surface-1);
+  box-shadow: 0 2px 10px rgb(15 16 17 / 4%);
+  transition:
+    transform 0.16s ease,
+    box-shadow 0.16s ease;
+}
+.report-summary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgb(15 16 17 / 7%);
 }
 .report-summary header {
   display: flex;
@@ -173,11 +183,12 @@ onBeforeUnmount(() => {
 }
 .report-summary h2 {
   margin: 0;
-  font-size: 14px;
-  color: var(--color-ink);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-ink-muted);
 }
 .report-summary > p {
-  margin: 8px 0 0;
+  margin: 10px 0 0;
 }
 .report-value {
   display: flex;
@@ -187,10 +198,14 @@ onBeforeUnmount(() => {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
-  font-size: 20px;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--color-ink);
 }
 .report-currency {
   font-size: 12px;
+  font-weight: 500;
   color: var(--color-ink-muted);
 }
 </style>

@@ -44,6 +44,13 @@ export class CorrectCaseHearingDto extends SaveCaseHearingDto {
   reason!: string;
 }
 
+export class AdvanceCaseHearingDto {
+  @ApiProperty({ minimum: 1 })
+  @IsInt()
+  @Min(1)
+  expectedVersion!: number;
+}
+
 export class CaseHearingCommandResultDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ enum: ['WAITING_HEARING', 'WAITING_JUDGMENT'] })

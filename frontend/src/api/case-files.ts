@@ -43,7 +43,10 @@ export type FileSelection = Pick<
   CatalogFile,
   'materialId' | 'contentVersionId'
 >;
-export type FileExportResult = FileSelection & {
+export type FileExportResult = {
+  materialId?: string;
+  contentVersionId?: string;
+  legacyAttachmentId?: string;
   status: 'SUCCESS' | 'FAILED';
   path?: string;
   reason?: string;
@@ -129,6 +132,7 @@ export async function exportCaseFiles(
   caseId: string,
   selections: FileSelection[],
   options?: RequestOptions,
+  legacyAttachmentIds: string[] = [],
 ): Promise<{
   blob: Blob;
   filename: string;
@@ -136,7 +140,10 @@ export async function exportCaseFiles(
 }> {
   const downloaded = await postBlob(
     `/cases/${encodeURIComponent(caseId)}/files/export`,
-    { selections },
+    {
+      selections,
+      ...(legacyAttachmentIds.length ? { legacyAttachmentIds } : {}),
+    },
     options,
   );
   const raw = downloaded.responseHeaders.get('X-Case-Export-Result');
@@ -146,15 +153,17 @@ export async function exportCaseFiles(
   } catch {
     invalid();
   }
+  const expectedCount = selections.length + legacyAttachmentIds.length;
   if (
     downloaded.mimeType !== 'application/zip' ||
     !Array.isArray(results) ||
-    results.length !== selections.length ||
+    results.length !== expectedCount ||
     !results.every(
       (item) =>
         isRecord(item) &&
-        typeof item.materialId === 'string' &&
-        typeof item.contentVersionId === 'string' &&
+        ((typeof item.materialId === 'string' &&
+          typeof item.contentVersionId === 'string') ||
+          typeof item.legacyAttachmentId === 'string') &&
         (item.status === 'SUCCESS' || item.status === 'FAILED'),
     )
   )

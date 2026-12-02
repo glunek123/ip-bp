@@ -24,6 +24,7 @@ import {
   settlementActualCandidates,
 } from '../../api/settlement-actual-registration';
 import { ApiError } from '../../api/http';
+import { notifyWorkflowChanged } from '../../app/workflow-events';
 import type { ListWorkflowSession } from '../../app/list-workflow-context';
 
 const props = defineProps<{
@@ -94,6 +95,7 @@ function deliver(command: PendingActual, token: number) {
   error.value = '';
   selectedLawyer.value = '';
   requestKey.value = globalThis.crypto.randomUUID();
+  notifyWorkflowChanged();
   emit('registered', command.result);
 }
 watch(

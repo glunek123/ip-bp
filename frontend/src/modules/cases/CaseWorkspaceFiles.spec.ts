@@ -355,6 +355,79 @@ describe('CaseWorkspaceFiles', () => {
     createUrl.mockRestore();
     revokeUrl.mockRestore();
   });
+
+  it('allows multi-selecting legacy attachments and exporting them into a zip', async () => {
+    const legacyId = '66666666-6666-4666-8666-666666666666';
+    const exportSelected = vi.fn().mockResolvedValue({
+      blob: new Blob(['zip']),
+      filename: 'case-files.zip',
+      results: [{ legacyAttachmentId: legacyId, status: 'SUCCESS' }],
+    });
+    const wrapper = mount(CaseWorkspaceFiles, {
+      props: {
+        item: structuredClone(baseItem),
+        contextKey: 'case-1:actor-legacy',
+        listCaseMaterials: vi.fn(),
+        downloadVersion: vi.fn(),
+        listFileCatalog: vi.fn().mockResolvedValue({
+          caseId: baseItem.id,
+          businessNo: 'CA-1',
+          groups: [
+            {
+              id: 'COMPLAINT',
+              name: '起诉状',
+              files: [],
+              legacyFiles: [
+                {
+                  id: legacyId,
+                  categoryCode: 'CASE_CASE_PLEADINGS_FILE',
+                  categoryLabel: '起诉状材料',
+                  title: '旧起诉状',
+                  originalFilename: '历史诉状.pdf',
+                  extname: '.pdf',
+                  mimeType: 'application/pdf',
+                  sizeBytes: 1024,
+                  createdAt: '2026-01-01T00:00:00.000Z',
+                },
+              ],
+            },
+            ...Array.from({ length: 15 }, (_, i) => ({
+              id: `g${i}`,
+              name: `类别${i}`,
+              files: [],
+              legacyFiles: [],
+            })),
+          ],
+          otherFiles: [],
+          otherLegacyFiles: [],
+          limits: { maxFiles: 100, maxBytes: 104857600 },
+        }),
+        exportSelected,
+      },
+    });
+    wrappers.push(wrapper);
+    await flushPromises();
+    expect(wrapper.find('[data-test="select-all-files"]').exists()).toBe(false);
+    await wrapper
+      .get('[data-test="legacy-file"] input[type="checkbox"]')
+      .setValue(true);
+    expect(wrapper.get('[data-test="export-selected-files"]').text()).toContain(
+      '1',
+    );
+    const createUrl = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockReturnValue('blob:test-legacy');
+    const revokeUrl = vi
+      .spyOn(URL, 'revokeObjectURL')
+      .mockImplementation(() => undefined);
+    await wrapper.get('[data-test="export-selected-files"]').trigger('click');
+    await flushPromises();
+    expect(exportSelected).toHaveBeenCalledWith(baseItem.id, [], undefined, [
+      legacyId,
+    ]);
+    createUrl.mockRestore();
+    revokeUrl.mockRestore();
+  });
   it('deduplicates exact versions while retaining source and history, and downloads the frozen version', async () => {
     const item = structuredClone(baseItem);
     item.certificate.files = [file()];
@@ -965,5 +1038,47 @@ describe('CaseWorkspaceFiles', () => {
     expect(wrapper.find('[data-test="open-upload"]').exists()).toBe(false);
     await wrapper.setProps({ item: directItem(undefined) });
     expect(wrapper.find('[data-test="open-upload"]').exists()).toBe(false);
+  });
+
+  it('displays concise Chinese file labels without UUIDs or technical action keys', async () => {
+    const contentVersionId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+    const wrapper = mount(CaseWorkspaceFiles, {
+      props: {
+        item: structuredClone(baseItem),
+        contextKey: 'case-1:actor-concise',
+        listCaseMaterials: vi.fn(),
+        downloadVersion: vi.fn(),
+        listFileCatalog: vi.fn().mockResolvedValue({
+          caseId: baseItem.id,
+          businessNo: baseItem.businessNo,
+          groups: [
+            {
+              id: 'COMPLAINT',
+              name: '起诉状',
+              files: [
+                {
+                  materialId: 'm1',
+                  contentVersionId,
+                  originalFilename: '起诉状正文.pdf',
+                  mimeType: 'application/pdf',
+                  sizeBytes: 100,
+                  groupId: 'COMPLAINT',
+                  isCurrent: true,
+                  labels: ['当前版本', '业务来源：case.complaint.submitted'],
+                },
+              ],
+            },
+          ],
+          otherFiles: [],
+          limits: { maxFiles: 100, maxBytes: 104857600 },
+        }),
+      },
+    });
+    wrappers.push(wrapper);
+    await flushPromises();
+    const text = wrapper.get('[data-test="file-group-COMPLAINT"]').text();
+    expect(text).toContain('起诉状正文.pdf · 当前版本');
+    expect(text).not.toContain(contentVersionId);
+    expect(text).not.toContain('case.complaint.submitted');
   });
 });

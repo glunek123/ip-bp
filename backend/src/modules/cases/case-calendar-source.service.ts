@@ -123,6 +123,7 @@ export class CaseCalendarSourceService {
   ): Prisma.CaseWhereInput {
     return {
       departmentId: actor.departmentId,
+      stage: { not: 'ARCHIVED' },
       ...(ids ? { id: { in: ids } } : {}),
       ...(principal === 'CLIENT'
         ? {
@@ -160,7 +161,9 @@ export class CaseCalendarSourceService {
             },
           },
         },
+        { legacyHearingOn: { not: null } },
         { currentSecondInstanceProgress: { is: { hearingAt: { not: null } } } },
+        { legacySecondInstanceHearingOn: { not: null } },
         ...(principal === 'INTERNAL'
           ? [
               {
@@ -187,6 +190,8 @@ export class CaseCalendarSourceService {
       select: {
         id: true,
         businessNo: true,
+        legacyHearingOn: true,
+        legacySecondInstanceHearingOn: true,
         acceptance: {
           select: {
             id: true,
@@ -264,6 +269,15 @@ export class CaseCalendarSourceService {
           place: null,
           judge: null,
         });
+      else if (!first && item.legacyHearingOn)
+        facts.push({
+          sourceType: 'FIRST_INSTANCE_HEARING',
+          sourceId: item.id,
+          date: calendarDate(item.legacyHearingOn),
+          ...common,
+          place: null,
+          judge: null,
+        });
       const second = item.currentSecondInstanceProgress;
       if (second?.hearingAt)
         facts.push({
@@ -273,6 +287,15 @@ export class CaseCalendarSourceService {
           ...common,
           place: principal === 'CLIENT' ? null : second.hearingPlace,
           judge: principal === 'CLIENT' ? null : second.judgeName,
+        });
+      else if (!second && item.legacySecondInstanceHearingOn)
+        facts.push({
+          sourceType: 'SECOND_INSTANCE_HEARING',
+          sourceId: item.id,
+          date: calendarDate(item.legacySecondInstanceHearingOn),
+          ...common,
+          place: null,
+          judge: null,
         });
     }
     return facts;
@@ -320,6 +343,8 @@ export class CaseCalendarSourceService {
           id: true,
           responsibilityEpoch: true,
           businessNo: true,
+          legacyHearingOn: true,
+          legacySecondInstanceHearingOn: true,
           acceptance: {
             select: {
               id: true,
@@ -347,14 +372,14 @@ export class CaseCalendarSourceService {
           },
           judgmentFacts: {
             where: { kind: 'REGISTER', trialRound: { revokedAt: null } },
-            select: { id: true, recordedAt: true },
+            select: { id: true, judgmentReceivedAt: true, recordedAt: true },
           },
           secondInstanceResults: {
             where: {
               revocation: { is: null },
               trialRound: { revokedAt: null },
             },
-            select: { id: true, recordedAt: true },
+            select: { id: true, resultReceivedAt: true, recordedAt: true },
           },
         },
       });
@@ -383,6 +408,12 @@ export class CaseCalendarSourceService {
           corrected === undefined ? first?.hearingAt : corrected.hearingAt;
         if (first && firstDate)
           add('FIRST_INSTANCE_HEARING', first.id, calendarDate(firstDate));
+        else if (!first && item.legacyHearingOn)
+          add(
+            'FIRST_INSTANCE_HEARING',
+            item.id,
+            calendarDate(item.legacyHearingOn),
+          );
         const second = item.currentSecondInstanceProgress;
         if (second?.hearingAt)
           add(
@@ -390,21 +421,31 @@ export class CaseCalendarSourceService {
             second.id,
             calendarDate(second.hearingAt),
           );
+        else if (!second && item.legacySecondInstanceHearingOn)
+          add(
+            'SECOND_INSTANCE_HEARING',
+            item.id,
+            calendarDate(item.legacySecondInstanceHearingOn),
+          );
         for (const fact of item.judgmentFacts)
           add(
             'FIRST_INSTANCE_JUDGMENT',
             fact.id,
-            calendarDate(
-              new Date(fact.recordedAt.getTime() + 8 * 60 * 60 * 1000),
-            ),
+            fact.judgmentReceivedAt
+              ? calendarDate(fact.judgmentReceivedAt)
+              : calendarDate(
+                  new Date(fact.recordedAt.getTime() + 8 * 60 * 60 * 1000),
+                ),
           );
         for (const result of item.secondInstanceResults)
           add(
             'SECOND_INSTANCE_RESULT',
             result.id,
-            calendarDate(
-              new Date(result.recordedAt.getTime() + 8 * 60 * 60 * 1000),
-            ),
+            result.resultReceivedAt
+              ? calendarDate(result.resultReceivedAt)
+              : calendarDate(
+                  new Date(result.recordedAt.getTime() + 8 * 60 * 60 * 1000),
+                ),
           );
       }
       return facts.sort(

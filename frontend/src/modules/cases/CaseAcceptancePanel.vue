@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import {
   computed,
+  nextTick,
   onActivated,
   onBeforeUnmount,
   onDeactivated,
+  onMounted,
   ref,
+  shallowRef,
   watch,
 } from 'vue';
 import { ElButton } from 'element-plus/es/components/button/index.mjs';
 import {
+  advanceCaseHearingNow,
   registerCaseAcceptance,
   scheduleCaseHearing,
   caseAcceptanceDraft,
@@ -33,6 +37,7 @@ import { notifyWorkflowChanged } from '../../app/workflow-events';
 
 type Category = keyof AcceptanceMaterials;
 type PanelItem = CaseWorkflowItem & {
+  canScheduleHearing?: boolean;
   filingSubmission: { submittedAt: string } | null;
   origin?: CaseOrigin | LawyerCaseOrigin;
   hearing?: {
@@ -58,6 +63,18 @@ const props = defineProps<{
   dockActions?: boolean;
 }>();
 const emit = defineEmits<{ changed: []; refresh: [] }>();
+const footerTarget = shallowRef<globalThis.Element | null>(null);
+async function syncFooterTarget(): Promise<void> {
+  await nextTick();
+  footerTarget.value = props.dockActions
+    ? globalThis.document.querySelector('[data-workflow-footer-actions]')
+    : null;
+}
+onMounted(() => void syncFooterTarget());
+watch(
+  () => props.dockActions,
+  () => void syncFooterTarget(),
+);
 
 const acceptedAt = ref(todayShanghai());
 const courtCaseNo = ref('');
@@ -271,6 +288,42 @@ watch(arranged, (value) => {
   updateHearingPlace.value = value?.hearingPlace ?? '';
   updateJudgeName.value = value?.judgeName ?? '';
 });
+const canAdvanceHearingNow = computed(() => {
+  if (
+    props.lawyer ||
+    props.item.stage !== 'WAITING_HEARING' ||
+    !props.item.canScheduleHearing
+  )
+    return false;
+  const scheduledDate = arranged.value?.hearingAt?.slice(0, 10) ?? '';
+  return Boolean(scheduledDate) && scheduledDate <= todayShanghai();
+});
+const advancingHearing = ref(false);
+async function advanceHearingNow(): Promise<void> {
+  if (
+    hearingBusy.value ||
+    advancingHearing.value ||
+    !canAdvanceHearingNow.value
+  )
+    return;
+  advancingHearing.value = true;
+  hearingError.value = '';
+  hearingSuccess.value = '';
+  try {
+    await advanceCaseHearingNow(props.item.id, props.item.version);
+    hearingSuccess.value = '已确认开庭并推进至「待判决」。';
+    notifyWorkflowChanged();
+    emit('changed');
+    emit('refresh');
+  } catch (error) {
+    hearingError.value =
+      error instanceof Error && error.message
+        ? error.message
+        : '推进待判决失败，请刷新后重试。';
+  } finally {
+    advancingHearing.value = false;
+  }
+}
 async function saveHearing(): Promise<void> {
   if (hearingBusy.value) return;
   hearingBusy.value = true;
@@ -811,14 +864,23 @@ async function download(file: CaseFile): Promise<void> {
         </p>
         <p v-if="hearingSuccess" role="status">{{ hearingSuccess }}</p>
         <Teleport
-          to="[data-workflow-footer-actions]"
-          :disabled="!props.dockActions"
+          :to="footerTarget ?? 'body'"
+          :disabled="!props.dockActions || !footerTarget"
         >
+          <ElButton
+            v-if="canAdvanceHearingNow"
+            data-test="acceptance-hearing-advance"
+            :loading="advancingHearing"
+            :disabled="hearingBusy || advancingHearing"
+            @click="advanceHearingNow"
+          >
+            已开庭，推进至待判决
+          </ElButton>
           <ElButton
             type="primary"
             data-test="acceptance-hearing-save"
             :loading="hearingBusy"
-            :disabled="hearingBusy"
+            :disabled="hearingBusy || advancingHearing"
             @click="saveHearing"
           >
             保存开庭时间

@@ -26,7 +26,6 @@ const emit = defineEmits<{
 }>();
 
 const closeAt = ref('');
-const amountState = ref<'KNOWN' | 'PENDING'>('KNOWN');
 const amount = ref('');
 const closeDocuments = ref<globalThis.File[]>([]);
 const paymentType = ref<ClosurePaymentType>('ONE_TIME');
@@ -54,8 +53,10 @@ const paymentRowsValid = computed(() =>
       record.payee.length <= 200,
   ),
 );
+const normalizedAmount = computed(() => amount.value.trim());
 const amountValid = computed(
-  () => amountState.value === 'PENDING' || amountPattern.test(amount.value),
+  () =>
+    normalizedAmount.value === '' || amountPattern.test(normalizedAmount.value),
 );
 const documentsValid = computed(() => closeDocuments.value.length <= 10);
 const formValid = computed(
@@ -84,10 +85,11 @@ function removeDocument(index: number) {
 function submit() {
   attempted.value = true;
   if (props.disabled || !formValid.value) return;
+  const closeAmt = normalizedAmount.value || null;
   emit('submit', {
     closeAt: closeAt.value,
-    closeAmountState: amountState.value,
-    closeAmt: amountState.value === 'KNOWN' ? amount.value : null,
+    closeAmountState: closeAmt === null ? 'PENDING' : 'KNOWN',
+    closeAmt,
     closeDocuments: [...closeDocuments.value],
     paymentType: paymentType.value,
     paymentRecords: paymentRecords.value.map((record) => ({ ...record })),
@@ -110,24 +112,14 @@ function submit() {
         data-test="close-date"
       />
 
-      <label for="early-closure-amount-state">结案金额状态</label>
-      <select
-        id="early-closure-amount-state"
-        v-model="amountState"
-        :disabled="disabled"
-        data-test="amount-state"
-      >
-        <option value="KNOWN">已确认</option>
-        <option value="PENDING">待确认</option>
-      </select>
-
       <label for="early-closure-amount">结案金额</label>
       <ElInput
         id="early-closure-amount"
         v-model="amount"
         inputmode="decimal"
-        :disabled="disabled || amountState === 'PENDING'"
+        :disabled="disabled"
         aria-label="结案金额"
+        placeholder="金额未确定时可留空"
         data-test="close-amount"
       />
     </div>
@@ -145,7 +137,7 @@ function submit() {
       role="alert"
       data-test="amount-error"
     >
-      请填写有效金额，或将金额状态设为待确认。
+      请输入非负金额，整数最多 14 位，小数最多 2 位。
     </p>
 
     <section class="documents" aria-labelledby="closure-documents-title">
@@ -240,8 +232,7 @@ function submit() {
   font-size: 14px;
   font-weight: 500;
 }
-.field-grid input[type='date'],
-.field-grid select {
+.field-grid input[type='date'] {
   min-height: 32px;
   padding: 0 10px;
   border: 1px solid var(--el-border-color);

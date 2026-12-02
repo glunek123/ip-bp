@@ -781,21 +781,15 @@ function historyLabel(fact: CaseJudgmentFact): string {
         <p>收到判决日期：{{ judgmentReceivedAt }}</p>
         <p>
           判决金额：{{
-            displayAmount(
-              judgmentAmount.trim() ? 'KNOWN' : 'PENDING',
-              judgmentAmount.trim() || null,
-            )
+            judgmentAmount.trim() ? `已知 ${judgmentAmount.trim()} 元` : '待定'
           }}
-          元
         </p>
         <p>
           实缴诉讼费：{{
-            displayAmount(
-              paidLitigationFee.trim() ? 'KNOWN' : 'PENDING',
-              paidLitigationFee.trim() || null,
-            )
+            paidLitigationFee.trim()
+              ? `已知 ${paidLitigationFee.trim()} 元`
+              : '待定'
           }}
-          元
         </p>
         <p>
           判决书：{{
@@ -937,6 +931,20 @@ function historyLabel(fact: CaseJudgmentFact): string {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
   gap: var(--s-3);
+}
+.judgment-fields > label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.judgment-fields input,
+.judgment-fields select,
+.judgment-refund-row input,
+.judgment-refund-row select {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 .judgment-files {
   display: grid;

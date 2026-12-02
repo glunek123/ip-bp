@@ -7,6 +7,7 @@ import { nextBeijingNineDelay } from './reminder-clock';
 import { getCalendarSummary } from '../api/calendar';
 import {
   listDueReminders,
+  markAllRemindersRead,
   markReminderRead,
   registerRefundApplication,
   type DueReminder,
@@ -247,6 +248,23 @@ async function readReminder(item: DueReminder): Promise<void> {
   } catch (error) {
     reminderError.value =
       error instanceof ApiError ? error.message : '标记已读失败';
+  } finally {
+    reminderBusy.value = false;
+  }
+}
+async function readAllReminders(): Promise<void> {
+  if (reminderBusy.value || unreadReminderCount.value === 0) return;
+  reminderBusy.value = true;
+  reminderError.value = '';
+  try {
+    const result = await markAllRemindersRead();
+    dueReminders.value = dueReminders.value.map((entry) =>
+      entry.readAt === null ? { ...entry, readAt: result.readAt } : entry,
+    );
+    await refreshReminders();
+  } catch (error) {
+    reminderError.value =
+      error instanceof ApiError ? error.message : '一键已读失败';
   } finally {
     reminderBusy.value = false;
   }
@@ -1685,10 +1703,21 @@ async function logout(): Promise<void> {
             aria-label="到期提醒"
           >
             <header>
-              <strong>到期提醒</strong
-              ><button type="button" @click="remindersOpen = false">
-                关闭
-              </button>
+              <strong>到期提醒</strong>
+              <div class="app-reminders__header-actions">
+                <button type="button" @click="remindersOpen = false">
+                  关闭
+                </button>
+                <button
+                  v-if="unreadReminderCount > 0"
+                  type="button"
+                  data-test="mark-all-reminders-read"
+                  :disabled="reminderBusy"
+                  @click="readAllReminders"
+                >
+                  {{ reminderBusy ? '处理中…' : '一键已读所有' }}
+                </button>
+              </div>
             </header>
             <p v-if="reminderError" role="alert">{{ reminderError }}</p>
             <p v-if="dueReminders.length === 0">暂无到期事项</p>

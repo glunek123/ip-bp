@@ -361,4 +361,32 @@ describe('case filing panel', () => {
     await flushPromises();
     expect(wrapper.text()).not.toContain('late.pdf');
   });
+
+  it('caps rendered court options at 50 and filters courts by keyword while keeping selection', async () => {
+    const manyCourts = Array.from({ length: 120 }, (_, index) => ({
+      id: `70000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+      name:
+        index === 115 ? '七台河市新兴区人民法院' : `示例第${index + 1}人民法院`,
+      province: index === 115 ? '黑龙江省' : '浙江省',
+    }));
+    api.listFilingCourts.mockResolvedValueOnce(manyCourts);
+    const wrapper = mountPanel();
+    await flushPromises();
+
+    const select = wrapper.get('[data-test="filing-court-select"]');
+    expect(select.findAll('option').length).toBe(51);
+
+    await wrapper.get('[data-test="filing-court-search"]').setValue('七台河');
+    expect(select.findAll('option').map((o) => o.text())).toContain(
+      '七台河市新兴区人民法院 · 黑龙江省',
+    );
+
+    const targetId = manyCourts[115]!.id;
+    await select.setValue(targetId);
+    await wrapper.get('[data-test="filing-court-search"]').setValue('');
+    expect(select.findAll('option').map((o) => o.element.value)).toContain(
+      targetId,
+    );
+    expect((select.element as HTMLSelectElement).value).toBe(targetId);
+  });
 });

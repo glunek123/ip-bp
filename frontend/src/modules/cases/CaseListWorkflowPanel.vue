@@ -1132,14 +1132,33 @@ async function download(
   await downloadMaterialVersion(file.materialId, file.contentVersionId, signal);
 }
 
-/** 已指派但尚未匹配的当前主办律师：匹配沿用该律师，不在匹配时换人。 */
+/** 已指派的当前主办律师：匹配时默认选中，也允许改派其他承办律师。 */
 const currentPrimaryLawyer = computed(() => item.value.lawyers?.[0] ?? null);
 const candidates = ref<api.LawyerMatchCandidate[]>([]);
 const candidatesError = ref('');
+const matchError = ref('');
 const lawyerQuery = ref('');
 let candidateRevision = 0;
-const lawyer = ref('');
+const lawyer = ref(currentPrimaryLawyer.value?.id ?? '');
+const isReassigningLawyer = computed(() =>
+  Boolean(
+    currentPrimaryLawyer.value &&
+    lawyer.value &&
+    lawyer.value !== currentPrimaryLawyer.value.id,
+  ),
+);
+const selectedCandidateName = computed(
+  () =>
+    candidates.value.find((entry) => entry.lawyerProfileId === lawyer.value)
+      ?.displayName ?? '',
+);
 const matchedOn = ref(api.todayShanghai());
+function currentShanghaiDate(): string {
+  return api.todayShanghai();
+}
+watch([lawyer, matchedOn], () => {
+  matchError.value = '';
+});
 const defendants = ref<api.MatchCaseInput['defendants']>([
   { kind: 'PERSON', name: '', idNo: '', phone: '', address: '' },
 ]);
@@ -1169,16 +1188,38 @@ watch(
 function loadCandidates() {
   if (!current() || busy.value || pending.value || props.action !== 'match')
     return;
-  // 已有当前主办律师时直接沿用，不再拉候选列表，避免在匹配时换人。
-  if (currentPrimaryLawyer.value) return;
   const revision = ++candidateRevision;
+  const assigned = currentPrimaryLawyer.value;
+  if (assigned && !lawyer.value) lawyer.value = assigned.id;
   void api
     .listLawyerMatchCandidates(item.value.id, lawyerQuery.value, {
       signal: detailRequest.signal,
     })
     .then((result) => {
       if (current() && revision === candidateRevision) {
-        candidates.value = result;
+        const list =
+          assigned &&
+          !lawyerQuery.value.trim() &&
+          !result.some((entry) => entry.lawyerProfileId === assigned.id)
+            ? [
+                {
+                  lawyerProfileId: assigned.id,
+                  lawyerAccountId: null,
+                  hasAccount: false,
+                  accountStatus: null,
+                  username: null,
+                  displayName: assigned.fullName,
+                  phone: assigned.phone,
+                  lawFirm: assigned.lawFirm,
+                  address: null,
+                  region: null,
+                  barNumber: null,
+                },
+                ...result,
+              ]
+            : result;
+        candidates.value = list;
+        if (assigned && !lawyer.value) lawyer.value = assigned.id;
         candidatesError.value = '';
       }
     })
@@ -1219,17 +1260,22 @@ async function prepareDefendants() {
   }
 }
 async function match() {
+  matchError.value = '';
   const assigned = currentPrimaryLawyer.value;
-  const selected = assigned
-    ? { lawyerProfileId: assigned.id, lawyerAccountId: null }
-    : candidates.value.find((entry) => entry.lawyerProfileId === lawyer.value);
+  const selected =
+    candidates.value.find((entry) => entry.lawyerProfileId === lawyer.value) ??
+    (assigned && (!lawyer.value || lawyer.value === assigned.id)
+      ? { lawyerProfileId: assigned.id, lawyerAccountId: null }
+      : undefined);
   if (
     !selected ||
     item.value.defendants.length === 0 ||
     !matchedOn.value ||
     matchedOn.value > api.todayShanghai()
   ) {
-    error.value = '请填写真实委案日期并选择承办律师。';
+    const message = '请填写真实委案日期并选择承办律师。';
+    error.value = message;
+    matchError.value = message;
     return;
   }
   try {
@@ -1255,8 +1301,8 @@ async function match() {
         lawyerProfileId: selected.lawyerProfileId,
       },
     });
-  } catch {
-    /* shown above */
+  } catch (reason) {
+    matchError.value = error.value || failureMessage(reason);
   }
 }
 const complaintFiles = ref<api.CaseFile[]>([]);
@@ -1601,7 +1647,7 @@ async function complaint() {
           >委案日期<input
             v-model="matchedOn"
             type="date"
-            :max="api.todayShanghai()"
+            :max="currentShanghaiDate()"
             required
         /></label>
         <template v-if="!item.defendants.length">
@@ -1657,16 +1703,15 @@ async function complaint() {
             currentPrimaryLawyer.lawFirm
               ? `（${currentPrimaryLawyer.lawFirm}）`
               : ''
-          }}
-          ；匹配将沿用该律师，如需更换请先使用「变更承办律师」。
+          }}；可直接沿用或在下方改选其他承办律师。
         </p>
-        <label v-else-if="item.defendants.length"
+        <label v-if="item.defendants.length"
           >输入姓名搜索承办律师<input
             v-model="lawyerQuery"
             data-test="lawyer-query"
         /></label>
         <fieldset
-          v-if="item.defendants.length && !currentPrimaryLawyer"
+          v-if="item.defendants.length"
           class="lawyer-candidates"
           data-test="lawyer-select"
         >
@@ -1699,12 +1744,33 @@ async function complaint() {
         >
           没有匹配的律师，可换姓氏或名字里的一个字再试。
         </p>
+        <p
+          v-if="isReassigningLawyer"
+          class="field-help"
+          data-test="lawyer-reassign-notice"
+        >
+          已改选为「{{
+            selectedCandidateName || '新承办律师'
+          }}」，点击「改选承办律师」后将替换原主办律师「{{
+            currentPrimaryLawyer?.fullName
+          }}」。
+        </p>
+        <p
+          v-if="matchError"
+          class="submit-error"
+          role="alert"
+          data-test="match-submit-error"
+        >
+          {{ matchError }}
+        </p>
         <button type="submit">
           {{
             item.defendants.length
-              ? currentPrimaryLawyer
-                ? '完成匹配'
-                : '匹配律师'
+              ? isReassigningLawyer
+                ? '改选承办律师'
+                : currentPrimaryLawyer
+                  ? '完成匹配'
+                  : '匹配律师'
               : '保存被告'
           }}
         </button>

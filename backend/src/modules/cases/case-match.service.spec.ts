@@ -71,6 +71,7 @@ describe('CaseMatchService', () => {
       caseLawyerAssignment: {
         findMany: jest.fn().mockResolvedValue([]),
         create: jest.fn().mockResolvedValue({}),
+        update: jest.fn().mockResolvedValue({}),
       },
       auditEvent: { create: jest.fn().mockResolvedValue({}) },
     };
@@ -271,24 +272,45 @@ describe('CaseMatchService', () => {
     expect(f.tx.case.updateMany).toHaveBeenCalledTimes(1);
   });
 
-  it('rejects selecting another lawyer during formal matching', async () => {
+  it('allows reassigning to another lawyer during formal matching and ends the prior assignment', async () => {
     const f = fixture();
+    const priorLawyerId = '66666666-6666-4666-8666-666666666666';
     f.tx.caseLawyerAssignment.findMany.mockResolvedValue([
       {
-        id: '66666666-6666-4666-8666-666666666666',
+        id: priorLawyerId,
         role: 'PRIMARY',
         endedAt: null,
-        lawyerId: '66666666-6666-4666-8666-666666666666',
+        lawyerId: priorLawyerId,
         lawyer: {
           departmentId: actor.departmentId,
           status: 'ACTIVE',
         },
       },
     ]);
-    await expect(f.service.match(actor, caseId, input)).rejects.toMatchObject({
-      response: { code: 'LAWYER_ALREADY_ASSIGNED' },
+    const result = await f.service.match(actor, caseId, input);
+    expect(result.stage).toBe('WAITING_COMPLAINT');
+    expect(f.tx.caseLawyerAssignment.update).toHaveBeenCalledWith({
+      where: { id: priorLawyerId },
+      data: { endedAt: expect.any(Date) },
     });
-    expect(f.tx.case.updateMany).not.toHaveBeenCalled();
+    expect(f.tx.caseLawyerAssignment.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          lawyerId: lawyerProfileId,
+          role: 'PRIMARY',
+        }),
+      }),
+    );
+    expect(f.tx.auditEvent.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          details: expect.objectContaining({
+            lawyerProfileId,
+            previousLawyerId: priorLawyerId,
+          }),
+        }),
+      }),
+    );
   });
 
   it('keeps a finished relationship as history and still matches with a new primary lawyer', async () => {

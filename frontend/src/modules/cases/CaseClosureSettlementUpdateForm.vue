@@ -225,14 +225,34 @@ const lawyerEdit = ref<AmountEdit>({
   mode: 'AUTOMATIC',
   amount: props.source.lawyerAmount ?? null,
 });
+let lastCaseId = props.caseId ?? '';
 let lastClosureVersion = props.source.expectedClosureVersionId;
+let lastPaymentCount = props.source.payments.length;
+let lastDocumentCount = props.source.documents.length;
 watch(
-  () => props.source,
-  (source) => {
+  () => [props.caseId ?? '', props.source] as const,
+  ([nextCaseId, source]) => {
+    const versionChanged =
+      nextCaseId !== lastCaseId ||
+      source.expectedClosureVersionId !== lastClosureVersion ||
+      source.payments.length !== lastPaymentCount ||
+      source.documents.length !== lastDocumentCount;
     // 结算条件保存后会换一个结案版本，说明条款变了，本次需要按新条件重算。
     const termsRefreshed =
       source.expectedClosureVersionId !== lastClosureVersion;
+    lastCaseId = nextCaseId;
     lastClosureVersion = source.expectedClosureVersionId;
+    lastPaymentCount = source.payments.length;
+    lastDocumentCount = source.documents.length;
+    if (!versionChanged) {
+      if (customerEdit.value.mode !== 'MANUAL') {
+        customerEdit.value.amount = source.customerAmount ?? null;
+      }
+      if (lawyerEdit.value.mode !== 'MANUAL') {
+        lawyerEdit.value.amount = source.lawyerAmount ?? null;
+      }
+      return;
+    }
     customerEdit.value = {
       mode: 'AUTOMATIC',
       amount: source.customerAmount ?? null,
@@ -1186,9 +1206,9 @@ function submit() {
   flex-direction: column;
   justify-content: space-between;
   min-width: 118px;
-  max-width: 168px;
+  max-width: 188px;
   height: 72px;
-  padding: 8px 10px;
+  padding: 8px 26px 8px 10px;
   overflow: hidden;
   font-size: 12px;
   background: var(--color-surface-2);

@@ -17,6 +17,7 @@ import { DatabaseService } from '../../database/database.service';
 import { hearingAdvanceCutoffHour, hearingIsDue } from './case-hearing-date';
 import { isEntryStartingAt, readCaseSourceAnchor } from './case-entry-source';
 import {
+  AdvanceCaseHearingDto,
   CaseHearingCommandResultDto,
   CorrectCaseHearingDto,
   SaveCaseHearingDto,
@@ -64,6 +65,181 @@ export class CaseHearingService {
     input: CorrectCaseHearingDto,
   ): Promise<CaseHearingCommandResultDto> {
     return this.command('CORRECT', actor, caseId, input);
+  }
+
+  /** 开庭日当天提前手动确认已开庭，直接推进案件至待判决，不等日终切点。 */
+  async advanceNow(
+    actor: ActorContext,
+    caseId: string,
+    input: AdvanceCaseHearingDto,
+  ): Promise<CaseHearingCommandResultDto> {
+    if (!Number.isInteger(input.expectedVersion) || input.expectedVersion < 1)
+      throw this.validation();
+    if (
+      actor.clientCustomerId !== undefined ||
+      actor.notaryOfficeId !== undefined ||
+      actor.lawyerAccountId !== undefined
+    )
+      throw this.forbidden();
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        return await this.database.$transaction(
+          async (tx) => {
+            const locked = await tx.$queryRawUnsafe<Array<{ id: string }>>(
+              'SELECT "id" FROM "cases" WHERE "id" = $1::uuid AND "department_id" = $2::uuid FOR UPDATE',
+              caseId,
+              actor.departmentId,
+            );
+            if (locked.length !== 1) throw this.notFound();
+            const record = await tx.case.findFirst({
+              where: { id: caseId, departmentId: actor.departmentId },
+              select: {
+                id: true,
+                departmentId: true,
+                stage: true,
+                version: true,
+                responsibleUserId: true,
+                responsibleMembership: { select: { teamId: true } },
+                currentTrialRoundId: true,
+                currentHearingArrangementId: true,
+                currentHearingAdvanceId: true,
+                currentHearingArrangement: {
+                  select: {
+                    id: true,
+                    hearingAt: true,
+                    externalEntryId: true,
+                    recordCorrections: {
+                      orderBy: { toRevision: 'desc' },
+                      take: 1,
+                      select: { hearingAt: true },
+                    },
+                  },
+                },
+              },
+            });
+            if (record === null) throw this.notFound();
+            const account = await tx.userAccount.findUnique({
+              where: { id: actor.userId },
+              select: { active: true, accountType: true },
+            });
+            if (!account?.active || account.accountType !== 'INTERNAL')
+              throw this.forbidden();
+            try {
+              await this.access.authorizeCase(
+                actor,
+                'case.hearing.schedule',
+                {
+                  departmentId: record.departmentId,
+                  responsibleUserId: record.responsibleUserId,
+                  ...(record.responsibleMembership.teamId
+                    ? { teamId: record.responsibleMembership.teamId }
+                    : {}),
+                },
+                tx,
+              );
+            } catch (error) {
+              if (error instanceof ForbiddenException) throw this.forbidden();
+              throw error;
+            }
+            const arrangement = record.currentHearingArrangement;
+            if (
+              record.stage !== 'WAITING_HEARING' ||
+              record.currentHearingAdvanceId !== null ||
+              record.currentTrialRoundId === null ||
+              record.currentHearingArrangementId === null ||
+              arrangement === null ||
+              arrangement.id !== record.currentHearingArrangementId
+            )
+              throw this.invalidState();
+            if (record.version !== input.expectedVersion)
+              throw this.versionConflict();
+            const effectiveHearingAt =
+              arrangement.recordCorrections.length > 0
+                ? arrangement.recordCorrections[0]!.hearingAt
+                : arrangement.hearingAt;
+            if (effectiveHearingAt === null) throw this.invalidState();
+            const hearingDate = isoDate(effectiveHearingAt);
+            if (
+              hearingDate !== null &&
+              hearingDate > businessDate(this.clock.now())
+            )
+              throw this.invalidState();
+            const priorAdvance = await tx.caseHearingAdvance.findUnique({
+              where: { arrangementId: arrangement.id },
+              select: { id: true },
+            });
+            if (priorAdvance !== null) throw this.invalidState();
+            const executedAt = this.clock.now();
+            const advanceId = randomUUID();
+            const audit = await tx.auditEvent.create({
+              data: {
+                departmentId: actor.departmentId,
+                actorUserId: actor.userId,
+                internalActorUserId: actor.userId,
+                resourceType: 'CASE',
+                resourceId: caseId,
+                action: 'case.hearing.manually_advanced',
+                details: {
+                  advanceId,
+                  arrangementId: arrangement.id,
+                  hearingAt: hearingDate,
+                  executedAt: executedAt.toISOString(),
+                  fromVersion: record.version,
+                  toVersion: record.version + 1,
+                },
+              },
+              select: { id: true },
+            });
+            await tx.caseHearingAdvance.create({
+              data: {
+                id: advanceId,
+                departmentId: actor.departmentId,
+                caseId,
+                trialRoundId: record.currentTrialRoundId,
+                arrangementId: arrangement.id,
+                externalEntryId: arrangement.externalEntryId ?? null,
+                dueAt: executedAt,
+                executedAt,
+                fromVersion: record.version,
+                toVersion: record.version + 1,
+                auditEventId: audit.id,
+              },
+            });
+            const updated = await tx.case.updateMany({
+              where: {
+                id: caseId,
+                departmentId: actor.departmentId,
+                stage: 'WAITING_HEARING',
+                version: record.version,
+                currentHearingArrangementId: arrangement.id,
+              },
+              data: {
+                stage: 'WAITING_JUDGMENT',
+                version: { increment: 1 },
+                currentHearingAdvanceId: advanceId,
+              },
+            });
+            if (updated.count !== 1) throw this.versionConflict();
+            return {
+              id: caseId,
+              stage: 'WAITING_JUDGMENT',
+              version: record.version + 1,
+              arrangementId: arrangement.id,
+              hearingAt: hearingDate,
+              recordedAt: executedAt.toISOString(),
+            };
+          },
+          { isolationLevel: 'Serializable' },
+        );
+      } catch (error) {
+        if (this.hasCode(error, 'P2034') || this.hasCode(error, '40001')) {
+          if (attempt < 2) continue;
+          throw this.versionConflict();
+        }
+        throw error;
+      }
+    }
+    throw this.versionConflict();
   }
 
   private normalize(input: SaveCaseHearingDto, action: 'SCHEDULE' | 'CORRECT') {
@@ -518,11 +694,11 @@ export class CaseHearingService {
         currentHearingArrangement: {
           is: {
             OR: [
-              { hearingAt: { lt: new Date(`${today}T00:00:00.000Z`) } },
+              { hearingAt: { lte: new Date(`${today}T00:00:00.000Z`) } },
               {
                 recordCorrections: {
                   some: {
-                    hearingAt: { lt: new Date(`${today}T00:00:00.000Z`) },
+                    hearingAt: { lte: new Date(`${today}T00:00:00.000Z`) },
                   },
                 },
               },
