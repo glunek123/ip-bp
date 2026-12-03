@@ -51,6 +51,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   result: [result: CaseAiExtractionResult];
+  clear: [];
   'loading-change': [loading: boolean];
 }>();
 
@@ -116,6 +117,7 @@ function resetState(): void {
   pickerSelectedPages.value = [];
   pickerHdMode.value = false;
   activeHd.value = false;
+  emit('clear');
 }
 
 async function refreshStatus(): Promise<void> {
@@ -167,6 +169,7 @@ async function runExtraction(
 ): Promise<void> {
   if (pages.length === 0) return;
   abortActive(true);
+  emit('clear');
 
   const seq = requestSeq;
   const controller = new AbortController();
@@ -255,16 +258,29 @@ function openPicker(
 function selectHeadAndTail(): void {
   const total = pickerTotalPages.value;
   const limit = pickerLimit.value;
-  if (total <= 0) return;
+  if (total <= 0 || limit <= 0) return;
   const chosen = new Set<number>();
-  for (let p = 1; p <= Math.min(2, total) && chosen.size < limit; p += 1) {
+  // 法律文书关键主文与落款常位于末尾，优先保留末 3 页，再补首页
+  const tailCount = Math.min(3, total, limit > 1 ? limit - 1 : 1);
+  const headTarget = Math.min(2, Math.max(0, limit - tailCount));
+  for (
+    let p = 1;
+    p <= Math.min(headTarget, total) && chosen.size < limit;
+    p += 1
+  ) {
     chosen.add(p);
   }
-  const tailStart = Math.max(1, total - 2);
+  const tailStart = Math.max(1, total - tailCount + 1);
   for (let p = tailStart; p <= total && chosen.size < limit; p += 1) {
     chosen.add(p);
   }
   pickerSelectedPages.value = [...chosen].sort((a, b) => a - b);
+}
+
+function clampHdPages(pages: readonly number[], limit: number): number[] {
+  if (pages.length <= limit) return [...pages];
+  if (limit <= 1) return pages.slice(-1);
+  return [pages[0]!, ...pages.slice(-(limit - 1))];
 }
 
 function togglePickerPage(pageNo: number, checked: boolean): void {
@@ -305,6 +321,7 @@ async function onFileSelected(event: globalThis.Event): Promise<void> {
       f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'),
   );
   if (hasPdf && files.length > 1) {
+    emit('clear');
     error.value = 'PDF 文书请单独上传一份（如需多图识别可多选图片文件）。';
     return;
   }
@@ -314,6 +331,7 @@ async function onFileSelected(event: globalThis.Event): Promise<void> {
     try {
       const totalPages = await inspectPdfPages(pdfFile);
       if (totalPages < 1) {
+        emit('clear');
         error.value = 'PDF 文件未包含有效页面，请更换文件或手工录入。';
         return;
       }
@@ -338,6 +356,7 @@ async function onFileSelected(event: globalThis.Event): Promise<void> {
       );
       openPicker(source, initial, false);
     } catch {
+      emit('clear');
       error.value = 'PDF 读取失败，请确认未加密且格式正常，或改为图片上传。';
     }
     return;
@@ -349,6 +368,7 @@ async function onFileSelected(event: globalThis.Event): Promise<void> {
       /\.(jpe?g|png|webp)$/i.test(f.name),
   );
   if (imageFiles.length !== files.length) {
+    emit('clear');
     error.value = '仅支持 JPG、PNG、WEBP 图片或 PDF 文件。';
     return;
   }
@@ -385,7 +405,7 @@ function retryHd(): void {
           (_, idx) => idx + 1,
         );
   if (pages.length > HD_MAX_PAGES) {
-    openPicker(source, pages.slice(0, HD_MAX_PAGES), true);
+    openPicker(source, clampHdPages(pages, HD_MAX_PAGES), true);
     return;
   }
   void runExtraction(source, pages, true);
@@ -493,7 +513,7 @@ defineExpose({ retryHd });
           }}
         </strong>
         <ElButton size="small" text @click="selectHeadAndTail">
-          前 2 页 + 后 3 页
+          {{ pickerLimit <= 4 ? '首页 + 末 3 页' : '前 2 页 + 后 3 页' }}
         </ElButton>
       </div>
       <div class="ai-page-picker__grid">

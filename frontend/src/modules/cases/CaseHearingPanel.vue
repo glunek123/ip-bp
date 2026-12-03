@@ -419,6 +419,7 @@ function clearAiHighlight(key: string): void {
         :disabled="submitting || unknownRequest !== null"
         button-label="AI 识别开庭传票"
         @result="onAiResult"
+        @clear="aiResult = null"
         @loading-change="aiLoading = $event"
       />
       <AiCandidateConfirm

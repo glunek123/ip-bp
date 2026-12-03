@@ -84,7 +84,7 @@ const PAYMENT_RECEIPT_PROMPT = [
 
 const JUDGMENT_DOCUMENT_PROMPT = [
   '从法院民事判决书/调解书图片中提取JSON，严禁臆测，未见或待定填null。',
-  '1.judgmentAmount：仅取判决/调解主文判令被告赔偿/支付的总金额（纯数字最多2位小数，不含诉讼费）；若未载明填null，仅当明确判决驳回全部诉讼请求或赔偿0元时才填"0.00"并在note写明原因。',
+  '1.judgmentAmount：仅取判决/调解主文判令被告赔偿/支付的总金额（纯数字最多2位小数，不含诉讼费）；若未判赔、未主张赔偿或仅判令停止侵权而未涉金钱给付，一律填null；仅当明确判决驳回全部诉讼请求或明确判决赔偿0元时才填"0.00"并在note写明原因。',
   '2.paidLitigationFee：仅当文书明确载明原告已预交/预缴案件受理费金额时提取，勿将“由被告负担”误作原告预缴额；若无明确预交额填null。',
   '3.courtRefundAmount：仅当主文明示法院退还原告诉讼费/减半收取退费金额时提取，否则null。',
   '4.defendantRefundAmount：仅当主文明示案件受理费由被告负担或被告径付原告金额时提取，否则null。',

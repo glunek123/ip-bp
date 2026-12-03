@@ -304,6 +304,7 @@ watch(
         button-label="AI 识别单笔回款凭证"
         compact
         @result="onPaymentAiResult"
+        @clear="paymentAiResult = null"
         @loading-change="paymentAiLoading = $event"
       />
       <AiCandidateConfirm

@@ -676,6 +676,7 @@ function clearJudgmentAiHighlight(key: string): void {
           :disabled="unknownRequest !== null || submitting"
           button-label="AI 识别判决书/调解书"
           @result="onJudgmentAiResult"
+          @clear="judgmentAiResult = null"
           @loading-change="judgmentAiLoading = $event"
         />
         <AiCandidateConfirm

@@ -921,6 +921,7 @@ async function download(file: CaseFile): Promise<void> {
             :disabled="hearingBusy || advancingHearing"
             button-label="AI 识别开庭传票"
             @result="onHearingAiResult"
+            @clear="hearingAiResult = null"
             @loading-change="hearingAiLoading = $event"
           />
           <AiCandidateConfirm
@@ -1010,6 +1011,7 @@ async function download(file: CaseFile): Promise<void> {
           :disabled="unknownRequest !== null || submitting || draftBusy"
           button-label="AI 识别立案受理通知书"
           @result="onAcceptanceAiResult"
+          @clear="acceptanceAiResult = null"
           @loading-change="acceptanceAiLoading = $event"
         />
         <AiCandidateConfirm
