@@ -294,3 +294,43 @@ it('preserves an explicit pending date independently from known money', () => {
   for (const closeAt of [undefined, '', '2026-02-30', 'pending'])
     expect(errors({ ...base, closeAt }).length).toBeGreaterThan(0);
 });
+
+it('allows empty or omitted refund description while still enforcing max length', () => {
+  expect(
+    errors({
+      ...base,
+      refund: {
+        kind: 'RECORD',
+        expectedVersionId: null,
+        items: [{ itemId: id, party: 'COURT', status: 'PENDING', description: '' }],
+      },
+    }),
+  ).toEqual([]);
+  expect(
+    errors({
+      ...base,
+      refund: {
+        kind: 'RECORD',
+        expectedVersionId: null,
+        items: [{ itemId: id, party: 'COURT', status: 'PENDING' }],
+      },
+    }),
+  ).toEqual([]);
+  expect(
+    errors({
+      ...base,
+      refund: {
+        kind: 'RECORD',
+        expectedVersionId: null,
+        items: [
+          {
+            itemId: id,
+            party: 'COURT',
+            status: 'PENDING',
+            description: '退'.repeat(1001),
+          },
+        ],
+      },
+    }).length,
+  ).toBeGreaterThan(0);
+});

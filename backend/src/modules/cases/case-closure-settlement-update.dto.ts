@@ -55,7 +55,7 @@ export class SettlementUpdateRefundItemInput {
     | 'SETTLED'
     | 'RECEIVED'
     | 'CONVERTED_TO_COST';
-  @IsString() @MaxLength(1000) @Matches(/\S/u) description!: string;
+  @IsOptional() @IsString() @MaxLength(1000) description?: string;
   @IsOptional()
   @Matches(/^(?:0|[1-9]\d{0,13})(?:\.\d{1,2})?$/u)
   amount?: string | null;

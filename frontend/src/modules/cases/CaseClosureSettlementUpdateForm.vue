@@ -360,7 +360,29 @@ const settlementAmountMissing = computed(() => {
     if (edit.mode === 'KEEP') return false;
   });
 });
+function validateRefundItems(items: RefundItem[]): string | null {
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i]!;
+    const prefix = items.length > 1 ? `第 ${i + 1} 笔` : '';
+    if (item.description.length > 1000) {
+      return `${prefix}退费说明太长了，最多 1000 个字。`;
+    }
+    const rawAmount = item.amount?.trim() ?? '';
+    if (
+      rawAmount !== '' &&
+      !/^(?:0|[1-9]\d{0,13})(?:\.\d{1,2})?$/u.test(rawAmount)
+    ) {
+      return `${prefix}退费金额格式不对，请填 0 或正数，最多两位小数（不确定可以先留空）。`;
+    }
+    if (item.party === 'COURT' && item.status === 'CONVERTED_TO_COST') {
+      return `${prefix}法院退费不能选「转成本」，请换一个退费状态。`;
+    }
+  }
+  return null;
+}
+
 function submit() {
+  error.value = '';
   if (settlementAmountMissing.value) {
     error.value =
       '声明涉及结算时，客户与律师应结金额都必须有值；请改为手工金额，或先确认金额。';
@@ -387,22 +409,12 @@ function submit() {
     error.value = '请核对日期、金额和付款资料；一次性付款最多一笔有效记录。';
     return;
   }
-  if (
-    refundKind.value === 'RECORD' &&
-    refundItems.value.some(
-      (item) =>
-        !item.description.trim() ||
-        item.description.length > 1000 ||
-        (item.amount !== null &&
-          item.amount !== undefined &&
-          item.amount !== '' &&
-          !/^(?:0|[1-9]\d{0,13})(?:\.\d{1,2})?$/u.test(item.amount)) ||
-        (item.party === 'COURT' && item.status === 'CONVERTED_TO_COST'),
-    )
-  ) {
-    error.value =
-      '请核对逐笔退费金额和说明；金额可空（待确认），有值须为非负金额并最多两位小数，法院退费不能转成本。';
-    return;
+  if (refundKind.value === 'RECORD') {
+    const refundError = validateRefundItems(refundItems.value);
+    if (refundError) {
+      error.value = refundError;
+      return;
+    }
   }
   if (
     refundKind.value === 'CONFIRM_COMPLETE' &&
@@ -447,15 +459,15 @@ function submit() {
                   items:
                     refundKind.value === 'DECLARE_NOT_APPLICABLE'
                       ? []
-                      : refundItems.value.map((item) => ({
-                          ...item,
-                          amount:
-                            item.amount === undefined ||
-                            item.amount === null ||
-                            item.amount === ''
-                              ? null
-                              : item.amount,
-                        })),
+                      : refundItems.value.map((item) => {
+                          const trimmedAmount = item.amount?.trim() ?? '';
+                          return {
+                            ...item,
+                            description: item.description.trim(),
+                            amount:
+                              trimmedAmount === '' ? null : trimmedAmount,
+                          };
+                        }),
                 }),
           },
         }
@@ -910,7 +922,7 @@ function submit() {
           <input
             v-model="item.description"
             aria-label="退费说明"
-            placeholder="退费说明"
+            placeholder="退费说明（选填）"
           />
           <button
             type="button"

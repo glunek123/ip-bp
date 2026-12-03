@@ -74,7 +74,7 @@ function validateItems(items: readonly RefundInventoryItem[]): void {
       reject('INVALID_REFUND_STATUS');
     if (item.party === 'COURT' && item.status === 'CONVERTED_TO_COST')
       reject('COURT_REFUND_CANNOT_CONVERT_TO_COST');
-    if (!item.description.trim() || item.description.length > 1000)
+    if (typeof item.description !== 'string' || item.description.length > 1000)
       reject('INVALID_REFUND_DESCRIPTION');
   }
 }
