@@ -85,6 +85,8 @@ import { CaseLawyerAssignmentController } from './case-lawyer-assignment.control
 import { CaseLawyerAssignmentService } from './case-lawyer-assignment.service';
 import { CaseComplaintExportController } from './case-complaint-export.controller';
 import { CaseComplaintExportService } from './case-complaint-export.service';
+import { CaseComplaintBatchUploadController } from './case-complaint-batch-upload.controller';
+import { CaseComplaintBatchUploadService } from './case-complaint-batch-upload.service';
 import { CaseConsolidationController } from './case-consolidation.controller';
 import { CaseConsolidationService } from './case-consolidation.service';
 import { CaseComplaintService } from './case-complaint.service';
@@ -150,6 +152,7 @@ import { LawyerProfileService } from './lawyer-profile.service';
     CaseReadController,
     CaseLawyerAssignmentController,
     CaseComplaintExportController,
+    CaseComplaintBatchUploadController,
     CaseConsolidationController,
     CaseListPreferenceController,
     CaseListExportController,
@@ -327,6 +330,7 @@ import { LawyerProfileService } from './lawyer-profile.service';
     CaseMatchService,
     CaseLawyerAssignmentService,
     CaseComplaintExportService,
+    CaseComplaintBatchUploadService,
     CaseConsolidationService,
     CaseComplaintService,
     CaseComplaintConfirmationService,

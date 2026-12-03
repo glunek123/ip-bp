@@ -90,6 +90,30 @@ vi.mock('./CaseComplaintExportPanel.vue', () => ({
       '<section data-test="complaint-export-panel-stub"><button data-test="complaint-export-panel-close" @click="$emit(\'close\')">关闭</button></section>',
   },
 }));
+vi.mock('./CaseComplaintUploadBatchPanel.vue', () => ({
+  default: {
+    props: ['actorKey'],
+    emits: ['close', 'changed'],
+    template:
+      '<section data-test="complaint-batch-upload-panel"><button data-test="cancel-complaint-batch-upload" @click="$emit(\'close\')">取消批量上传诉状</button></section>',
+  },
+}));
+vi.mock('./CaseComplaintConfirmBatchPanel.vue', () => ({
+  default: {
+    props: ['selectedCases', 'actorKey'],
+    emits: ['close', 'changed'],
+    template:
+      '<section data-test="complaint-confirm-batch-panel" :data-count="selectedCases.length">{{ selectedCases.map((c) => c.id).join(",") }}<button data-test="close-complaint-confirm-batch" @click="$emit(\'close\')">关闭批量确认</button></section>',
+  },
+}));
+vi.mock('./CaseComplaintMailBatchPanel.vue', () => ({
+  default: {
+    props: ['selectedCases', 'actorKey'],
+    emits: ['close', 'changed'],
+    template:
+      '<section data-test="complaint-mail-batch-panel" :data-count="selectedCases.length">{{ selectedCases.map((c) => c.id).join(",") }}<button data-test="close-complaint-mail-batch" @click="$emit(\'close\')">关闭批量邮寄</button></section>',
+  },
+}));
 const sourceIds = {
   confirmation: '91000000-0000-4000-8000-000000000001',
   judgment: '91000000-0000-4000-8000-000000000002',
@@ -1654,280 +1678,97 @@ describe('authorized internal case list display', () => {
     );
   });
 
-  it('starts a complaint queue from only selected cases and records success without repeating it', async () => {
+  it('opens complaint ZIP upload batch panel without requiring row selection and closes cleanly', async () => {
     const first = {
       ...summary(),
       stage: 'WAITING_COMPLAINT' as const,
       canSubmitComplaint: true,
     };
-    const second = {
-      ...first,
-      id: 'case-2',
-      businessNo: 'CA-2',
-    };
-    api.listCases.mockResolvedValue(result([first, second]));
-    api.getCase.mockResolvedValue({ id: first.id });
-    const path = '/cases?view=mine&stageGroup=COMPLAINT_PREPARATION';
-    const { wrapper, router } = await mountList(path);
-    await wrapper.get('[data-test="select-case-case-1"]').setValue(true);
-    await wrapper
-      .get('[data-test="start-complaint-batch-complaint"]')
-      .trigger('click');
+    api.listCases.mockResolvedValue(result([first]));
+    const { wrapper } = await mountList(
+      '/cases?view=mine&stageGroup=COMPLAINT_PREPARATION',
+    );
+    const uploadBtn = wrapper.get(
+      '[data-test="start-complaint-batch-complaint"]',
+    );
+    expect(uploadBtn.attributes('disabled')).toBeUndefined();
+    await uploadBtn.trigger('click');
     expect(
-      wrapper.find('[data-test="complaint-batch-entry-case-1"]').exists(),
+      wrapper.find('[data-test="complaint-batch-upload-panel"]').exists(),
     ).toBe(true);
-    expect(
-      wrapper.find('[data-test="complaint-batch-entry-case-2"]').exists(),
-    ).toBe(false);
     await wrapper
-      .get('[data-test="continue-complaint-batch-case-1"]')
+      .get('[data-test="cancel-complaint-batch-upload"]')
       .trigger('click');
-    await flushPromises();
-    expect(api.getCase).toHaveBeenCalledExactlyOnceWith(first.id, {
-      signal: expect.any(AbortSignal),
-    });
-    expect(document.body.textContent).toContain('case-1 complaint');
-    (
-      document.querySelector(
-        '[data-test="workflow-success"]',
-      ) as HTMLButtonElement
-    ).click();
-    await flushPromises();
     expect(
-      wrapper.get('[data-test="complaint-batch-entry-case-1"]').text(),
-    ).toContain('已成功');
-    expect(
-      wrapper.find('[data-test="continue-complaint-batch-case-1"]').exists(),
+      wrapper.find('[data-test="complaint-batch-upload-panel"]').exists(),
     ).toBe(false);
-    const stored = JSON.parse(
-      sessionStorage.getItem(
-        'case-list-complaint-batch:v1:owner-1%3AINTERNAL%3Adepartment-1%3A1',
-      )!,
-    ) as { entries: { status: string }[] };
-    expect(stored.entries[0]?.status).toBe('succeeded');
-    await router.push('/cases?view=mine&stage=PENDING_MATCH');
-    await flushPromises();
-    expect(wrapper.find('[data-test="complaint-batch-queue"]').exists()).toBe(
-      false,
-    );
-    expect(
-      sessionStorage.getItem(
-        'case-list-complaint-batch:v1:owner-1%3AINTERNAL%3Adepartment-1%3A1',
-      ),
-    ).not.toBeNull();
-    await router.push('/cases?view=mine&stage=WAITING_COMPLAINT');
-    await flushPromises();
-    expect(wrapper.get('[data-test="complaint-batch-queue"]').text()).toContain(
-      '已成功',
-    );
   });
 
-  it('shows mixed stage and capability blockers and offers explicit continuation after cancel', async () => {
-    const eligible = {
+  it('opens complaint confirm batch panel from visible confirmable cases or selected rows', async () => {
+    const confirm1 = {
       ...summary(),
-      stage: 'WAITING_COMPLAINT' as const,
-      canSubmitComplaint: true,
-    };
-    const blocked = {
-      ...eligible,
-      id: 'case-2',
-      businessNo: 'CA-2',
+      id: 'case-1',
+      businessNo: 'CA-1',
       stage: 'WAITING_COMPLAINT_CONFIRMATION' as const,
-      canSubmitComplaint: false,
+      canConfirmComplaint: true,
     };
-    api.listCases.mockResolvedValue(result([eligible, blocked]));
-    const { wrapper, router } = await mountList(
-      '/cases?view=mine&stageGroup=COMPLAINT_PREPARATION',
-    );
-    await wrapper.get('[data-test="select-case-case-1"]').setValue(true);
-    await wrapper.get('[data-test="select-case-case-2"]').setValue(true);
-    await wrapper
-      .get('[data-test="start-complaint-batch-complaint"]')
-      .trigger('click');
-    expect(
-      wrapper.get('[data-test="complaint-batch-entry-case-2"]').text(),
-    ).toContain('条件不符');
-    expect(
-      wrapper.get('[data-test="complaint-batch-entry-case-2"]').text(),
-    ).toContain('阶段或服务端权限');
-    expect(
-      wrapper.find('[data-test="continue-complaint-batch-case-2"]').exists(),
-    ).toBe(false);
-    await router.push('/cases?view=mine&stage=WAITING_FILING');
-    await flushPromises();
-    expect(wrapper.find('[data-test="complaint-batch-queue"]').exists()).toBe(
-      true,
-    );
-    expect(
-      wrapper.find('[data-test="continue-complaint-batch-case-1"]').exists(),
-    ).toBe(true);
-    await wrapper
-      .get('[data-test="continue-complaint-batch-case-1"]')
-      .trigger('click');
-    await flushPromises();
-    expect(api.getCase).toHaveBeenCalledExactlyOnceWith(eligible.id, {
-      signal: expect.any(AbortSignal),
-    });
-    (
-      document.querySelector(
-        '[data-test="workflow-cancel"]',
-      ) as HTMLButtonElement
-    ).click();
-    await flushPromises();
-    expect(
-      wrapper.find('[data-test="continue-complaint-batch-case-1"]').exists(),
-    ).toBe(true);
-    expect(
-      wrapper.get('[data-test="continue-complaint-batch-case-1"]').text(),
-    ).toBe('继续逐案办理');
-  });
-
-  it('restores an unknown original request and prevents skipping it', async () => {
-    workflowTest.markUnknown = true;
-    const identity = 'owner-1:INTERNAL:department-1:1';
-    const caseId = 'case-1';
-    const action = 'complaint';
-    sessionStorage.setItem(
-      `case-list-complaint-batch:v1:${encodeURIComponent(identity)}`,
-      JSON.stringify({
-        version: 1,
-        actor: identity,
-        action,
-        entries: [
-          {
-            caseId,
-            businessNo: 'CA-20261013-00001234',
-            action,
-            status: 'pending',
-            reason: '',
-          },
-        ],
-      }),
-    );
-    sessionStorage.setItem(
-      `case-list-workflow:v1:${encodeURIComponent(identity)}:${encodeURIComponent(caseId)}`,
-      JSON.stringify({
-        version: 1,
-        actor: identity,
-        caseId,
-        action,
-        command: {
-          kind: 'complaint',
-          input: {
-            expectedVersion: 1,
-            idempotencyKey: 'original-key',
-            amountState: 'PENDING',
-            amount: null,
-            pendingReason: null,
-            complaintContentVersionIds: [],
-            authorizationContentVersionIds: [],
-          },
-        },
-      }),
-    );
-    api.listCases.mockResolvedValue(
-      result([
-        {
-          ...summary(),
-          stage: 'WAITING_COMPLAINT' as const,
-          canSubmitComplaint: true,
-        },
-      ]),
-    );
-    const { wrapper } = await mountList(
-      '/cases?view=mine&stageGroup=COMPLAINT_PREPARATION',
-    );
-    expect(
-      wrapper.get('[data-test="continue-complaint-batch-case-1"]').text(),
-    ).toBe('核对原请求');
-    expect(
-      wrapper.find('[data-test="skip-complaint-batch-case-1"]').exists(),
-    ).toBe(false);
-    await wrapper
-      .get('[data-test="continue-complaint-batch-case-1"]')
-      .trigger('click');
-    await flushPromises();
-    expect(document.body.textContent).toContain('case-1 complaint');
-    expect(
-      sessionStorage.getItem(
-        `case-list-workflow:v1:${encodeURIComponent(identity)}:${encodeURIComponent(caseId)}`,
-      ),
-    ).toContain('original-key');
-    expect(
-      wrapper.find('[data-test="skip-complaint-batch-case-1"]').exists(),
-    ).toBe(false);
-  });
-
-  it('does not let a damaged original request be skipped', async () => {
-    const identity = 'owner-1:INTERNAL:department-1:1';
-    const caseId = 'case-1';
-    sessionStorage.setItem(
-      `case-list-workflow:v1:${encodeURIComponent(identity)}:${encodeURIComponent(caseId)}`,
-      '{broken',
-    );
-    api.listCases.mockResolvedValue(
-      result([
-        {
-          ...summary(),
-          stage: 'WAITING_COMPLAINT' as const,
-          canSubmitComplaint: true,
-        },
-      ]),
-    );
-    const { wrapper } = await mountList(
-      '/cases?view=mine&stageGroup=COMPLAINT_PREPARATION',
-    );
-    await wrapper.get('[data-test="select-case-case-1"]').setValue(true);
-    await wrapper
-      .get('[data-test="start-complaint-batch-complaint"]')
-      .trigger('click');
-    expect(
-      wrapper.get('[data-test="complaint-batch-entry-case-1"]').text(),
-    ).toContain('存在未确认的原请求');
-    expect(
-      wrapper.find('[data-test="skip-complaint-batch-case-1"]').exists(),
-    ).toBe(false);
-    await wrapper
-      .get('[data-test="continue-complaint-batch-case-1"]')
-      .trigger('click');
-    await flushPromises();
-    expect(api.getCase).toHaveBeenCalledExactlyOnceWith(caseId, {
-      signal: expect.any(AbortSignal),
-    });
-    expect(
-      sessionStorage.getItem(
-        `case-list-workflow:v1:${encodeURIComponent(identity)}:${encodeURIComponent(caseId)}`,
-      ),
-    ).toBe('{broken');
-  });
-
-  it('fails closed when the persisted complaint queue is damaged', async () => {
-    const identity = 'owner-1:INTERNAL:department-1:1';
-    sessionStorage.setItem(
-      `case-list-complaint-batch:v1:${encodeURIComponent(identity)}`,
-      '{broken',
-    );
-    const item = {
+    const confirm2 = {
+      ...confirm1,
+      id: 'case-2',
+      businessNo: 'CA-2',
+    };
+    const uploadOnly = {
       ...summary(),
+      id: 'case-3',
+      businessNo: 'CA-3',
       stage: 'WAITING_COMPLAINT' as const,
       canSubmitComplaint: true,
+      canConfirmComplaint: false,
     };
-    api.listCases.mockResolvedValue(result([item]));
+    api.listCases.mockResolvedValue(result([confirm1, confirm2, uploadOnly]));
     const { wrapper } = await mountList(
       '/cases?view=mine&stageGroup=COMPLAINT_PREPARATION',
     );
-    expect(wrapper.get('[data-test="complaint-batch-queue"]').text()).toContain(
-      '无法核对',
+
+    // 未勾选时自动带入列表中可确认诉状的案件
+    await wrapper
+      .get('[data-test="start-complaint-batch-confirm"]')
+      .trigger('click');
+    const panel = wrapper.get('[data-test="complaint-confirm-batch-panel"]');
+    expect(panel.attributes('data-count')).toBe('2');
+    expect(panel.text()).toContain('case-1,case-2');
+    await wrapper
+      .get('[data-test="close-complaint-confirm-batch"]')
+      .trigger('click');
+    expect(
+      wrapper.find('[data-test="complaint-confirm-batch-panel"]').exists(),
+    ).toBe(false);
+  });
+
+  it('opens complaint mail batch panel for checked cases', async () => {
+    const mailCase = {
+      ...summary(),
+      id: 'case-mail-1',
+      businessNo: 'CA-M1',
+      stage: 'WAITING_COMPLAINT_STAMP' as const,
+      canMailComplaint: true,
+    };
+    api.listCases.mockResolvedValue(result([mailCase]));
+    const { wrapper } = await mountList(
+      '/cases?view=mine&stageGroup=COMPLAINT_PREPARATION',
     );
     expect(
       wrapper
-        .get('[data-test="start-complaint-batch-complaint"]')
+        .get('[data-test="start-complaint-batch-mail"]')
         .attributes('disabled'),
     ).toBeDefined();
+    await wrapper.get('[data-test="select-case-case-mail-1"]').setValue(true);
     await wrapper
-      .get('[data-test="start-complaint-batch-complaint"]')
+      .get('[data-test="start-complaint-batch-mail"]')
       .trigger('click');
-    expect(api.getCase).not.toHaveBeenCalled();
+    const panel = wrapper.get('[data-test="complaint-mail-batch-panel"]');
+    expect(panel.attributes('data-count')).toBe('1');
+    expect(panel.text()).toContain('case-mail-1');
   });
 
   it('does not advance an archive queue while its result is unknown', async () => {

@@ -42,7 +42,6 @@ import {
   getExternalEntryOptions,
   getCase,
   listCases,
-  todayShanghai,
   type CaseStage,
   type CaseStageGroup,
   type CaseStageFilter,
@@ -63,6 +62,9 @@ import { caseStageLabels } from './case-workspace-read-model';
 import CaseConsolidationPanel from './CaseConsolidationPanel.vue';
 import CaseCsvImportPanel from './CaseCsvImportPanel.vue';
 import CaseComplaintExportPanel from './CaseComplaintExportPanel.vue';
+import CaseComplaintUploadBatchPanel from './CaseComplaintUploadBatchPanel.vue';
+import CaseComplaintConfirmBatchPanel from './CaseComplaintConfirmBatchPanel.vue';
+import CaseComplaintMailBatchPanel from './CaseComplaintMailBatchPanel.vue';
 import CaseFilingBatchPanel from './CaseFilingBatchPanel.vue';
 import CaseExecutionBatchPanel from './CaseExecutionBatchPanel.vue';
 import CaseLawyerAssignmentBatchPanel from './CaseLawyerAssignmentBatchPanel.vue';
@@ -226,128 +228,6 @@ const selectedCaseIds = ref<string[]>([]);
 const consolidationOpen = ref(false);
 const csvImportOpen = ref(false);
 const filtersOpen = ref(false);
-type ComplaintBatchAction =
-  'complaint' | 'confirm-complaint' | 'mail-complaint';
-type ComplaintBatchEntry = {
-  caseId: string;
-  businessNo: string;
-  action: ComplaintBatchAction;
-  status: 'pending' | 'ineligible' | 'succeeded' | 'skipped';
-  reason: string;
-};
-type ComplaintBatchQueue = {
-  version: 1;
-  actor: string;
-  action: ComplaintBatchAction;
-  entries: ComplaintBatchEntry[];
-};
-const complaintBatchQueue = ref<ComplaintBatchQueue>();
-const complaintBatchDismissed = ref(false);
-const batchMailAt = ref(todayShanghai());
-const batchMailRemark = ref('');
-const complaintBatchStorageError = ref('');
-const complaintBatchKey = (actor: string) =>
-  `case-list-complaint-batch:v1:${encodeURIComponent(actor)}`;
-function isComplaintBatchAction(value: unknown): value is ComplaintBatchAction {
-  return (
-    value === 'complaint' ||
-    value === 'confirm-complaint' ||
-    value === 'mail-complaint'
-  );
-}
-function restoreComplaintBatchQueue() {
-  complaintBatchQueue.value = undefined;
-  complaintBatchStorageError.value = '';
-  if (!identity.value) return;
-  try {
-    const raw = globalThis.sessionStorage.getItem(
-      complaintBatchKey(identity.value),
-    );
-    if (raw === null) return;
-    const value: unknown = JSON.parse(raw);
-    if (
-      typeof value !== 'object' ||
-      value === null ||
-      !('version' in value) ||
-      value.version !== 1 ||
-      !('actor' in value) ||
-      value.actor !== identity.value ||
-      !('action' in value) ||
-      !isComplaintBatchAction(value.action) ||
-      !('entries' in value) ||
-      !Array.isArray(value.entries) ||
-      value.entries.length > 1000
-    )
-      throw new Error('Invalid complaint batch queue');
-    const entries: ComplaintBatchEntry[] = [];
-    const seen = new Set<string>();
-    for (const entry of value.entries) {
-      if (
-        typeof entry !== 'object' ||
-        entry === null ||
-        !('caseId' in entry) ||
-        typeof entry.caseId !== 'string' ||
-        !entry.caseId ||
-        seen.has(entry.caseId) ||
-        !('businessNo' in entry) ||
-        typeof entry.businessNo !== 'string' ||
-        !('action' in entry) ||
-        entry.action !== value.action ||
-        !('status' in entry) ||
-        !['pending', 'ineligible', 'succeeded', 'skipped'].includes(
-          String(entry.status),
-        ) ||
-        !('reason' in entry) ||
-        typeof entry.reason !== 'string'
-      )
-        throw new Error('Invalid complaint batch entry');
-      seen.add(entry.caseId);
-      entries.push({
-        caseId: entry.caseId,
-        businessNo: entry.businessNo,
-        action: value.action,
-        status: entry.status as ComplaintBatchEntry['status'],
-        reason: entry.reason,
-      });
-    }
-    if (!entries.length) throw new Error('Empty complaint batch queue');
-    complaintBatchDismissed.value = false;
-    complaintBatchQueue.value = {
-      version: 1,
-      actor: identity.value,
-      action: value.action,
-      entries,
-    };
-  } catch {
-    complaintBatchStorageError.value =
-      '批量诉状队列记录无法核对。为避免重复提交，当前不会创建新队列或发送新请求。';
-  }
-}
-function persistComplaintBatchQueue() {
-  const queue = complaintBatchQueue.value;
-  if (
-    !queue ||
-    queue.actor !== identity.value ||
-    complaintBatchStorageError.value
-  )
-    return false;
-  try {
-    globalThis.sessionStorage.setItem(
-      complaintBatchKey(queue.actor),
-      JSON.stringify(queue),
-    );
-    return true;
-  } catch {
-    complaintBatchStorageError.value =
-      '批量诉状队列无法安全保存。为避免重复提交，请先保留当前会话并核对原请求。';
-    return false;
-  }
-}
-const complaintQueueHasPending = computed(() =>
-  complaintBatchQueue.value?.entries.some(
-    (entry) => entry.status === 'pending',
-  ),
-);
 const complaintBatchAvailable = computed(
   () =>
     stageGroup.value === 'COMPLAINT_PREPARATION' ||
@@ -357,17 +237,13 @@ const complaintBatchAvailable = computed(
       'WAITING_COMPLAINT_STAMP',
     ].includes(stage.value),
 );
-const complaintBatchQueueVisible = computed(
-  () =>
-    !complaintBatchDismissed.value &&
-    (!!complaintBatchStorageError.value ||
-      (!!complaintBatchQueue.value &&
-        (complaintBatchAvailable.value ||
-          complaintBatchQueue.value.entries.some(
-            (entry) => entry.status !== 'succeeded',
-          )))),
-);
-type CaseListBatchPanel = 'assignment' | 'filing' | 'complaint-export';
+type CaseListBatchPanel =
+  | 'assignment'
+  | 'filing'
+  | 'complaint-export'
+  | 'complaint-upload'
+  | 'complaint-confirm'
+  | 'complaint-mail';
 const activeBatchPanel = ref<CaseListBatchPanel | null>(null);
 const batchPanelCases = shallowRef<CaseSummary[]>([]);
 const batchPanelActorKey = ref('');
@@ -422,10 +298,36 @@ function discardBlockedBatchRecovery(panel: 'filing' | 'assignment'): void {
   else discardLawyerAssignmentBatch(actor);
   refreshCaseBatchRecovery();
 }
+const confirmBatchTargets = computed(() =>
+  selectedCases.value.length > 0
+    ? selectedCases.value.slice(0, 20)
+    : items.value
+        .filter(
+          (item) =>
+            item.stage === 'WAITING_COMPLAINT_CONFIRMATION' &&
+            item.canConfirmComplaint,
+        )
+        .slice(0, 20),
+);
+const canStartComplaintMailBatch = computed(
+  () =>
+    identity.value !== '' &&
+    state.value === 'ready' &&
+    selectedCaseIds.value.length >= 1 &&
+    selectedCaseIds.value.length <= 20 &&
+    selectedCases.value.length === selectedCaseIds.value.length,
+);
 function openBatchPanel(panel: CaseListBatchPanel, restoring = false): void {
   if (activeBatchPanel.value || !identity.value) return;
-  if (restoring) batchPanelCases.value = [];
-  else {
+  if (restoring || panel === 'complaint-upload') {
+    batchPanelCases.value = [];
+  } else if (panel === 'complaint-confirm') {
+    if (confirmBatchTargets.value.length < 1) return;
+    batchPanelCases.value = [...confirmBatchTargets.value];
+  } else if (panel === 'complaint-mail') {
+    if (!canStartComplaintMailBatch.value) return;
+    batchPanelCases.value = [...selectedCases.value];
+  } else {
     if (!canStartBatchFromSelection.value) return;
     batchPanelCases.value = [...selectedCases.value];
   }
@@ -451,7 +353,6 @@ function batchPanelChanged(): void {
   void load();
 }
 watch(identity, refreshCaseBatchRecovery, { immediate: true, flush: 'sync' });
-watch(identity, restoreComplaintBatchQueue, { immediate: true, flush: 'sync' });
 const csvImportPending = ref(false);
 const csvImportPendingOwner = ref<string | null>(null);
 watch(
@@ -533,127 +434,6 @@ function nextClosureCase() {
   const intent = item ? closureIntentForItem(item) : null;
   if (item && intent && !openingAction.value) enterAction(item, intent);
 }
-function startComplaintBatch(action: ComplaintBatchAction) {
-  if (
-    !identity.value ||
-    !selectedCaseIds.value.length ||
-    selectedCaseIds.value.length > 1000 ||
-    state.value !== 'ready' ||
-    openingAction.value ||
-    complaintBatchStorageError.value ||
-    complaintQueueHasPending.value
-  )
-    return;
-  const byId = new Map(items.value.map((item) => [item.id, item]));
-  const entries = selectedCaseIds.value.map((caseId) => {
-    const item = byId.get(caseId);
-    if (!item)
-      return {
-        caseId,
-        businessNo: `案件 ${caseId}`,
-        action,
-        status: 'ineligible' as const,
-        reason: '当前列表未包含此案件，无法核对阶段和办理权限。',
-      };
-    if (pendingActions.value.has(caseId))
-      return {
-        caseId,
-        businessNo: item.businessNo,
-        action,
-        status: 'pending' as const,
-        reason: '有尚未确认的原办理请求，必须先核对原请求。',
-      };
-    if (recordRecoveries.value.some((entry) => entry.caseId === caseId))
-      return {
-        caseId,
-        businessNo: item.businessNo,
-        action,
-        status: 'ineligible' as const,
-        reason: '请先核对本案待恢复的资料更正请求。',
-      };
-    if (!listActions(item).some((entry) => entry.intent === action))
-      return {
-        caseId,
-        businessNo: item.businessNo,
-        action,
-        status: 'ineligible' as const,
-        reason: '案件阶段或服务端权限不符合此项诉状办理。',
-      };
-    return {
-      caseId,
-      businessNo: item.businessNo,
-      action,
-      status: 'pending' as const,
-      reason: '',
-    };
-  });
-  complaintBatchQueue.value = {
-    version: 1,
-    actor: identity.value,
-    action,
-    entries,
-  };
-  persistComplaintBatchQueue();
-}
-function complaintBatchStatus(entry: ComplaintBatchEntry) {
-  if (entry.status === 'succeeded') return '已成功';
-  if (entry.status === 'skipped') return '已跳过';
-  if (entry.status === 'ineligible') return '条件不符';
-  if (hasUnresolvedOriginalRequest(entry.caseId)) return '待核对原请求';
-  return '待办理';
-}
-function openComplaintBatchEntry(entry: ComplaintBatchEntry) {
-  const queue = complaintBatchQueue.value;
-  if (
-    !queue ||
-    queue.actor !== identity.value ||
-    complaintBatchStorageError.value ||
-    entry.status !== 'pending' ||
-    openingAction.value
-  )
-    return;
-  const originalAction = pendingActions.value.get(entry.caseId);
-  if (originalAction) {
-    enterRecovery(entry.caseId, originalAction);
-    return;
-  }
-  selectedAction.value = entry.action;
-  selectedRecordRecovery.value = null;
-  workflowContext.value = {
-    recordId: entry.caseId,
-    actorKey: queue.actor,
-    actionKey: entry.action,
-    title: `${entry.businessNo} · ${shortCaseAction({ intent: entry.action, label: entry.action })}`,
-  };
-  drawerOpen.value = true;
-}
-function skipComplaintBatchEntry(entry: ComplaintBatchEntry) {
-  const queue = complaintBatchQueue.value;
-  if (
-    !queue ||
-    queue.actor !== identity.value ||
-    complaintBatchStorageError.value ||
-    drawerOpen.value ||
-    entry.status !== 'pending' ||
-    hasUnresolvedOriginalRequest(entry.caseId)
-  )
-    return;
-  entry.status = 'skipped';
-  entry.reason = '';
-  persistComplaintBatchQueue();
-}
-function complaintBatchActionLabel(action: ComplaintBatchAction) {
-  if (action === 'complaint') return '上传诉状';
-  if (action === 'confirm-complaint') return '确认诉状';
-  return '登记邮寄';
-}
-function complaintBatchEntryReason(entry: ComplaintBatchEntry) {
-  if (hasUnresolvedOriginalRequest(entry.caseId))
-    return '存在未确认的原请求。请打开并核对原请求，不能跳过。';
-  if (entry.status === 'pending' && !entry.reason)
-    return '符合当前列表条件；打开后将重新读取案件并核对服务端权限。';
-  return entry.reason;
-}
 function workflowSucceeded() {
   const completedAction = selectedAction.value;
   const completedId = workflowContext.value?.recordId;
@@ -669,19 +449,6 @@ function workflowSucceeded() {
     archiveQueue.value[0]?.id === workflowContext.value?.recordId
   )
     archiveQueue.value = archiveQueue.value.slice(1);
-  const complaintQueue = complaintBatchQueue.value;
-  const complaintEntry = complaintQueue?.entries.find(
-    (entry) => entry.caseId === completedId && entry.status === 'pending',
-  );
-  if (
-    complaintQueue?.actor === identity.value &&
-    selectedAction.value === complaintQueue.action &&
-    complaintEntry
-  ) {
-    complaintEntry.status = 'succeeded';
-    complaintEntry.reason = '';
-    persistComplaintBatchQueue();
-  }
   if (
     completedAction === 'record-closure' &&
     completedCase?.stage === 'WAITING_ARCHIVE' &&
@@ -1104,13 +871,6 @@ function readPendingActions() {
       '无法核对资料更正的原请求恢复记录。请保留当前会话并联系管理员，尚未发送新更正请求。';
   }
 }
-function hasUnresolvedOriginalRequest(caseId: string) {
-  return (
-    pendingRecoveryStorageBlocked.value ||
-    pendingActions.value.has(caseId) ||
-    pendingRecoveryBlockedCaseIds.value.has(caseId)
-  );
-}
 function enterRecordEditor(
   item: Pick<CaseSummary, 'id' | 'businessNo'>,
   recovery?: CaseListRecordRecovery,
@@ -1225,7 +985,6 @@ watch(
     if (activeBatchPanel.value) closeBatchPanel();
     selectedCaseIds.value = [];
     refreshCaseBatchRecovery();
-    restoreComplaintBatchQueue();
   },
   { flush: 'sync' },
 );
@@ -1921,32 +1680,43 @@ onBeforeUnmount(() => {
         >
         <template v-if="complaintBatchAvailable">
           <ElButton
-            v-for="action in [
-              'complaint',
-              'confirm-complaint',
-              'mail-complaint',
-            ] as const"
-            :key="action"
+            :disabled="!identity || state !== 'ready' || !!activeBatchPanel"
+            title="上传诉状压缩包，按被告、店铺名和原告自动匹配归案"
+            data-test="start-complaint-batch-complaint"
+            @click="openBatchPanel('complaint-upload')"
+          >
+            批量上传诉状
+          </ElButton>
+          <ElButton
             :disabled="
               !identity ||
-              !selectedCaseIds.length ||
-              selectedCaseIds.length > 1000 ||
               state !== 'ready' ||
-              openingAction ||
-              !!complaintBatchStorageError ||
-              complaintQueueHasPending
+              !!activeBatchPanel ||
+              confirmBatchTargets.length < 1
             "
             :title="
-              complaintQueueHasPending
-                ? '请先继续或跳过当前队列中可跳过的案件'
-                : selectedCaseIds.length
-                  ? '只处理明确勾选的案件；逐案重新核对阶段和服务端权限'
-                  : '请先勾选案件'
+              confirmBatchTargets.length
+                ? '将待确认诉状的案件集中排成一列填写确认'
+                : '当前列表暂无待确认诉状的案件'
             "
-            :data-test="`start-complaint-batch-${action}`"
-            @click="startComplaintBatch(action)"
+            data-test="start-complaint-batch-confirm"
+            @click="openBatchPanel('complaint-confirm')"
           >
-            批量{{ complaintBatchActionLabel(action) }}
+            批量确认诉状
+          </ElButton>
+          <ElButton
+            :disabled="!canStartComplaintMailBatch || !!activeBatchPanel"
+            :title="
+              canStartComplaintMailBatch
+                ? '将所选案件的登记邮寄卡片排成一列集中填写'
+                : selectedCaseIds.length > 20
+                  ? '每批最多选择20件案件'
+                  : '请先勾选1至20件待登记邮寄的案件'
+            "
+            data-test="start-complaint-batch-mail"
+            @click="openBatchPanel('complaint-mail')"
+          >
+            批量登记邮寄
           </ElButton>
           <ElButton
             :disabled="!canStartBatchFromSelection || !!activeBatchPanel"
@@ -2208,118 +1978,33 @@ onBeforeUnmount(() => {
           @changed="batchPanelChanged"
           @close="closeBatchPanel"
         />
-        <CaseComplaintExportPanel
-          v-else
+        <CaseComplaintUploadBatchPanel
+          v-else-if="activeBatchPanel === 'complaint-upload'"
+          :actor-key="batchPanelActorKey"
+          @changed="batchPanelChanged"
+          @close="closeBatchPanel"
+        />
+        <CaseComplaintConfirmBatchPanel
+          v-else-if="activeBatchPanel === 'complaint-confirm'"
           :selected-cases="batchPanelCases"
           :actor-key="batchPanelActorKey"
           @changed="batchPanelChanged"
           @close="closeBatchPanel"
         />
-      </section>
-      <section
-        v-if="complaintBatchDismissed && complaintQueueHasPending"
-        class="state-panel complaint-batch-queue complaint-batch-queue--collapsed"
-        data-test="complaint-batch-collapsed"
-      >
-        <span>批量队列还有未完成案件，处理完才能再次发起批量操作。</span>
-        <ElButton
-          data-test="reopen-complaint-batch"
-          @click="complaintBatchDismissed = false"
-          >继续处理</ElButton
-        >
-      </section>
-      <section
-        v-if="complaintBatchQueueVisible"
-        class="state-panel complaint-batch-queue"
-        aria-label="批量诉状逐案队列"
-        data-test="complaint-batch-queue"
-      >
-        <div class="complaint-batch-queue__head">
-          <h2>批量诉状逐案办理</h2>
-          <ElButton
-            data-test="close-complaint-batch"
-            @click="complaintBatchDismissed = true"
-            >关闭</ElButton
-          >
-        </div>
-        <p v-if="complaintBatchStorageError" role="alert">
-          {{ complaintBatchStorageError }}
-        </p>
-        <template v-else-if="complaintBatchQueue">
-          <div
-            v-if="complaintBatchQueue.action === 'mail-complaint'"
-            class="demo-form-grid"
-          >
-            <label
-              >本批邮寄日期<input
-                v-model="batchMailAt"
-                type="date"
-                class="text-input"
-                :max="todayShanghai()"
-                data-test="batch-mail-date"
-            /></label>
-            <label
-              >本批邮寄备注<input
-                v-model="batchMailRemark"
-                class="text-input"
-                maxlength="1000"
-                data-test="batch-mail-remark"
-            /></label>
-          </div>
-          <p>
-            {{
-              complaintBatchActionLabel(complaintBatchQueue.action)
-            }}：逐案提交，
-            {{
-              complaintBatchQueue.entries.filter(
-                (entry) => entry.status === 'succeeded',
-              ).length
-            }}
-            件已成功；逐案核对权限和结果。
-          </p>
-          <ul>
-            <li
-              v-for="entry in complaintBatchQueue.entries"
-              :key="entry.caseId"
-              :data-test="`complaint-batch-entry-${entry.caseId}`"
-            >
-              <span
-                >{{ entry.businessNo }} —
-                {{ complaintBatchStatus(entry) }}</span
-              >
-              <span v-if="complaintBatchEntryReason(entry)">
-                {{ complaintBatchEntryReason(entry) }}
-              </span>
-              <ElButton
-                v-if="entry.status === 'pending'"
-                :disabled="
-                  !identity ||
-                  complaintBatchQueue.actor !== identity ||
-                  !!complaintBatchStorageError ||
-                  openingAction
-                "
-                :data-test="`continue-complaint-batch-${entry.caseId}`"
-                @click="openComplaintBatchEntry(entry)"
-              >
-                {{
-                  hasUnresolvedOriginalRequest(entry.caseId)
-                    ? '核对原请求'
-                    : '继续逐案办理'
-                }}
-              </ElButton>
-              <ElButton
-                v-if="
-                  entry.status === 'pending' &&
-                  !hasUnresolvedOriginalRequest(entry.caseId)
-                "
-                :disabled="drawerOpen || !!complaintBatchStorageError"
-                :data-test="`skip-complaint-batch-${entry.caseId}`"
-                @click="skipComplaintBatchEntry(entry)"
-                >跳过此案</ElButton
-              >
-            </li>
-          </ul>
-        </template>
+        <CaseComplaintMailBatchPanel
+          v-else-if="activeBatchPanel === 'complaint-mail'"
+          :selected-cases="batchPanelCases"
+          :actor-key="batchPanelActorKey"
+          @changed="batchPanelChanged"
+          @close="closeBatchPanel"
+        />
+        <CaseComplaintExportPanel
+          v-else-if="activeBatchPanel === 'complaint-export'"
+          :selected-cases="batchPanelCases"
+          :actor-key="batchPanelActorKey"
+          @changed="batchPanelChanged"
+          @close="closeBatchPanel"
+        />
       </section>
       <section
         v-if="filtersOpen"
@@ -2700,11 +2385,6 @@ onBeforeUnmount(() => {
           :record-actor-key="recordActorKey"
           :actor-user-id="auth.session?.user.id"
           :record-recovery="selectedRecordRecovery"
-          :batch-mail-defaults="
-            complaintBatchQueue?.action === 'mail-complaint'
-              ? { mailedAt: batchMailAt, remark: batchMailRemark }
-              : undefined
-          "
           @cancel="drawer?.requestClose()"
         />
       </template>
@@ -2893,50 +2573,6 @@ onBeforeUnmount(() => {
   .case-list-filters__grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-}
-.complaint-batch-queue ul {
-  display: grid;
-  gap: var(--s-2);
-  margin: var(--s-2) 0 0;
-  padding-left: 1.25rem;
-}
-.complaint-batch-queue {
-  padding: var(--s-3);
-  text-align: left;
-  background: var(--color-canvas, #fff);
-  border: 1px solid var(--color-hairline, #e5e7eb);
-  border-radius: 12px;
-  box-shadow: 0 1px 2px rgb(15 23 42 / 6%);
-}
-.complaint-batch-queue__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-2);
-  margin-bottom: var(--s-2);
-}
-.complaint-batch-queue__head h2 {
-  margin: 0;
-}
-.complaint-batch-queue--collapsed {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-2);
-  color: var(--color-ink-muted);
-  font-size: 12px;
-}
-.complaint-batch-queue h2 {
-  margin: 0 0 var(--s-2);
-}
-.complaint-batch-queue p {
-  margin-bottom: var(--s-2);
-}
-.complaint-batch-queue li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-1) var(--s-2);
 }
 .case-list-actions {
   display: flex;

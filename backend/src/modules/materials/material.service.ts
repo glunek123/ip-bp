@@ -261,6 +261,8 @@ const allowedMimeTypes = {
     'application/pdf',
     'application/msword',
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'image/jpeg',
+    'image/png',
   ]),
   AUTHORIZATION: new Set([
     'application/pdf',

@@ -560,8 +560,9 @@ export async function uploadMaterialFile(
           ['.jpeg', 'image/jpeg'],
           ['.png', 'image/png'],
         ]);
-        // 立案截图类凭证后端接受 PDF/JPG/PNG，前端保持一致。
+        // 起诉状与立案证据支持 PDF/DOC/DOCX/JPG/PNG，前后端保持一致。
         const allowed =
+          input.category === 'COMPLAINT' ||
           input.category === 'FILING_EVIDENCE' ||
           input.category === 'EXECUTION_FILING_PROOF'
             ? evidenceTypes
