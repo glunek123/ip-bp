@@ -680,11 +680,19 @@ describe('CaseEarlyClosurePanel', () => {
     submit(withPayments);
     await flushPromises();
     expect(recordCaseEarlyClosure).not.toHaveBeenCalled();
-    expect(updateCaseClosureSettlement).toHaveBeenCalledWith(
+    expect(recordCaseClosure).toHaveBeenCalledWith(
       caseId,
       expect.objectContaining({
         expectedVersion: 3,
-        expectedClosureVersionId: null,
+        expectedFinishId: 'finish-1',
+        closeAt: '2026-10-29',
+      }),
+    );
+    expect(updateCaseClosureSettlement).toHaveBeenCalledWith(
+      caseId,
+      expect.objectContaining({
+        expectedVersion: 4,
+        expectedClosureVersionId: 'cv-1',
         closeAt: '2026-10-29',
         paymentType: 'ONE_TIME',
         paymentRecords: [

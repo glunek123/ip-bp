@@ -2368,11 +2368,12 @@ function executionFinishMatches(
     (executionFiling(filing, directExecuting) ||
       (directExecuting && filing === null)) &&
     finish.filingId === (record(filing) ? filing.id : null) &&
-    // 执行更新只登记字段，立案记录存在时案件仍可停在强制执行中。
-    (stage === 'EXECUTING' ||
-      stage === 'WAITING_ARCHIVE' ||
-      stage === 'ARCHIVED') &&
-    canFinish === false
+    // 执行更新只登记字段，强制执行中允许继续覆盖更新（canFinishExecution 可为 true/false）；
+    // 待归档/已归档阶段不再允许执行更新。
+    (stage === 'EXECUTING'
+      ? typeof canFinish === 'boolean'
+      : (stage === 'WAITING_ARCHIVE' || stage === 'ARCHIVED') &&
+        canFinish === false)
   );
 }
 function executionFactsMatch(

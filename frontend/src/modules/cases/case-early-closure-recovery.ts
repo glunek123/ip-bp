@@ -15,6 +15,7 @@ export type EarlyClosureRecovery = {
   mode: 'early' | 'finish-closure' | 'finish-settlement';
   input: RecordEarlyClosureInput;
   closureInput?: RecordCaseClosureInput;
+  closureDoneResult?: CaseClosureResult;
   settlementInput?: UpdateClosureSettlementInput;
   status: 'ready' | 'sending' | 'unknown' | 'confirmed' | 'rejected';
   result:
@@ -34,7 +35,11 @@ export function retainEarlyClosureRecovery(
   caseId: string,
   input: RecordEarlyClosureInput,
   extras?:
-    | { mode: 'finish-closure'; closureInput: RecordCaseClosureInput }
+    | {
+        mode: 'finish-closure';
+        closureInput: RecordCaseClosureInput;
+        settlementInput?: UpdateClosureSettlementInput;
+      }
     | {
         mode: 'finish-settlement';
         settlementInput: UpdateClosureSettlementInput;
@@ -48,7 +53,12 @@ export function retainEarlyClosureRecovery(
     mode: extras?.mode ?? 'early',
     input,
     ...(extras?.mode === 'finish-closure'
-      ? { closureInput: extras.closureInput }
+      ? {
+          closureInput: extras.closureInput,
+          ...(extras.settlementInput
+            ? { settlementInput: extras.settlementInput }
+            : {}),
+        }
       : {}),
     ...(extras?.mode === 'finish-settlement'
       ? { settlementInput: extras.settlementInput }

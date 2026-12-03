@@ -128,7 +128,9 @@ import {
   type CaseClosureResult,
   type CaseClosurePendingRequest,
   finishCaseExecution,
+  correctCaseExecutionFinishRecord,
   executionFinishSession,
+  type CorrectExecutionFinishRecordInput,
   type FinishCaseExecutionInput,
   type FinishCaseExecutionResult,
   getCase,
@@ -2050,6 +2052,22 @@ const finishCallbacks = computed(() => {
       finishSession.setPending(caseId, input);
       try {
         return await finishCaseExecution(caseId, input, 'internal');
+      } catch (reason) {
+        return denied(reason);
+      }
+    },
+    correct: async (
+      targetId: string,
+      input: CorrectExecutionFinishRecordInput,
+    ) => {
+      if (!current() || targetId !== caseId)
+        throw new ApiError(
+          '案件办理身份已变化，请重新读取',
+          409,
+          'INVALID_STATE',
+        );
+      try {
+        return await correctCaseExecutionFinishRecord(caseId, input);
       } catch (reason) {
         return denied(reason);
       }
@@ -4707,8 +4725,12 @@ onBeforeUnmount(() => {
               :item="item"
               :read-revision="activationRevision"
               :context-key="identity"
+              :finish-revision="
+                item.recordEdits?.executionFinishes?.[0]?.finishRevision ?? 0
+              "
               :pending-request="finishPending"
               :submit-finish="finishCallbacks.submit"
+              :correct-finish="finishCallbacks.correct"
               :list-basis-files="finishCallbacks.list"
               :upload-basis-file="finishCallbacks.upload"
               :download-basis-file="finishCallbacks.download"

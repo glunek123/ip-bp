@@ -10,6 +10,7 @@ import {
   type ListWorkflowRequestState,
   type ListWorkflowSession,
 } from './list-workflow-context';
+import { formatApiError } from './error-feedback';
 
 const props = defineProps<{
   modelValue: boolean;
@@ -52,6 +53,11 @@ const state = workflow.state;
 const visible = computed(
   () => props.modelValue && state.value.status !== 'closed',
 );
+const errorDetail = computed(() => {
+  if (state.value.status !== 'error') return '';
+  const detail = formatApiError(state.value.error, '');
+  return detail && detail !== '资料加载失败，请重试。' ? detail : '';
+});
 const locked = computed(() => state.value.requestState !== 'idle');
 
 // Guard USER row/action changes with canLeave() before changing the controlled props.
@@ -98,6 +104,13 @@ defineExpose({
     >
       <slot name="error" :error="state.error" :retry="workflow.retry">
         <p>资料加载失败，请重试。</p>
+        <p
+          v-if="errorDetail"
+          class="field-error"
+          data-test="workflow-load-error-detail"
+        >
+          {{ errorDetail }}
+        </p>
         <ElButton @click="workflow.retry">重新加载</ElButton>
       </slot>
     </div>

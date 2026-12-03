@@ -150,6 +150,38 @@ describe('early archive API', () => {
       closure: old.closure,
     });
   });
+
+  it('accepts EXECUTING stage with both existing executionFinish and canFinishExecution true while rejecting finish overwrite in WAITING_ARCHIVE', async () => {
+    const old = closureDetailPayload();
+    const executingWithFinish = {
+      ...old,
+      id: archiveCaseId,
+      stage: 'EXECUTING',
+      version: 19,
+      canFinishExecution: true,
+      canRecordClosure: true,
+      canCorrectClosure: false,
+      canArchive: false,
+      closure: null,
+      archive: null,
+    };
+    mockJson(executingWithFinish);
+    await expect(getCase(archiveCaseId)).resolves.toMatchObject({
+      stage: 'EXECUTING',
+      canFinishExecution: true,
+      executionFinish: old.executionFinish,
+    });
+
+    mockJson({
+      ...old,
+      id: archiveCaseId,
+      stage: 'WAITING_ARCHIVE',
+      canFinishExecution: true,
+    });
+    await expect(getCase(archiveCaseId)).rejects.toMatchObject({
+      code: 'INVALID_RESPONSE',
+    });
+  });
 });
 
 describe('CA-017 fixed archive API', () => {
