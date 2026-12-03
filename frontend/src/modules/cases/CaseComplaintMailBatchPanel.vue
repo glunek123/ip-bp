@@ -34,6 +34,7 @@ const appliedDefaults = ref({
   remark: '',
 });
 const entries = ref<MailBatchEntry[]>([]);
+const filteredOutCount = ref(0);
 let loadGeneration = 0;
 let activeController: AbortController | null = null;
 
@@ -49,22 +50,21 @@ async function loadAll(): Promise<void> {
   const unique = [
     ...new Map(props.selectedCases.map((item) => [item.id, item])).values(),
   ].slice(0, 20);
+  const eligible = unique.filter((summary) => eligibleForMail(summary));
+  filteredOutCount.value = unique.length - eligible.length;
 
-  entries.value = unique.map((summary) => ({
+  entries.value = eligible.map((summary) => ({
     summary,
     detail: null,
-    loading: eligibleForMail(summary),
-    error: eligibleForMail(summary)
-      ? ''
-      : '当前案件不处于「待邮寄」阶段或无登记权限',
+    loading: true,
+    error: '',
     done: false,
     collapsed: false,
     defaultsRevision: 0,
   }));
 
   await Promise.allSettled(
-    unique.map(async (summary) => {
-      if (!eligibleForMail(summary)) return;
+    eligible.map(async (summary) => {
       try {
         const detail = await getCase(summary.id, { signal: controller.signal });
         if (generation !== loadGeneration) return;
@@ -179,9 +179,6 @@ function toggleCollapsed(caseId: string): void {
 const completedCount = computed(
   () => entries.value.filter((entry) => entry.done).length,
 );
-const eligibleCount = computed(
-  () => entries.value.filter((entry) => eligibleForMail(entry.summary)).length,
-);
 </script>
 
 <template>
@@ -194,9 +191,11 @@ const eligibleCount = computed(
       <div>
         <h2 class="form-section-title">批量登记邮寄（单列集中办理）</h2>
         <p class="field-help">
-          已勾选 {{ entries.length }} 件案件（可登记邮寄
-          {{ eligibleCount }} 件，已完成
-          {{ completedCount }} 件），可在下方同一列中集中填写并提交邮寄记录。
+          共 {{ entries.length }} 件待邮寄案件，已完成 {{ completedCount }} 件{{
+            filteredOutCount > 0
+              ? `（已自动过滤 ${filteredOutCount} 件非待邮寄案件）`
+              : ''
+          }}，可在下方同一列中集中填写并提交邮寄记录。
         </p>
       </div>
       <div class="batch-panel-head__actions">
@@ -239,7 +238,7 @@ const eligibleCount = computed(
     </div>
 
     <p v-if="entries.length === 0" class="field-help">
-      请先在案件列表中勾选需要登记邮寄的案件。
+      所选案件中暂无处于「待邮寄」阶段的可办理案件。
     </p>
 
     <div v-else class="batch-vertical-column">

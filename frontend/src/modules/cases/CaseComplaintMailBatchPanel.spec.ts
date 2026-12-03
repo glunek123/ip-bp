@@ -80,9 +80,12 @@ describe('CaseComplaintMailBatchPanel', () => {
     expect(wrapper.find('[data-test="stub-mail-panel-case-1"]').exists()).toBe(
       true,
     );
+    expect(wrapper.find('[data-test="mail-batch-card-case-2"]').exists()).toBe(
+      false,
+    );
     expect(
-      wrapper.get('[data-test="mail-batch-card-case-2"]').text(),
-    ).toContain('不处于「待邮寄」阶段');
+      wrapper.get('[data-test="complaint-mail-batch-panel"]').text(),
+    ).toContain('已自动过滤 1 件非待邮寄案件');
 
     await wrapper
       .get('[data-test="batch-mail-remark"]')
