@@ -107,11 +107,24 @@ export function decodeCaseClosureWorkspace(
     'items',
   ]);
   const litigationFee = nullable(row.litigationFee, (value) => {
-    const fee = object(value, ['state', 'amount', 'source']);
+    const normalizedFee =
+      typeof value === 'object' &&
+      value !== null &&
+      !Object.hasOwn(value, 'count')
+        ? { ...(value as Record<string, unknown>), count: null }
+        : value;
+    const fee = object(normalizedFee, ['state', 'amount', 'source', 'count']);
     return {
       state: choice(fee.state, ['KNOWN', 'PENDING']),
       amount: nullable(fee.amount, money),
-      source: choice(fee.source, ['JUDGMENT', 'SECOND_INSTANCE']),
+      source: choice(fee.source, [
+        'FEE_RECORDS',
+        'JUDGMENT',
+        'SECOND_INSTANCE',
+      ]),
+      count: nullable(fee.count, (v) =>
+        typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : invalid(),
+      ),
     };
   });
   const assessment = object(row.assessment, [

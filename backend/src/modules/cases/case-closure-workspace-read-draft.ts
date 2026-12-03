@@ -609,27 +609,54 @@ export class CaseClosureWorkspaceReadDraft {
         WHERE case_id=${caseId}::uuid AND department_id=${actor.departmentId}::uuid
         ORDER BY revision DESC`;
         const refund = latestChain(refunds);
-        // 案件登记过的诉讼费：二审结果优先于判决，取最近一次。
+        // 案件已付诉讼费：优先汇总费用管理中有效「已支付」诉讼费，若无再回退二审／判决登记值。
         const feeRows = await tx.$queryRaw<
-          { state: string; amount: string | null; source: string }[]
+          {
+            state: string;
+            amount: string | null;
+            source: string;
+            count: number | null;
+          }[]
         >`
-          SELECT t.state, t.amount, t.source FROM (
+          SELECT t.state, t.amount, t.source, t.count FROM (
+            SELECT 'KNOWN'::text AS state,
+              SUM(fr.amount)::numeric(16,2)::text AS amount,
+              'FEE_RECORDS'::text AS source,
+              COUNT(*)::int AS count,
+              0 AS priority,
+              MAX(fr.created_at) AS at
+            FROM fee_records fr
+            WHERE fr.case_id = ${caseId}::uuid
+              AND fr.department_id = ${actor.departmentId}::uuid
+              AND fr.type = '诉讼费'
+              AND fr.status = '已支付'
+              AND fr.deleted_at IS NULL
+              AND NOT EXISTS (
+                SELECT 1 FROM fee_cancellations fc
+                WHERE fc.fee_id = fr.id AND fc.department_id = fr.department_id
+              )
+            HAVING COUNT(*) > 0
+            UNION ALL
             SELECT paid_litigation_fee_state AS state,
               paid_litigation_fee::numeric(16,2)::text AS amount,
-              'SECOND_INSTANCE' AS source,
-              result_received_at AS at
+              'SECOND_INSTANCE'::text AS source,
+              NULL::int AS count,
+              1 AS priority,
+              result_received_at::timestamptz AS at
             FROM case_second_instance_results
             WHERE case_id=${caseId}::uuid AND department_id=${actor.departmentId}::uuid
               AND paid_litigation_fee IS NOT NULL
             UNION ALL
             SELECT paid_litigation_fee_state,
               paid_litigation_fee::numeric(16,2)::text,
-              'JUDGMENT',
-              judgment_received_at
+              'JUDGMENT'::text,
+              NULL::int,
+              1 AS priority,
+              judgment_received_at::timestamptz
             FROM case_judgment_facts
             WHERE case_id=${caseId}::uuid AND department_id=${actor.departmentId}::uuid
               AND paid_litigation_fee IS NOT NULL
-          ) t ORDER BY t.at DESC LIMIT 1`;
+          ) t ORDER BY t.priority ASC, t.at DESC LIMIT 1`;
         const judgment = feeRows[0] ?? null;
         const refundItems = refund
           ? await tx.$queryRaw<RefundInventoryItem[]>`
@@ -718,12 +745,16 @@ export class CaseClosureWorkspaceReadDraft {
               ? { originalFilename: d.contentVersion.originalFilename }
               : {}),
           })),
-          // 判决登记的已付诉讼费，供结案退费区自动带入。
+          // 费用管理已付诉讼费汇总（或二审/判决回退值），供结案退费区参考。
           litigationFee: judgment
             ? {
                 state: judgment.state as 'KNOWN' | 'PENDING',
                 amount: judgment.amount ?? null,
-                source: judgment.source as 'JUDGMENT' | 'SECOND_INSTANCE',
+                source: judgment.source as
+                  | 'FEE_RECORDS'
+                  | 'JUDGMENT'
+                  | 'SECOND_INSTANCE',
+                count: judgment.count ?? null,
               }
             : null,
           refund: {

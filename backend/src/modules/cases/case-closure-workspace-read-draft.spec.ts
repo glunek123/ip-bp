@@ -23,6 +23,7 @@ function fixture(actualAggregate?: ClosureActualAggregateReadPort) {
   const assessments: object[] = [];
   const items: object[] = [];
   const supplements: object[] = [];
+  const feeRows: object[] = [];
   const tx = {
     userAccount: {
       findUnique: jest.fn().mockResolvedValue({
@@ -61,7 +62,7 @@ function fixture(actualAggregate?: ClosureActualAggregateReadPort) {
       if (text.includes('FROM case_payment_proof_supplement_documents'))
         return supplements;
       if (text.includes('FROM case_refund_inventory_versions')) return refunds;
-      if (text.includes('case_second_instance_results')) return [];
+      if (text.includes('case_second_instance_results')) return feeRows;
       if (text.includes('FROM case_refund_inventory_items')) return items;
       if (text.includes('FROM case_settlement_assessment_versions'))
         return assessments;
@@ -95,6 +96,7 @@ function fixture(actualAggregate?: ClosureActualAggregateReadPort) {
     assessments,
     items,
     supplements,
+    feeRows,
     access,
     transaction,
   };
@@ -555,7 +557,9 @@ describe('owner-only closure workspace read', () => {
       f.tx,
     );
     expect(f.sql[0]).toContain('FOR SHARE NOWAIT');
-    expect(f.sql.every((s) => !/INSERT|UPDATE|DELETE/iu.test(s))).toBe(true);
+    expect(f.sql.every((s) => !/\b(?:INSERT|UPDATE|DELETE)\b/iu.test(s))).toBe(
+      true,
+    );
   });
   it.each(['clientCustomerId', 'lawyerAccountId', 'notaryOfficeId'])(
     'rejects external context %s before transaction',
@@ -774,5 +778,42 @@ describe('owner-only closure workspace read', () => {
     const f = fixture();
     await expect(f.service.read(actor, 'bad')).rejects.toThrow();
     expect(f.transaction).not.toHaveBeenCalled();
+  });
+
+  it('prefers aggregated paid fee_records over judgment fallback for litigationFee', async () => {
+    const f = fixture();
+    f.feeRows.push({
+      state: 'KNOWN',
+      amount: '5900.00',
+      source: 'FEE_RECORDS',
+      count: 2,
+    });
+    const result = await f.service.read(actor, caseId);
+    expect(result.litigationFee).toEqual({
+      state: 'KNOWN',
+      amount: '5900.00',
+      source: 'FEE_RECORDS',
+      count: 2,
+    });
+    const feeSql = f.sql.find((q) =>
+      q.includes('case_second_instance_results'),
+    );
+    expect(feeSql).toContain('FROM fee_records fr');
+    expect(feeSql).toContain('fee_cancellations');
+    expect(feeSql).toContain('ORDER BY t.priority ASC, t.at DESC LIMIT 1');
+
+    f.feeRows.splice(0, 1, {
+      state: 'KNOWN',
+      amount: '300.00',
+      source: 'JUDGMENT',
+      count: null,
+    });
+    const fallback = await f.service.read(actor, caseId);
+    expect(fallback.litigationFee).toEqual({
+      state: 'KNOWN',
+      amount: '300.00',
+      source: 'JUDGMENT',
+      count: null,
+    });
   });
 });

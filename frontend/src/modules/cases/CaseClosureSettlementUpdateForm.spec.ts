@@ -615,3 +615,51 @@ it('saves known money with a pending closure date without creating payment facts
     paymentRecords: [],
   });
 });
+
+it('displays aggregated fee_records paid litigation fee with count and keeps judgment fallback format', () => {
+  const feeRecordsWrapper = mount(Form, {
+    props: {
+      source: {
+        ...source,
+        refund: { versionId: null, completeness: 'UNKNOWN', items: [] },
+        litigationFee: {
+          state: 'KNOWN',
+          amount: '5900.00',
+          source: 'FEE_RECORDS',
+          count: 2,
+        },
+      },
+    },
+  });
+  expect(
+    feeRecordsWrapper
+      .get('[data-test="judgment-litigation-fee"]')
+      .text()
+      .replace(/\s+/g, ' ')
+      .trim(),
+  ).toBe('案件已付诉讼费：5900.00元（2笔）');
+  feeRecordsWrapper.unmount();
+
+  const judgmentWrapper = mount(Form, {
+    props: {
+      source: {
+        ...source,
+        refund: { versionId: null, completeness: 'UNKNOWN', items: [] },
+        litigationFee: {
+          state: 'KNOWN',
+          amount: '300.00',
+          source: 'JUDGMENT',
+          count: null,
+        },
+      },
+    },
+  });
+  expect(
+    judgmentWrapper
+      .get('[data-test="judgment-litigation-fee"]')
+      .text()
+      .replace(/\s+/g, ' ')
+      .trim(),
+  ).toBe('案件已付诉讼费（判决）：300.00元');
+  judgmentWrapper.unmount();
+});

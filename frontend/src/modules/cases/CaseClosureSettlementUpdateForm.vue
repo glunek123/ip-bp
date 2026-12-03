@@ -36,11 +36,12 @@ type SettlementCommand = {
   lawyerAmount?: { mode: AmountEdit['mode']; amount?: string };
 };
 export type SettlementUpdateSource = {
-  /** 案件登记过的诉讼费（二审优先于判决），结案时自动带入退费区。 */
+  /** 案件已付诉讼费（优先费用管理汇总，无记录时回退二审或判决登记），供结案退费区参考。 */
   litigationFee?: {
     state: 'KNOWN' | 'PENDING';
     amount: string | null;
-    source: 'JUDGMENT' | 'SECOND_INSTANCE';
+    source: 'FEE_RECORDS' | 'JUDGMENT' | 'SECOND_INSTANCE';
+    count?: number | null;
   } | null;
   refund?: {
     versionId: string | null;
@@ -839,14 +840,30 @@ function submit() {
         class="settle-hint settle-hint--tiny"
         data-test="judgment-litigation-fee"
       >
-        案件已付诉讼费（{{
-          source.litigationFee.source === 'SECOND_INSTANCE' ? '二审' : '判决'
-        }}）：{{
-          source.litigationFee.state === 'KNOWN' &&
-          source.litigationFee.amount !== null
-            ? `${source.litigationFee.amount}元`
-            : '待确认'
-        }}
+        <template v-if="source.litigationFee.source === 'FEE_RECORDS'">
+          案件已付诉讼费：{{
+            source.litigationFee.state === 'KNOWN' &&
+            source.litigationFee.amount !== null
+              ? `${source.litigationFee.amount}元`
+              : '待确认'
+          }}<template
+            v-if="
+              typeof source.litigationFee.count === 'number' &&
+              source.litigationFee.count > 0
+            "
+            >（{{ source.litigationFee.count }}笔）</template
+          >
+        </template>
+        <template v-else>
+          案件已付诉讼费（{{
+            source.litigationFee.source === 'SECOND_INSTANCE' ? '二审' : '判决'
+          }}）：{{
+            source.litigationFee.state === 'KNOWN' &&
+            source.litigationFee.amount !== null
+              ? `${source.litigationFee.amount}元`
+              : '待确认'
+          }}
+        </template>
       </p>
       <ul class="refund-list">
         <li

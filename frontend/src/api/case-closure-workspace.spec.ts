@@ -313,3 +313,42 @@ it('rejects missing or malformed new workspace amount instead of silently fillin
     expect(() => decodeCaseClosureWorkspace(data, caseId)).toThrow();
   }
 });
+
+it('decodes aggregated FEE_RECORDS litigationFee and stays compatible with legacy payloads without count', () => {
+  const aggregated = decodeCaseClosureWorkspace(
+    {
+      ...fixture(),
+      litigationFee: {
+        state: 'KNOWN',
+        amount: '5900.00',
+        source: 'FEE_RECORDS',
+        count: 2,
+      },
+    },
+    caseId,
+  );
+  expect(aggregated.litigationFee).toEqual({
+    state: 'KNOWN',
+    amount: '5900.00',
+    source: 'FEE_RECORDS',
+    count: 2,
+  });
+
+  const legacy = decodeCaseClosureWorkspace(
+    {
+      ...fixture(),
+      litigationFee: {
+        state: 'KNOWN',
+        amount: '300.00',
+        source: 'JUDGMENT',
+      },
+    },
+    caseId,
+  );
+  expect(legacy.litigationFee).toEqual({
+    state: 'KNOWN',
+    amount: '300.00',
+    source: 'JUDGMENT',
+    count: null,
+  });
+});
