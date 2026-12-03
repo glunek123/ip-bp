@@ -232,6 +232,7 @@ export class CaseClosureSettlementUpdateTransactionDraftService {
               items: input.refund.items.map((i) => ({
                 ...i,
                 itemId: i.itemId.toLowerCase(),
+                description: (i.description ?? '').trim(),
                 ...(i.amount === undefined
                   ? {}
                   : { amount: normalizeRefundAmount(i.amount) }),
@@ -1196,7 +1197,14 @@ export class CaseClosureSettlementUpdateTransactionDraftService {
               const command: RefundInventoryDraftCommand =
                 r.kind === 'CONFIRM_COMPLETE'
                   ? { ...base, kind: r.kind }
-                  : { ...base, kind: r.kind, items: r.items! };
+                  : {
+                      ...base,
+                      kind: r.kind,
+                      items: r.items!.map((i) => ({
+                        ...i,
+                        description: (i.description ?? '').trim(),
+                      })),
+                    };
               try {
                 refundInventoryVersionId = (
                   await this.refunds.executeInTransaction(

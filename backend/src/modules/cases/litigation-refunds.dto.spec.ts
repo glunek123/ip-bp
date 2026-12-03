@@ -31,6 +31,30 @@ describe('litigation refund request contract', () => {
     ).toEqual([]);
   });
 
+  it('allows empty or omitted description on register and correct inputs', () => {
+    const withoutDescription: Partial<typeof base> = { ...base };
+    delete withoutDescription.description;
+    expect(
+      valid(RegisterLitigationRefundInput, {
+        ...base,
+        itemId: id,
+        description: '',
+      }),
+    ).toEqual([]);
+    expect(
+      valid(RegisterLitigationRefundInput, {
+        ...withoutDescription,
+        itemId: id,
+      }),
+    ).toEqual([]);
+    expect(
+      valid(CorrectLitigationRefundInput, { ...base, description: '' }),
+    ).toEqual([]);
+    expect(
+      valid(CorrectLitigationRefundInput, withoutDescription),
+    ).toEqual([]);
+  });
+
   it('takes correction identity from the URL and rejects extra JSON fields', () => {
     expect(valid(CorrectLitigationRefundInput, base)).toEqual([]);
     expect(

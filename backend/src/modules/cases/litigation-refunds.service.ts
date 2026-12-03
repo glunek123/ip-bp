@@ -863,8 +863,8 @@ export class LitigationRefundsService {
               (input as RegisterLitigationRefundInput).amount,
             ),
             description: (
-              input as RegisterLitigationRefundInput
-            ).description.trim(),
+              (input as RegisterLitigationRefundInput).description ?? ''
+            ).trim(),
             reason: (input as RegisterLitigationRefundInput).reason.trim(),
             // 只有显式传了状态才纳入指纹，避免历史请求重放口径变化。
             ...((input as RegisterLitigationRefundInput).status
@@ -952,7 +952,7 @@ export class LitigationRefundsService {
           itemId,
           party: registration.party,
           status: registration.status ?? current?.status ?? 'PENDING',
-          description: registration.description.trim(),
+          description: (registration.description ?? '').trim(),
           amount: normalizeRefundAmount(registration.amount),
           sourceType: source.type,
           sourceId: source.id,

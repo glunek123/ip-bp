@@ -71,7 +71,7 @@ export class RegisterLitigationRefundInput {
     },
   })
   amount!: string | null;
-  @IsString() @MaxLength(1000) @Matches(/\S/u) description!: string;
+  @IsOptional() @IsString() @MaxLength(1000) description?: string;
   @IsString() @MaxLength(1000) @Matches(/\S/u) reason!: string;
   @IsString()
   @MaxLength(128)

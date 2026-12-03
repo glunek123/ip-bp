@@ -257,5 +257,21 @@ it('keeps legacy missing amount unknown and confirms explicit zero without ficti
       items: [{ ...item, amount: '12.34' }],
     }).declaration,
   ).toBe('UNKNOWN');
+  expect(
+    planRefundInventoryDraft(complete, {
+      caseId: 'case-1',
+      expectedVersionId: 'version-1',
+      kind: 'RECORD',
+      items: [{ ...item, description: '' }],
+    }).items[0]?.description,
+  ).toBe('');
+  expect(() =>
+    planRefundInventoryDraft(complete, {
+      caseId: 'case-1',
+      expectedVersionId: 'version-1',
+      kind: 'RECORD',
+      items: [{ ...item, description: '退'.repeat(1001) }],
+    }),
+  ).toThrow('INVALID_REFUND_DESCRIPTION');
   expect(item.amount).toBe('800.00');
 });

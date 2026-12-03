@@ -510,6 +510,95 @@ describe('refund per-item amounts', () => {
     await wrapper.get('[aria-label="退费操作"]').setValue('RECORD');
     await wrapper.get('form').trigger('submit');
     expect(wrapper.emitted('draft')).toBeUndefined();
+    expect(wrapper.get('[role="alert"]').text()).toBe(
+      '法院退费不能选「转成本」，请换一个退费状态。',
+    );
+    wrapper.unmount();
+  });
+
+  it('allows optional empty or blank refund description and normalizes it to empty string', async () => {
+    const wrapper = mount(Form, { props: { source: refundSource } });
+    await wrapper.get('[aria-label="退费操作"]').setValue('RECORD');
+    const descInput = wrapper.get('input[aria-label="退费说明"]');
+    expect(descInput.attributes('placeholder')).toBe('退费说明（选填）');
+
+    await descInput.setValue('');
+    await wrapper.get('form').trigger('submit');
+    expect(wrapper.emitted('draft')?.at(-1)?.[0]).toMatchObject({
+      refund: { items: [{ description: '' }] },
+    });
+
+    await descInput.setValue('   ');
+    await wrapper.get('form').trigger('submit');
+    expect(wrapper.emitted('draft')?.at(-1)?.[0]).toMatchObject({
+      refund: { items: [{ description: '' }] },
+    });
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('rejects refund description longer than 1000 characters and clears error once fixed', async () => {
+    const wrapper = mount(Form, { props: { source: refundSource } });
+    await wrapper.get('[aria-label="退费操作"]').setValue('RECORD');
+    const descInput = wrapper.get('input[aria-label="退费说明"]');
+    await descInput.setValue('退'.repeat(1001));
+    await wrapper.get('form').trigger('submit');
+    expect(wrapper.emitted('draft')).toBeUndefined();
+    expect(wrapper.get('[role="alert"]').text()).toBe(
+      '退费说明太长了，最多 1000 个字。',
+    );
+
+    await descInput.setValue('一审诉讼费退费');
+    await wrapper.get('form').trigger('submit');
+    expect(wrapper.emitted('draft')).toHaveLength(1);
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('identifies which item fails validation when multiple refund items exist', async () => {
+    const wrapper = mount(Form, {
+      props: {
+        source: {
+          ...refundSource,
+          refund: {
+            ...refundSource.refund!,
+            items: [
+              ...refundSource.refund!.items,
+              {
+                itemId: 'two',
+                party: 'COURT',
+                status: 'PENDING',
+                description: '退'.repeat(1001),
+                amount: '5275',
+              },
+            ],
+          },
+        },
+      },
+    });
+    await wrapper.get('[aria-label="退费操作"]').setValue('RECORD');
+    await wrapper.get('form').trigger('submit');
+    expect(wrapper.emitted('draft')).toBeUndefined();
+    expect(wrapper.get('[role="alert"]').text()).toBe(
+      '第 2 笔退费说明太长了，最多 1000 个字。',
+    );
+    wrapper.unmount();
+  });
+
+  it('trims refund amount whitespace and treats blank amount as null', async () => {
+    const wrapper = mount(Form, { props: { source: refundSource } });
+    await wrapper.get('[aria-label="退费操作"]').setValue('RECORD');
+    await wrapper.get('input[aria-label="退费金额"]').setValue(' 5275 ');
+    await wrapper.get('form').trigger('submit');
+    expect(wrapper.emitted('draft')?.at(-1)?.[0]).toMatchObject({
+      refund: { items: [{ amount: '5275' }] },
+    });
+
+    await wrapper.get('input[aria-label="退费金额"]').setValue('   ');
+    await wrapper.get('form').trigger('submit');
+    expect(wrapper.emitted('draft')?.at(-1)?.[0]).toMatchObject({
+      refund: { items: [{ amount: null }] },
+    });
     wrapper.unmount();
   });
 });
