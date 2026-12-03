@@ -682,6 +682,11 @@ const context = {
       scopes: ['DEPARTMENT'],
     },
     {
+      action: 'AI_SETTINGS_MANAGE',
+      label: '配置大模型',
+      scopes: ['DEPARTMENT'],
+    },
+    {
       action: 'TEAM_READ',
       label: '查看团队',
       scopes: ['SELF', 'TEAM', 'DEPARTMENT'],
@@ -921,6 +926,7 @@ describe('organization API', () => {
       'LAWYER_PROFILE_MANAGE',
       'CASE_DELETE',
       'DELETION_AUDIT_READ',
+      'AI_SETTINGS_MANAGE',
       'TEAM_READ',
       'TEAM_MANAGE',
       'ROLE_READ',

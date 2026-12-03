@@ -146,7 +146,7 @@ export class AiSettingsService {
 
   private async assertCanManage(actor: ActorContext): Promise<void> {
     try {
-      await this.access.authorizeDepartmentAction(actor, 'user.manage');
+      await this.access.authorizeDepartmentAction(actor, 'ai.settings.manage');
     } catch (error) {
       if (error instanceof ForbiddenException) {
         throw new ForbiddenException({

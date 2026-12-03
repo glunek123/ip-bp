@@ -64,6 +64,7 @@ export type PermissionAction =
   | 'report.export'
   | 'case.delete'
   | 'deletion.audit.read'
+  | 'ai.settings.manage'
   | 'case.group.create'
   | 'case.group.dissolve'
   | 'case.external-entry.create'

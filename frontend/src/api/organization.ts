@@ -150,6 +150,7 @@ export const permissionActionValues = [
   'LAWYER_PROFILE_MANAGE',
   'CASE_DELETE',
   'DELETION_AUDIT_READ',
+  'AI_SETTINGS_MANAGE',
   'TEAM_READ',
   'TEAM_MANAGE',
   'ROLE_READ',
@@ -178,6 +179,7 @@ const catalogDepartmentOnlyActions = new Set<PermissionAction>([
   'LAWYER_PROFILE_MANAGE',
   'CASE_DELETE',
   'DELETION_AUDIT_READ',
+  'AI_SETTINGS_MANAGE',
 ]);
 const demoDepartmentActions = new Set<PermissionAction>([
   'EVIDENCE_READ',

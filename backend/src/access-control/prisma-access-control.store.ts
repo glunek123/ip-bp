@@ -133,6 +133,7 @@ const actionMap = {
   LAWYER_PROFILE_MANAGE: 'lawyer.profile.manage',
   CASE_DELETE: 'case.delete',
   DELETION_AUDIT_READ: 'deletion.audit.read',
+  AI_SETTINGS_MANAGE: 'ai.settings.manage',
   TEAM_READ: 'team.read',
   TEAM_MANAGE: 'team.manage',
   ROLE_READ: 'role.read',

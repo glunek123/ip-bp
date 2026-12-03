@@ -345,7 +345,12 @@ describe('OrganizationService management context', () => {
       assignTeamRoles: false,
       manageRoleTemplates: true,
     });
-    expect(result.permissionCatalog).toHaveLength(118);
+    expect(result.permissionCatalog).toHaveLength(119);
+    expect(result.permissionCatalog).toContainEqual({
+      action: 'AI_SETTINGS_MANAGE',
+      label: '配置大模型',
+      scopes: ['DEPARTMENT'],
+    });
     for (const action of [
       'LEAD_REVIEW_PROXY',
       'LEAD_EVIDENCE_CONFIRM_PROXY',

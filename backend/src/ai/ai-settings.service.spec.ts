@@ -30,23 +30,26 @@ describe('ai-secret.crypto & AiSettingsService', () => {
     expect(maskAiSecret('short')).toBe('****');
   });
 
-  it('throws 403 when actor lacks user.manage department permission', async () => {
+  it('throws 403 when actor lacks ai.settings.manage department permission', async () => {
     const config = new ConfigService<Environment>({
       AUTH_THROTTLE_SECRET: secret,
     });
     const aiConfig = new AiConfigService(config);
+    const authorizeDepartmentAction = jest
+      .fn()
+      .mockRejectedValue(new ForbiddenException('denied'));
     const service = new AiSettingsService(
       { aiProviderConfig: { findUnique: jest.fn() } } as never,
-      {
-        authorizeDepartmentAction: jest
-          .fn()
-          .mockRejectedValue(new ForbiddenException('denied')),
-      } as never,
+      { authorizeDepartmentAction } as never,
       aiConfig,
     );
 
     await expect(service.getSettings(adminActor)).rejects.toThrow(
       ForbiddenException,
+    );
+    expect(authorizeDepartmentAction).toHaveBeenCalledWith(
+      adminActor,
+      'ai.settings.manage',
     );
   });
 
