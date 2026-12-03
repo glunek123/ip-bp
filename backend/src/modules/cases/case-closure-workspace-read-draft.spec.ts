@@ -800,6 +800,7 @@ describe('owner-only closure workspace read', () => {
     );
     expect(feeSql).toContain('FROM fee_records fr');
     expect(feeSql).toContain('fee_cancellations');
+    expect(feeSql).toContain('paid_litigation_fee_state::text');
     expect(feeSql).toContain('ORDER BY t.priority ASC, t.at DESC LIMIT 1');
 
     f.feeRows.splice(0, 1, {

@@ -637,7 +637,7 @@ export class CaseClosureWorkspaceReadDraft {
               )
             HAVING COUNT(*) > 0
             UNION ALL
-            SELECT paid_litigation_fee_state AS state,
+            SELECT paid_litigation_fee_state::text AS state,
               paid_litigation_fee::numeric(16,2)::text AS amount,
               'SECOND_INSTANCE'::text AS source,
               NULL::int AS count,
@@ -647,7 +647,7 @@ export class CaseClosureWorkspaceReadDraft {
             WHERE case_id=${caseId}::uuid AND department_id=${actor.departmentId}::uuid
               AND paid_litigation_fee IS NOT NULL
             UNION ALL
-            SELECT paid_litigation_fee_state,
+            SELECT paid_litigation_fee_state::text,
               paid_litigation_fee::numeric(16,2)::text,
               'JUDGMENT'::text,
               NULL::int,
