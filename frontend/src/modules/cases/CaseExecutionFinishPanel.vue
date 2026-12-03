@@ -11,6 +11,7 @@ import {
 import { ElButton } from 'element-plus/es/components/button/index.mjs';
 import { todayShanghai, type CaseFile } from '../../api/cases';
 import { ApiError } from '../../api/http';
+import { notifyErrorMessage } from '../../app/error-feedback';
 
 type FinishInput = {
   expectedVersion: number;
@@ -209,6 +210,15 @@ const ready = computed(
     validText(reason.value) &&
     selected.value.length <= 10,
 );
+const submitBlockers = computed(() => {
+  const blockers: string[] = [];
+  if (!validDate(finishedAt.value))
+    blockers.push('执行日期（须为有效日期且不晚于今天）');
+  if (!validText(reason.value)) blockers.push('进展/结果说明（1 至 2000 字）');
+  if (selected.value.length > 10) blockers.push('附件最多选择 10 份');
+  if (uploading.value) blockers.push('文件上传中');
+  return blockers;
+});
 function isDenied(value: unknown) {
   return value instanceof ApiError && [401, 403].includes(value.status);
 }
@@ -462,6 +472,7 @@ async function submit() {
               ? failure.message
               : '执行更新保存未完成，请检查信息后重试。';
       }
+      notifyErrorMessage(error.value);
     } finally {
       submitting.value = false;
     }
@@ -517,6 +528,7 @@ async function submit() {
         emit('refresh');
       } else error.value = '执行结束登记未完成，请检查信息后重试。';
     }
+    notifyErrorMessage(error.value);
   } finally {
     // 上下文一旦变化，current(context) 为 false；若因此跳过重置，按钮会永远
     // 停在 loading，整张卡片点不动。这里无条件复位，旧上下文的重置无害。
@@ -711,6 +723,19 @@ async function download(file: CaseFile) {
           >
         </label>
       </fieldset>
+      <p
+        v-if="
+          editable &&
+          !submitting &&
+          !pending &&
+          !pendingCorrection &&
+          submitBlockers.length > 0
+        "
+        class="field-error"
+        data-test="execution-finish-submit-blockers"
+      >
+        请完善后再提交：{{ submitBlockers.join('、') }}
+      </p>
       <ElButton
         data-test="execution-finish-submit"
         type="primary"

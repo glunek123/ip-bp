@@ -326,8 +326,12 @@ button {
   border-color: var(--color-danger);
 }
 .field-error,
-.submit-error {
+.submit-error,
+:where([role='alert']) {
   color: var(--color-danger);
+}
+:where([role='alert']) {
+  font-weight: 500;
 }
 .field-error {
   margin: 7px 0 0;

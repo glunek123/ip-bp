@@ -7,7 +7,7 @@ import {
   type CaseDetail,
   type CaseSummary,
 } from '../../api/cases';
-import { ApiError } from '../../api/http';
+import { formatApiError, notifyActionError } from '../../app/error-feedback';
 import CaseComplaintMailingPanel from './CaseComplaintMailingPanel.vue';
 import { summarizeBatchCaseParties } from './case-complaint-batch-helpers';
 
@@ -83,10 +83,7 @@ async function loadAll(): Promise<void> {
         );
       } catch (reason) {
         if (controller.signal.aborted || generation !== loadGeneration) return;
-        const message =
-          reason instanceof ApiError && reason.message
-            ? reason.message
-            : '读取案件详情失败，请重试';
+        const message = formatApiError(reason, '读取案件详情失败，请重试');
         entries.value = entries.value.map((entry) =>
           entry.summary.id === summary.id
             ? { ...entry, loading: false, error: message }
@@ -137,10 +134,7 @@ async function reloadEntry(caseId: string): Promise<void> {
     );
   } catch (reason) {
     if (generation !== loadGeneration) return;
-    const message =
-      reason instanceof ApiError && reason.message
-        ? reason.message
-        : '刷新案件详情失败';
+    const message = notifyActionError(reason, '刷新案件详情失败');
     entries.value = entries.value.map((entry) =>
       entry.summary.id === caseId
         ? { ...entry, loading: false, error: message }

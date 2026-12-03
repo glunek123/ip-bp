@@ -2,6 +2,10 @@ import { createApp } from 'vue';
 import App from './app/App.vue';
 import { router } from './app/router';
 import { pinia } from './app/pinia';
+import {
+  clearGlobalError,
+  installGlobalErrorHandlers,
+} from './app/error-feedback';
 import { onUnauthorized } from './api/http';
 import { useAuthStore } from './stores/auth';
 import 'element-plus/es/components/button/style/css';
@@ -9,6 +13,7 @@ import 'element-plus/es/components/checkbox/style/css';
 import 'element-plus/es/components/date-picker/style/css';
 import 'element-plus/es/components/dialog/style/css';
 import 'element-plus/es/components/dropdown/style/css';
+import 'element-plus/es/components/message/style/css';
 import 'element-plus/es/components/popper/style/css';
 import 'element-plus/es/components/tooltip/style/css';
 import 'element-plus/es/components/drawer/style/css';
@@ -28,4 +33,10 @@ onUnauthorized(() => {
   }
 });
 
-createApp(App).use(pinia).use(router).mount('#app');
+router.afterEach(() => {
+  clearGlobalError();
+});
+
+const app = createApp(App);
+installGlobalErrorHandlers(app);
+app.use(pinia).use(router).mount('#app');

@@ -22,6 +22,7 @@ import {
   type OwnerMaterial,
 } from '../../api/materials';
 import { useAuthStore } from '../../stores/auth';
+import { notifyErrorMessage } from '../../app/error-feedback';
 import { notifyWorkflowChanged } from '../../app/workflow-events';
 
 const props = defineProps<{
@@ -107,6 +108,21 @@ const readyToReview = computed(
     !confirmationPostSucceeded.value &&
     unknownRequest.value === null,
 );
+const submitBlockers = computed(() => {
+  const blockers: string[] = [];
+  if (selectedVersionId.value.length === 0) blockers.push('起诉状版本');
+  if (amountState.value === 'KNOWN') {
+    if (!/^(0|[1-9]\d{0,13})(\.\d{1,2})?$/u.test(amount.value.trim()))
+      blockers.push('标的额（万元）格式有误');
+  } else if (
+    pendingReason.value.trim().length < 1 ||
+    pendingReason.value.trim().length > 500
+  ) {
+    blockers.push('暂定原因（1 至 500 字）');
+  }
+  if (!noteValid.value) blockers.push('修改说明不超过 500 字');
+  return blockers;
+});
 
 function uniqueVersions(materials: OwnerMaterial[]): ComplaintVersion[] {
   const byVersion = new Map<string, ComplaintVersion>();
@@ -388,6 +404,7 @@ async function sendConfirmation(
           : '案件阶段、版本或权限已变化，请刷新案件核对最新状态。';
       emit('refresh');
     }
+    notifyErrorMessage(confirmationError.value);
   } finally {
     if (isCurrent()) confirmationSubmitting.value = false;
   }
@@ -546,6 +563,18 @@ onBeforeUnmount(() => {
         </details>
         <p v-if="confirmationError" role="alert" class="submit-error">
           {{ confirmationError }}
+        </p>
+        <p
+          v-if="
+            !confirmationSubmitting &&
+            unknownRequest === null &&
+            !versionsLoading &&
+            submitBlockers.length > 0
+          "
+          class="field-error"
+          data-test="confirmation-submit-blockers"
+        >
+          请完善后再提交：{{ submitBlockers.join('、') }}
         </p>
         <ElButton
           v-if="unknownRequest"

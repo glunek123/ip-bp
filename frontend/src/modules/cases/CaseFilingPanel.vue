@@ -26,6 +26,7 @@ import {
   downloadMaterialVersion,
   uploadMaterialFile,
 } from '../../api/materials';
+import { notifyErrorMessage } from '../../app/error-feedback';
 import { notifyWorkflowChanged } from '../../app/workflow-events';
 
 const props = defineProps<{
@@ -295,6 +296,28 @@ const ready = computed(
     unknownRequest.value === null &&
     !submitting.value,
 );
+const submitBlockers = computed(() => {
+  const blockers: string[] = [];
+  if (courtsLoading.value) blockers.push('正在加载法院列表');
+  else if (courtsError.value) blockers.push('法院列表加载失败');
+  else if (courts.value.length === 0 || courtId.value === '')
+    blockers.push('立案法院');
+  if (!isBusinessDate(submittedAt.value) || submittedAt.value > todayShanghai())
+    blockers.push('提交立案日期（须为有效日期且不晚于今天）');
+  if (
+    claimAmount.value !== '' &&
+    !/^(0|[1-9]\d{0,13})(\.\d{1,2})?$/u.test(claimAmount.value)
+  )
+    blockers.push('标的额格式（最多两位小数）');
+  if (evidenceFiles.value.length === 0 && sourceVersionIds.value.length === 0)
+    blockers.push('证据材料（至少 1 份）');
+  if (screenshotFiles.value.length === 0)
+    blockers.push('立案截图（至少 1 份）');
+  if (mediationNo.value.trim().length > 100)
+    blockers.push('诉调号不超过 100 字');
+  if (uploading.value !== null) blockers.push('文件上传中');
+  return blockers;
+});
 function isBusinessDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/u.test(value)) return false;
   const parsed = new Date(`${value}T00:00:00.000Z`);
@@ -488,6 +511,7 @@ async function submit() {
         requestKey = '';
       }
     }
+    notifyErrorMessage(error.value);
   } finally {
     if (isCurrent(context)) submitting.value = false;
   }
@@ -709,6 +733,18 @@ async function download(file: CaseFile) {
         class="field-help"
       >
         证据材料与立案截图为必填项，请上传后再提交。
+      </p>
+      <p
+        v-if="
+          !locked &&
+          !submitting &&
+          unknownRequest === null &&
+          submitBlockers.length > 0
+        "
+        class="field-error"
+        data-test="filing-submit-blockers"
+      >
+        请完善后再提交：{{ submitBlockers.join('、') }}
       </p>
       <template v-if="unknownRequest === null">
         <ElButton

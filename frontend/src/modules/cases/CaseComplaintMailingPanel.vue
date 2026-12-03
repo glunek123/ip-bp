@@ -19,6 +19,7 @@ import { ApiError } from '../../api/http';
 import { downloadMaterialVersion } from '../../api/materials';
 import { useMaterialRemoval } from './use-material-removal';
 import { useAuthStore } from '../../stores/auth';
+import { notifyErrorMessage } from '../../app/error-feedback';
 import { notifyWorkflowChanged } from '../../app/workflow-events';
 
 const props = defineProps<{
@@ -109,6 +110,13 @@ const ready = computed(
     businessDate(mailedAt.value) &&
     mailedAt.value <= todayShanghai(),
 );
+const submitBlockers = computed(() => {
+  const blockers: string[] = [];
+  if (!businessDate(mailedAt.value) || mailedAt.value > todayShanghai())
+    blockers.push('邮寄日期（须为有效日期且不晚于今天）');
+  if (remark.value.length > 1000) blockers.push('备注不超过 1000 字');
+  return blockers;
+});
 function businessDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/u.test(value)) return false;
   const parsed = new Date(`${value}T00:00:00.000Z`);
@@ -211,6 +219,7 @@ async function submit() {
     )
       error.value = '提交结果暂时未知；已保留原请求，可安全重试或刷新核实。';
     else error.value = '邮寄登记未能完成，请检查信息后重试。';
+    notifyErrorMessage(error.value);
   } finally {
     if (isCurrent(context)) submitting.value = false;
   }
@@ -295,6 +304,18 @@ async function download(file: CaseFile) {
           />
         </label>
         <p v-if="error" role="alert" class="submit-error">{{ error }}</p>
+        <p
+          v-if="
+            !locked &&
+            !submitting &&
+            unknownRequest === null &&
+            submitBlockers.length > 0
+          "
+          class="field-error"
+          data-test="mailing-submit-blockers"
+        >
+          请完善后再提交：{{ submitBlockers.join('、') }}
+        </p>
         <ElButton
           v-if="unknownRequest"
           type="primary"

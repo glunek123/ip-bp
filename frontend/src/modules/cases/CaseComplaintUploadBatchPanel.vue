@@ -10,7 +10,7 @@ import {
   type ComplaintBatchParsedFile,
   type ComplaintBatchParseResponse,
 } from '../../api/case-complaint-batch-upload';
-import { ApiError } from '../../api/http';
+import { notifyActionError } from '../../app/error-feedback';
 import { notifyWorkflowChanged } from '../../app/workflow-events';
 
 const props = defineProps<{
@@ -161,12 +161,6 @@ function formatBytes(size: number): string {
   return `${(size / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function errorText(error: unknown, fallback: string): string {
-  if (error instanceof ApiError && error.message) return error.message;
-  if (error instanceof Error && error.message) return error.message;
-  return fallback;
-}
-
 async function handleZipSelected(event: globalThis.Event): Promise<void> {
   const input = event.target as globalThis.HTMLInputElement;
   const file = input.files?.[0] ?? null;
@@ -194,7 +188,7 @@ async function runParse(file: globalThis.File): Promise<void> {
     assignments.value = nextAssignments;
   } catch (error) {
     if (revision !== parseRevision) return;
-    parseError.value = errorText(
+    parseError.value = notifyActionError(
       error,
       '解析压缩包失败，请确认文件为有效 ZIP 压缩包。',
     );
@@ -259,6 +253,29 @@ const canCommit = computed(() => {
   });
 });
 
+const submitBlockers = computed(() => {
+  if (!parseResult.value) return [];
+  if (pendingEntries.value.length === 0) {
+    return ['请先将至少 1 份诉状文件归入待提交案件'];
+  }
+  const invalidCases: string[] = [];
+  for (const entry of pendingEntries.value) {
+    const cfg = caseConfigs.value[entry.candidate.id];
+    const okDate = cfg && /^\d{4}-\d{2}-\d{2}$/u.test(cfg.submittedOn);
+    const okAmount =
+      cfg &&
+      (cfg.amountState === 'KNOWN'
+        ? /^(0|[1-9]\d{0,13})(\.\d{1,2})?$/u.test(cfg.amount.trim())
+        : cfg.pendingReason.trim().length >= 1);
+    if (!okDate || !okAmount) {
+      invalidCases.push(
+        `${entry.candidate.businessNo}（缺少有效日期/标的额/暂定原因）`,
+      );
+    }
+  }
+  return invalidCases;
+});
+
 async function submitBatch(): Promise<void> {
   if (!canCommit.value || !selectedFile.value) return;
   committing.value = true;
@@ -296,7 +313,7 @@ async function submitBatch(): Promise<void> {
       emit('changed');
     }
   } catch (error) {
-    commitError.value = errorText(error, '批量提交诉状失败，请重试。');
+    commitError.value = notifyActionError(error, '批量提交诉状失败，请重试。');
   } finally {
     committing.value = false;
   }
@@ -631,6 +648,14 @@ function cancelBatchUpload(): void {
 
       <p v-if="commitError" role="alert" class="submit-error">
         {{ commitError }}
+      </p>
+
+      <p
+        v-if="!committing && !parsing && submitBlockers.length > 0"
+        class="field-error"
+        data-test="complaint-batch-upload-blockers"
+      >
+        请完善后再提交：{{ submitBlockers.join('、') }}
       </p>
 
       <div class="operation-bar">

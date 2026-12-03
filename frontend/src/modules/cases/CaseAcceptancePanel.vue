@@ -25,6 +25,7 @@ import {
   type RegisterCaseAcceptanceInput,
 } from '../../api/cases';
 import { ApiError } from '../../api/http';
+import { notifyErrorMessage } from '../../app/error-feedback';
 import {
   deleteCaseMaterial,
   downloadMaterialVersion,
@@ -399,6 +400,40 @@ const ready = computed(
     unknownRequest.value === null &&
     !submitting.value,
 );
+const submitBlockers = computed(() => {
+  const blockers: string[] = [];
+  if (
+    !validBusinessDate(acceptedAt.value) ||
+    acceptedAt.value > todayShanghai()
+  )
+    blockers.push('立案受理日期（须为有效日期且不晚于今天）');
+  else if (acceptedAt.value < minimumAcceptedAt.value)
+    blockers.push(`立案受理日期不得早于 ${minimumAcceptedAt.value}`);
+  if (
+    props.item.filingSubmission === null &&
+    props.item.origin?.kind !== 'EXTERNAL_ENTRY'
+  )
+    blockers.push('缺少前置提交立案记录');
+  if (
+    courtCaseNo.value.trim().length < 1 ||
+    courtCaseNo.value.trim().length > 100
+  )
+    blockers.push('法院案号（1 至 100 字）');
+  if (
+    hearingAt.value &&
+    (!validBusinessDate(hearingAt.value) || hearingAt.value < acceptedAt.value)
+  )
+    blockers.push('开庭日期不能早于立案受理日期');
+  if (hearingPlace.value.trim().length > 500)
+    blockers.push('开庭地点不超过 500 字');
+  if (judgeName.value.trim().length > 200)
+    blockers.push('承办法官不超过 200 字');
+  if (courtDisclosureText.value.trim().length > 2000)
+    blockers.push('披露数据不超过 2000 字');
+  if (uploading.value !== null || disclosureUploading.value)
+    blockers.push('文件上传中');
+  return blockers;
+});
 function makeKey(): string {
   return typeof globalThis.crypto?.randomUUID === 'function'
     ? globalThis.crypto.randomUUID()
@@ -485,6 +520,7 @@ async function register(input: RegisterCaseAcceptanceInput): Promise<void> {
   } catch (reason) {
     if (!isCurrent(context)) return;
     error.value = failureMessage(reason);
+    notifyErrorMessage(error.value);
     if (error.value.startsWith('登记结果暂时未知'))
       unknownRequest.value = input;
     else if (
@@ -1076,6 +1112,19 @@ async function download(file: CaseFile): Promise<void> {
         </p>
       </section>
     </div>
+    <p
+      v-if="
+        canRegister &&
+        !submitting &&
+        !draftBusy &&
+        unknownRequest === null &&
+        submitBlockers.length > 0
+      "
+      class="field-error"
+      data-test="acceptance-submit-blockers"
+    >
+      请完善后再提交：{{ submitBlockers.join('、') }}
+    </p>
     <div v-if="canRegister" class="operation-bar acceptance-actions">
       <ElButton
         data-test="acceptance-save"
