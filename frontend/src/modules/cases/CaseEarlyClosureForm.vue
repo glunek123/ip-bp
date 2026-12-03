@@ -16,9 +16,13 @@ export type EarlyClosureDraft = {
   paymentRecords: ClosurePaymentRecord[];
 };
 
-const props = withDefaults(defineProps<{ disabled?: boolean }>(), {
-  disabled: false,
-});
+const props = withDefaults(
+  defineProps<{ disabled?: boolean; caseId?: string }>(),
+  {
+    disabled: false,
+    caseId: '',
+  },
+);
 const emit = defineEmits<{
   submit: [draft: EarlyClosureDraft];
   'document-selected': [file: globalThis.File];
@@ -175,6 +179,8 @@ function submit() {
       :payment-type="paymentType"
       :records="paymentRecords"
       :disabled="disabled"
+      :case-id="caseId"
+      :context-key="caseId"
       @update:payment-type="paymentType = $event"
       @update:records="paymentRecords = $event"
       @receipt-selected="

@@ -1,6 +1,10 @@
 import { getJson, postFormData, type RequestOptions } from './http';
 
-export type CaseAiSceneKey = 'CASE_HEARING_SUMMONS';
+export type CaseAiSceneKey =
+  | 'CASE_HEARING_SUMMONS'
+  | 'CASE_ACCEPTANCE_NOTICE'
+  | 'CASE_PAYMENT_RECEIPT'
+  | 'CASE_JUDGMENT_DOCUMENT';
 export type CaseAiAudience = 'internal' | 'lawyer';
 
 export type AiFieldCandidate = {
@@ -86,6 +90,20 @@ function parseMismatch(raw: unknown): AiCaseMismatch | null {
   };
 }
 
+const SUPPORTED_SCENES: readonly CaseAiSceneKey[] = [
+  'CASE_HEARING_SUMMONS',
+  'CASE_ACCEPTANCE_NOTICE',
+  'CASE_PAYMENT_RECEIPT',
+  'CASE_JUDGMENT_DOCUMENT',
+];
+
+function isSupportedScene(value: unknown): value is CaseAiSceneKey {
+  return (
+    typeof value === 'string' &&
+    (SUPPORTED_SCENES as readonly string[]).includes(value)
+  );
+}
+
 const statusCache = new Map<CaseAiAudience, Promise<CaseAiStatus>>();
 
 export function resetCaseAiExtractionStatusCache(): void {
@@ -114,10 +132,8 @@ export function getCaseAiExtractionStatus(
             ? raw.maxPages
             : 8,
         supportedScenes: Array.isArray(raw.supportedScenes)
-          ? raw.supportedScenes.filter(
-              (item): item is CaseAiSceneKey => item === 'CASE_HEARING_SUMMONS',
-            )
-          : ['CASE_HEARING_SUMMONS'],
+          ? raw.supportedScenes.filter(isSupportedScene)
+          : [...SUPPORTED_SCENES],
       };
     })
     .catch((err) => {
@@ -175,7 +191,7 @@ export async function extractCaseDocument(
 
   return {
     logId: raw.logId,
-    scene: raw.scene,
+    scene: input.scene,
     fields,
     caseMismatches,
     hasCaseNoMismatch: raw.hasCaseNoMismatch === true,

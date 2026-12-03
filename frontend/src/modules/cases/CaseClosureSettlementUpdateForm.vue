@@ -762,6 +762,8 @@ function submit() {
         :records="records"
         :saved="savedPayments"
         :show-type="false"
+        :case-id="caseId"
+        :context-key="caseId"
         @update:records="records = $event"
       >
         <template #saved-action="{ record }">

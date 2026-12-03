@@ -402,6 +402,7 @@ async function submit(draft: EarlyClosureDraft, retry = false) {
   <section aria-label="提前结案办理">
     <CaseEarlyClosureForm
       :key="JSON.stringify([actorKey, caseId])"
+      :case-id="caseId"
       :disabled="locked"
       @submit="submit"
     />

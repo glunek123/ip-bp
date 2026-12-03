@@ -117,6 +117,12 @@ const hearingAiTrigger = ref<InstanceType<typeof AiExtractTrigger> | null>(
 const hearingAiResult = ref<CaseAiExtractionResult | null>(null);
 const hearingAiLoading = ref(false);
 const hearingAiFilledKeys = ref<Set<string>>(new Set());
+const acceptanceAiTrigger = ref<InstanceType<typeof AiExtractTrigger> | null>(
+  null,
+);
+const acceptanceAiResult = ref<CaseAiExtractionResult | null>(null);
+const acceptanceAiLoading = ref(false);
+const acceptanceAiFilledKeys = ref<Set<string>>(new Set());
 const draftBusy = computed(() => draftLoading.value || draftSaving.value);
 const audience = computed(() => (props.lawyer ? 'lawyer' : 'internal'));
 const unknownRequest = ref<RegisterCaseAcceptanceInput | null>(null);
@@ -178,6 +184,9 @@ function clearContext(): void {
   hearingAiResult.value = null;
   hearingAiLoading.value = false;
   hearingAiFilledKeys.value = new Set();
+  acceptanceAiResult.value = null;
+  acceptanceAiLoading.value = false;
+  acceptanceAiFilledKeys.value = new Set();
   unknownRequest.value = null;
   requestFingerprint = '';
   requestKey = '';
@@ -278,6 +287,46 @@ function clearHearingAiHighlight(key: string): void {
   const next = new Set(hearingAiFilledKeys.value);
   next.delete(key);
   hearingAiFilledKeys.value = next;
+}
+function onAcceptanceAiResult(result: CaseAiExtractionResult): void {
+  acceptanceAiResult.value = result;
+  error.value = '';
+  success.value = '';
+}
+function applyAcceptanceAiFields(values: Record<string, string>): void {
+  const next = new Set(acceptanceAiFilledKeys.value);
+  if (typeof values.courtCaseNo === 'string') {
+    courtCaseNo.value = values.courtCaseNo;
+    next.add('courtCaseNo');
+  }
+  if (typeof values.acceptedAt === 'string') {
+    acceptedAt.value = values.acceptedAt;
+    next.add('acceptedAt');
+  }
+  if (typeof values.paymentDueAt === 'string') {
+    paymentDueAt.value = values.paymentDueAt;
+    next.add('paymentDueAt');
+  }
+  if (typeof values.judgeName === 'string') {
+    judgeName.value = values.judgeName;
+    next.add('judgeName');
+  }
+  if (typeof values.hearingAt === 'string') {
+    hearingAt.value = values.hearingAt;
+    next.add('hearingAt');
+  }
+  if (typeof values.hearingPlace === 'string') {
+    hearingPlace.value = values.hearingPlace;
+    next.add('hearingPlace');
+  }
+  acceptanceAiFilledKeys.value = next;
+  acceptanceAiResult.value = null;
+}
+function clearAcceptanceAiHighlight(key: string): void {
+  if (!acceptanceAiFilledKeys.value.has(key)) return;
+  const next = new Set(acceptanceAiFilledKeys.value);
+  next.delete(key);
+  acceptanceAiFilledKeys.value = next;
 }
 const canAdvanceHearingNow = computed(() => {
   if (
@@ -951,6 +1000,36 @@ async function download(file: CaseFile): Promise<void> {
     </template>
 
     <form v-if="canRegister" class="form-stack" @submit.prevent="submit">
+      <div class="acceptance-hearing-ai">
+        <AiExtractTrigger
+          ref="acceptanceAiTrigger"
+          :case-id="item.id"
+          scene="CASE_ACCEPTANCE_NOTICE"
+          :audience="lawyer ? 'lawyer' : 'internal'"
+          :context-key="contextKey"
+          :disabled="unknownRequest !== null || submitting || draftBusy"
+          button-label="AI 识别立案受理通知书"
+          @result="onAcceptanceAiResult"
+          @loading-change="acceptanceAiLoading = $event"
+        />
+        <AiCandidateConfirm
+          v-if="acceptanceAiResult"
+          :result="acceptanceAiResult"
+          :current-values="{
+            courtCaseNo,
+            acceptedAt,
+            paymentDueAt,
+            judgeName,
+            hearingAt,
+            hearingPlace,
+          }"
+          :disabled="unknownRequest !== null || submitting || draftBusy"
+          :hd-retrying="acceptanceAiLoading"
+          @apply="applyAcceptanceAiFields"
+          @retry-hd="acceptanceAiTrigger?.retryHd()"
+          @close="acceptanceAiResult = null"
+        />
+      </div>
       <label>
         <span>立案受理日期 <span class="required-mark">*</span></span>
         <input
@@ -960,8 +1039,12 @@ async function download(file: CaseFile): Promise<void> {
           required
           :min="minimumAcceptedAt"
           :max="todayShanghai()"
+          :class="{
+            'ai-filled-input': acceptanceAiFilledKeys.has('acceptedAt'),
+          }"
           :disabled="unknownRequest !== null || submitting || draftBusy"
           @input="
+            clearAcceptanceAiHighlight('acceptedAt');
             error = '';
             success = '';
           "
@@ -971,7 +1054,11 @@ async function download(file: CaseFile): Promise<void> {
         >缴费截止日期<input
           v-model="paymentDueAt"
           type="date"
+          :class="{
+            'ai-filled-input': acceptanceAiFilledKeys.has('paymentDueAt'),
+          }"
           :disabled="submitting || draftBusy"
+          @input="clearAcceptanceAiHighlight('paymentDueAt')"
       /></label>
       <label>
         <span>法院案号 <span class="required-mark">*</span></span>
@@ -980,8 +1067,12 @@ async function download(file: CaseFile): Promise<void> {
           data-test="acceptance-court-case-no"
           maxlength="100"
           required
+          :class="{
+            'ai-filled-input': acceptanceAiFilledKeys.has('courtCaseNo'),
+          }"
           :disabled="unknownRequest !== null || submitting || draftBusy"
           @input="
+            clearAcceptanceAiHighlight('courtCaseNo');
             error = '';
             success = '';
           "
@@ -994,8 +1085,12 @@ async function download(file: CaseFile): Promise<void> {
           data-test="acceptance-hearing-at"
           type="date"
           :min="acceptedAt"
+          :class="{
+            'ai-filled-input': acceptanceAiFilledKeys.has('hearingAt'),
+          }"
           :disabled="unknownRequest !== null || submitting || draftBusy"
           @input="
+            clearAcceptanceAiHighlight('hearingAt');
             error = '';
             success = '';
           "
@@ -1010,8 +1105,12 @@ async function download(file: CaseFile): Promise<void> {
           v-model="hearingPlace"
           data-test="acceptance-hearing-place"
           maxlength="500"
+          :class="{
+            'ai-filled-input': acceptanceAiFilledKeys.has('hearingPlace'),
+          }"
           :disabled="unknownRequest !== null || submitting || draftBusy"
           @input="
+            clearAcceptanceAiHighlight('hearingPlace');
             error = '';
             success = '';
           "
@@ -1023,8 +1122,12 @@ async function download(file: CaseFile): Promise<void> {
           v-model="judgeName"
           data-test="acceptance-judge-name"
           maxlength="200"
+          :class="{
+            'ai-filled-input': acceptanceAiFilledKeys.has('judgeName'),
+          }"
           :disabled="unknownRequest !== null || submitting || draftBusy"
           @input="
+            clearAcceptanceAiHighlight('judgeName');
             error = '';
             success = '';
           "

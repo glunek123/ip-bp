@@ -83,6 +83,8 @@ export class OpenAiCompatibleVisionProvider implements VisionExtractionProvider 
         body: JSON.stringify({
           model: status.model,
           temperature: 0,
+          enable_thinking: status.enableThinking,
+          max_tokens: request.maxTokens ?? 700,
           response_format: { type: 'json_object' },
           messages: [
             { role: 'system', content: request.systemPrompt },

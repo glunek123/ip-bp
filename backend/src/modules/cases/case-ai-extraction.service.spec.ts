@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   HttpException,
   ServiceUnavailableException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ActorContext } from '../../access-control/actor-context';
@@ -32,6 +33,14 @@ function makeCaseDetail(overrides: Record<string, unknown> = {}) {
     stage: 'WAITING_HEARING',
     canScheduleHearing: true,
     canCorrectHearing: false,
+    canRegisterAcceptance: false,
+    canRegisterJudgment: false,
+    canCorrectJudgment: false,
+    canEarlyClose: false,
+    canRecordClosure: false,
+    canUpdateClosureSettlement: false,
+    canSupplementPaymentProof: false,
+    canCorrectClosure: false,
     courtCaseNo: '(2026)浙0102民初1234号',
     courtName: '杭州市上城区人民法院',
     acceptance: {
@@ -359,6 +368,252 @@ describe('CaseAiExtractionService', () => {
     ).rejects.toBeInstanceOf(HttpException);
     expect(cancelHarness.logCreate.mock.calls[0][0].data.status).toBe(
       'CANCELLED',
+    );
+  });
+
+  it('extracts CASE_ACCEPTANCE_NOTICE and checks early date against filingSubmission', async () => {
+    const harness = createHarness({
+      detail: {
+        stage: 'WAITING_FORMAL_ACCEPTANCE',
+        canScheduleHearing: false,
+        canRegisterAcceptance: true,
+        acceptance: null,
+        courtCaseNo: null,
+        filingSubmission: { submittedAt: '2026-11-15' },
+      },
+      provider: {
+        extract: jest.fn().mockResolvedValue({
+          model: 'qwen3.6-flash',
+          promptTokens: 100,
+          completionTokens: 40,
+          rawJsonText: JSON.stringify({
+            caseAnchors: {
+              docCaseNo: {
+                value: '(2026)浙0102民初6688号',
+                page: 1,
+                quote: '(2026)浙0102民初6688号',
+              },
+            },
+            fields: {
+              courtCaseNo: {
+                value: ' (2026) 浙0102民初6688号 ',
+                page: 1,
+                quote: '(2026)浙0102民初6688号',
+                note: null,
+              },
+              acceptedAt: {
+                value: '2026-11-10',
+                page: 1,
+                quote: '受理日期：2026年11月10日',
+                note: null,
+              },
+              paymentDueAt: {
+                value: '2026-11-25',
+                page: 1,
+                quote: '七日内缴纳，截止2026-11-25',
+                note: null,
+              },
+              judgeName: {
+                value: '周法官',
+                page: 1,
+                quote: '承办法官：周法官',
+                note: null,
+              },
+              hearingAt: { value: null, page: null, quote: null, note: null },
+              hearingPlace: {
+                value: null,
+                page: null,
+                quote: null,
+                note: null,
+              },
+            },
+          }),
+        }),
+      },
+    });
+
+    const result = await harness.service.extract(
+      actor,
+      '33333333-3333-4333-8333-333333333333',
+      {
+        scene: 'CASE_ACCEPTANCE_NOTICE',
+        files: [{ buffer: JPEG_BUFFER }],
+      },
+    );
+
+    expect(result.hasCaseNoMismatch).toBe(false);
+    expect(result.fields.find((f) => f.key === 'courtCaseNo')?.value).toBe(
+      '(2026)浙0102民初6688号',
+    );
+    expect(result.fields.find((f) => f.key === 'acceptedAt')?.note).toContain(
+      '早于前置阶段日期（2026-11-15）',
+    );
+  });
+
+  it('extracts single CASE_PAYMENT_RECEIPT and rejects multi-transaction screenshots with 422', async () => {
+    const singleHarness = createHarness({
+      detail: {
+        stage: 'EXECUTING',
+        canScheduleHearing: false,
+        canEarlyClose: true,
+      },
+      provider: {
+        extract: jest.fn().mockResolvedValue({
+          model: 'qwen3.6-flash',
+          promptTokens: 120,
+          completionTokens: 50,
+          rawJsonText: JSON.stringify({
+            transactionCount: 1,
+            caseAnchors: {},
+            fields: {
+              paymentDate: {
+                value: '2026-12-01',
+                page: 1,
+                quote: '交易日期 2026-12-01',
+                note: null,
+              },
+              amount: {
+                value: '¥15,800.5',
+                page: 1,
+                quote: 'RMB 15,800.50元',
+                note: null,
+              },
+              payer: {
+                value: '杭州某食品有限公司',
+                page: 1,
+                quote: '付款户名：杭州某食品有限公司',
+                note: null,
+              },
+              payee: {
+                value: '品维律所账户',
+                page: 1,
+                quote: '收款户名：品维律所账户',
+                note: null,
+              },
+            },
+          }),
+        }),
+      },
+    });
+
+    const single = await singleHarness.service.extract(
+      actor,
+      '33333333-3333-4333-8333-333333333333',
+      {
+        scene: 'CASE_PAYMENT_RECEIPT',
+        files: [{ buffer: JPEG_BUFFER }],
+      },
+    );
+    expect(single.fields.find((f) => f.key === 'amount')?.value).toBe(
+      '15800.50',
+    );
+
+    const multiHarness = createHarness({
+      detail: {
+        stage: 'WAITING_ARCHIVE',
+        canScheduleHearing: false,
+        canUpdateClosureSettlement: true,
+      },
+      provider: {
+        extract: jest.fn().mockResolvedValue({
+          model: 'qwen3.6-flash',
+          promptTokens: 120,
+          completionTokens: 30,
+          rawJsonText: JSON.stringify({ transactionCount: 3, fields: {} }),
+        }),
+      },
+    });
+
+    await expect(
+      multiHarness.service.extract(
+        actor,
+        '33333333-3333-4333-8333-333333333333',
+        {
+          scene: 'CASE_PAYMENT_RECEIPT',
+          files: [{ buffer: JPEG_BUFFER }],
+        },
+      ),
+    ).rejects.toBeInstanceOf(UnprocessableEntityException);
+    expect(multiHarness.logCreate.mock.calls[0][0].data.errorCode).toBe(
+      'AI_MULTI_TRANSACTION_UNSUPPORTED',
+    );
+  });
+
+  it('extracts CASE_JUDGMENT_DOCUMENT and keeps judgmentDocumentDate readonlyReference', async () => {
+    const harness = createHarness({
+      detail: {
+        stage: 'WAITING_JUDGMENT',
+        canScheduleHearing: false,
+        canRegisterJudgment: true,
+      },
+      provider: {
+        extract: jest.fn().mockResolvedValue({
+          model: 'qwen3.6-flash',
+          promptTokens: 300,
+          completionTokens: 90,
+          rawJsonText: JSON.stringify({
+            caseAnchors: {
+              docCaseNo: {
+                value: '(2026)浙0102民初1234号',
+                page: 1,
+                quote: '(2026)浙0102民初1234号',
+              },
+            },
+            fields: {
+              judgmentAmount: {
+                value: '30000',
+                page: 2,
+                quote: '赔偿原告经济损失30000元',
+                note: null,
+              },
+              paidLitigationFee: {
+                value: '1000',
+                page: 2,
+                quote: '原告已预交案件受理费1000元',
+                note: null,
+              },
+              courtRefundAmount: {
+                value: '500',
+                page: 2,
+                quote: '减半收取退还原告500元',
+                note: null,
+              },
+              defendantRefundAmount: {
+                value: '500',
+                page: 2,
+                quote: '其余500元由被告负担',
+                note: null,
+              },
+              judgmentDocumentDate: {
+                value: '2026-12-01',
+                page: 2,
+                quote: '二〇二六年十二月一日',
+                note: null,
+              },
+            },
+          }),
+        }),
+      },
+    });
+
+    const result = await harness.service.extract(
+      actor,
+      '33333333-3333-4333-8333-333333333333',
+      {
+        scene: 'CASE_JUDGMENT_DOCUMENT',
+        pageNumbers: [1, 2],
+        files: [{ buffer: JPEG_BUFFER }, { buffer: JPEG_BUFFER }],
+      },
+    );
+
+    const docDate = result.fields.find((f) => f.key === 'judgmentDocumentDate');
+    expect(docDate?.readonlyReference).toBe(true);
+    expect(docDate?.value).toBe('2026-12-01');
+    expect(result.fields.find((f) => f.key === 'judgmentAmount')?.value).toBe(
+      '30000.00',
+    );
+    expect(harness.logCreate.mock.calls[0][0].data.extractedKeys).not.toContain(
+      'judgmentDocumentDate',
     );
   });
 });

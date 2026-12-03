@@ -5,6 +5,7 @@ import type { Environment } from '../common/environment';
 export type AiConfigStatus = Readonly<{
   enabled: boolean;
   reason?: 'DISABLED' | 'MISCONFIGURED';
+  enableThinking: boolean;
   maxPages: number;
   timeoutMs: number;
   rateLimitPerMin: number;
@@ -80,6 +81,9 @@ export class AiConfigService implements OnModuleInit {
       1,
       30,
     );
+    const enableThinking =
+      this.config.get<string>('AI_ENABLE_THINKING')?.trim().toLowerCase() ===
+      'true';
 
     const enabledFlag =
       this.config.get<string>('AI_EXTRACTION_ENABLED')?.trim().toLowerCase() ===
@@ -88,6 +92,7 @@ export class AiConfigService implements OnModuleInit {
       return {
         enabled: false,
         reason: 'DISABLED',
+        enableThinking,
         maxPages,
         timeoutMs,
         rateLimitPerMin,
@@ -103,6 +108,7 @@ export class AiConfigService implements OnModuleInit {
       return {
         enabled: false,
         reason: 'MISCONFIGURED',
+        enableThinking,
         maxPages,
         timeoutMs,
         rateLimitPerMin,
@@ -112,6 +118,7 @@ export class AiConfigService implements OnModuleInit {
 
     return {
       enabled: true,
+      enableThinking,
       maxPages,
       timeoutMs,
       rateLimitPerMin,

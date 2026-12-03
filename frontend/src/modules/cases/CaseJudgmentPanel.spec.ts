@@ -22,6 +22,28 @@ vi.mock('../../api/materials', async (importOriginal) => ({
   uploadMaterialFile: api.uploadMaterialFile,
   downloadMaterialVersion: api.downloadMaterialVersion,
 }));
+const aiApi = vi.hoisted(() => ({
+  getCaseAiExtractionStatus: vi.fn(async () => ({
+    enabled: true,
+    maxPages: 8,
+    supportedScenes: ['CASE_JUDGMENT_DOCUMENT' as const],
+  })),
+  extractCaseDocument: vi.fn(),
+}));
+vi.mock('../../api/case-ai-extraction', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../api/case-ai-extraction')>()),
+  getCaseAiExtractionStatus: aiApi.getCaseAiExtractionStatus,
+  extractCaseDocument: aiApi.extractCaseDocument,
+}));
+vi.mock('../../components/ai/pdf-to-images', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../../components/ai/pdf-to-images')
+  >()),
+  compressImageToJpeg: vi.fn(async (file: File, page: number) => ({
+    page,
+    file,
+  })),
+}));
 
 const file = {
   materialId: '70000000-0000-4000-8000-000000000001',
@@ -842,5 +864,84 @@ describe('case judgment panel', () => {
     expect(
       wrapper.get('[data-test="judgment-submit"]').attributes('disabled'),
     ).toBeUndefined();
+  });
+
+  it('applies AI judgmentAmount and paidLitigationFee while keeping judgmentDocumentDate readonly and leaving judgmentReceivedAt blank', async () => {
+    aiApi.extractCaseDocument.mockResolvedValueOnce({
+      logId: 'log-jdg-1',
+      scene: 'CASE_JUDGMENT_DOCUMENT',
+      hasCaseNoMismatch: false,
+      caseMismatches: [],
+      warnings: [],
+      durationMs: 1100,
+      fields: [
+        {
+          key: 'judgmentAmount',
+          label: '判决金额（元）',
+          value: '30000.00',
+          sourcePage: 2,
+          sourceQuote: '赔偿原告经济损失30000元',
+          note: null,
+        },
+        {
+          key: 'paidLitigationFee',
+          label: '实缴诉讼费（元）',
+          value: '1000.00',
+          sourcePage: 2,
+          sourceQuote: '原告已预交1000元',
+          note: null,
+        },
+        {
+          key: 'courtRefundAmount',
+          label: '法院应退诉讼费（元）',
+          value: '500.00',
+          sourcePage: 2,
+          sourceQuote: '退还原告500元',
+          note: null,
+        },
+        {
+          key: 'judgmentDocumentDate',
+          label: '文书落款日期（仅参考）',
+          value: '2026-10-01',
+          sourcePage: 2,
+          sourceQuote: '二〇二六年十月一日',
+          note: '落款日不等于「收到判决日期」',
+          readonlyReference: true,
+        },
+      ],
+    });
+
+    const wrapper = mountPanel();
+    await flushPromises();
+    const fileInput = wrapper.get('[data-test="ai-file-input"]');
+    const img = new File(['abc'], 'judgment.jpg', { type: 'image/jpeg' });
+    Object.defineProperty(fileInput.element, 'files', {
+      value: [img],
+      configurable: true,
+    });
+    await fileInput.trigger('change');
+    await flushPromises();
+
+    expect(
+      (
+        wrapper.get('[data-test="ai-candidate-checkbox-judgmentDocumentDate"]')
+          .element as HTMLInputElement
+      ).disabled,
+    ).toBe(true);
+    await wrapper.get('[data-test="ai-apply-selected"]').trigger('click');
+
+    expect(api.registerCaseJudgment).not.toHaveBeenCalled();
+    expect(
+      (wrapper.get('[data-test="judgment-amount"]').element as HTMLInputElement)
+        .value,
+    ).toBe('30000.00');
+    expect(
+      (wrapper.get('[data-test="paid-fee-amount"]').element as HTMLInputElement)
+        .value,
+    ).toBe('1000.00');
+    expect(
+      (wrapper.get('[data-test="judgment-date"]').element as HTMLInputElement)
+        .value,
+    ).toBe('');
   });
 });

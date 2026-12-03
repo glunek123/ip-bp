@@ -5,6 +5,12 @@ import {
   ElOption,
   ElSelect,
 } from 'element-plus/es/components/select/index.mjs';
+import type {
+  CaseAiAudience,
+  CaseAiExtractionResult,
+} from '../../api/case-ai-extraction';
+import AiCandidateConfirm from '../../components/ai/AiCandidateConfirm.vue';
+import AiExtractTrigger from '../../components/ai/AiExtractTrigger.vue';
 
 export type ClosurePaymentType = 'ONE_TIME' | 'INSTALLMENTS';
 export type ClosurePaymentRecord = {
@@ -32,8 +38,18 @@ const props = withDefaults(
     saved?: ClosureSavedPayment[];
     showType?: boolean;
     disabled?: boolean;
+    caseId?: string;
+    audience?: CaseAiAudience;
+    contextKey?: string;
   }>(),
-  { saved: () => [], showType: true, disabled: false },
+  {
+    saved: () => [],
+    showType: true,
+    disabled: false,
+    caseId: '',
+    audience: 'internal',
+    contextKey: '',
+  },
 );
 
 const emit = defineEmits<{
@@ -43,9 +59,119 @@ const emit = defineEmits<{
 }>();
 
 const switchError = ref('');
+const paymentAiTrigger = ref<InstanceType<typeof AiExtractTrigger> | null>(
+  null,
+);
+const paymentAiResult = ref<CaseAiExtractionResult | null>(null);
+const paymentAiLoading = ref(false);
 const rows = computed(() => props.records);
 const savedRows = computed(() => props.saved ?? []);
 const totalRows = computed(() => rows.value.length + savedRows.value.length);
+
+function isBlankRecord(record: ClosurePaymentRecord): boolean {
+  return (
+    !record.paymentDate.trim() &&
+    !record.amount.trim() &&
+    !record.payer.trim() &&
+    !record.payee.trim()
+  );
+}
+
+const currentAiTargetValues = computed<Record<string, string>>(() => {
+  const blank = rows.value.find(isBlankRecord);
+  if (blank) {
+    return { paymentDate: '', amount: '', payer: '', payee: '' };
+  }
+  if (props.paymentType === 'ONE_TIME' && rows.value[0]) {
+    const first = rows.value[0];
+    return {
+      paymentDate: first.paymentDate,
+      amount: first.amount,
+      payer: first.payer,
+      payee: first.payee,
+    };
+  }
+  return { paymentDate: '', amount: '', payer: '', payee: '' };
+});
+
+function onPaymentAiResult(result: CaseAiExtractionResult): void {
+  paymentAiResult.value = result;
+  switchError.value = '';
+}
+
+function applyPaymentAiFields(values: Record<string, string>): void {
+  if (props.disabled) return;
+  const blankIndex = props.records.findIndex(isBlankRecord);
+  if (blankIndex >= 0) {
+    emit(
+      'update:records',
+      props.records.map((record, index) =>
+        index === blankIndex
+          ? {
+              ...record,
+              ...(typeof values.paymentDate === 'string'
+                ? { paymentDate: values.paymentDate }
+                : {}),
+              ...(typeof values.amount === 'string'
+                ? { amount: values.amount }
+                : {}),
+              ...(typeof values.payer === 'string'
+                ? { payer: values.payer }
+                : {}),
+              ...(typeof values.payee === 'string'
+                ? { payee: values.payee }
+                : {}),
+            }
+          : record,
+      ),
+    );
+    paymentAiResult.value = null;
+    return;
+  }
+
+  if (props.paymentType === 'ONE_TIME' && totalRows.value > 0) {
+    if (props.records.length > 0) {
+      emit(
+        'update:records',
+        props.records.map((record, index) =>
+          index === 0
+            ? {
+                ...record,
+                ...(typeof values.paymentDate === 'string'
+                  ? { paymentDate: values.paymentDate }
+                  : {}),
+                ...(typeof values.amount === 'string'
+                  ? { amount: values.amount }
+                  : {}),
+                ...(typeof values.payer === 'string'
+                  ? { payer: values.payer }
+                  : {}),
+                ...(typeof values.payee === 'string'
+                  ? { payee: values.payee }
+                  : {}),
+              }
+            : record,
+        ),
+      );
+      paymentAiResult.value = null;
+      return;
+    }
+    switchError.value = '一次性付款已存在保存记录，不能再新增付款记录。';
+    return;
+  }
+
+  emit('update:records', [
+    ...props.records,
+    {
+      id: `payment-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      paymentDate: values.paymentDate ?? '',
+      amount: values.amount ?? '',
+      payer: values.payer ?? '',
+      payee: values.payee ?? '',
+    },
+  ]);
+  paymentAiResult.value = null;
+}
 const options = computed(() => [
   { label: '一次性付款', value: 'ONE_TIME' as const },
   { label: '分期付款', value: 'INSTALLMENTS' as const },
@@ -166,6 +292,31 @@ watch(
     >
       {{ switchError }}
     </p>
+
+    <div v-if="caseId" class="payment-ai-box">
+      <AiExtractTrigger
+        ref="paymentAiTrigger"
+        :case-id="caseId"
+        scene="CASE_PAYMENT_RECEIPT"
+        :audience="audience"
+        :context-key="contextKey || caseId"
+        :disabled="disabled"
+        button-label="AI 识别单笔回款凭证"
+        compact
+        @result="onPaymentAiResult"
+        @loading-change="paymentAiLoading = $event"
+      />
+      <AiCandidateConfirm
+        v-if="paymentAiResult"
+        :result="paymentAiResult"
+        :current-values="currentAiTargetValues"
+        :disabled="disabled"
+        :hd-retrying="paymentAiLoading"
+        @apply="applyPaymentAiFields"
+        @retry-hd="paymentAiTrigger?.retryHd()"
+        @close="paymentAiResult = null"
+      />
+    </div>
 
     <div class="payment-table-wrap">
       <table class="payment-table">
@@ -522,6 +673,10 @@ watch(
 .add-record:disabled {
   color: var(--color-hairline-strong);
   cursor: not-allowed;
+}
+.payment-ai-box {
+  display: grid;
+  gap: 8px;
 }
 .field-error {
   margin: 0;

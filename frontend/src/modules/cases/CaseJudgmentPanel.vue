@@ -20,6 +20,9 @@ import {
   type RegisterCaseJudgmentInput,
 } from '../../api/cases';
 import { ApiError } from '../../api/http';
+import type { CaseAiExtractionResult } from '../../api/case-ai-extraction';
+import AiCandidateConfirm from '../../components/ai/AiCandidateConfirm.vue';
+import AiExtractTrigger from '../../components/ai/AiExtractTrigger.vue';
 import { getLitigationRefundWorkspace } from '../../api/litigation-refunds';
 import {
   downloadMaterialVersion,
@@ -110,6 +113,12 @@ const uploading = ref(false);
 const submitting = ref(false);
 const error = ref('');
 const success = ref('');
+const judgmentAiTrigger = ref<InstanceType<typeof AiExtractTrigger> | null>(
+  null,
+);
+const judgmentAiResult = ref<CaseAiExtractionResult | null>(null);
+const judgmentAiLoading = ref(false);
+const judgmentAiFilledKeys = ref<Set<string>>(new Set());
 const unknownRequest = ref<Command | null>(null);
 let revision = 0;
 let active = true;
@@ -163,6 +172,11 @@ function resetContext(
   submitting.value = preservePendingState && commandSubmitting;
   error.value = '';
   success.value = preserveSuccess ? acceptedFeedback : '';
+  if (!preservePendingState) {
+    judgmentAiResult.value = null;
+    judgmentAiLoading.value = false;
+    judgmentAiFilledKeys.value = new Set();
+  }
   unknownRequest.value = preservePendingState ? pendingCommand : null;
   selectedFiles.value = new Set();
   if (props.editOnly && current) {
@@ -572,6 +586,79 @@ function displayAmount(
 function historyLabel(fact: CaseJudgmentFact): string {
   return fact.kind === 'REGISTER' ? '首次登记' : '受控更正';
 }
+const visibleJudgmentAiResult = computed<CaseAiExtractionResult | null>(() => {
+  const res = judgmentAiResult.value;
+  if (!res) return null;
+  if (canRecordRefund.value) return res;
+  return {
+    ...res,
+    fields: res.fields.map((field) => {
+      if (
+        field.key !== 'courtRefundAmount' &&
+        field.key !== 'defendantRefundAmount'
+      ) {
+        return field;
+      }
+      return {
+        ...field,
+        readonlyReference: true,
+        note: field.note
+          ? `${field.note}；当前无权在此登记诉讼退费`
+          : '当前无权在此登记诉讼退费',
+      };
+    }),
+  };
+});
+function onJudgmentAiResult(result: CaseAiExtractionResult): void {
+  judgmentAiResult.value = result;
+  error.value = '';
+  success.value = '';
+}
+function applyJudgmentAiFields(values: Record<string, string>): void {
+  const next = new Set(judgmentAiFilledKeys.value);
+  if (typeof values.judgmentAmount === 'string') {
+    judgmentAmount.value = values.judgmentAmount;
+    next.add('judgmentAmount');
+  }
+  if (typeof values.paidLitigationFee === 'string') {
+    paidLitigationFee.value = values.paidLitigationFee;
+    next.add('paidLitigationFee');
+  }
+  if (canRecordRefund.value) {
+    if (
+      typeof values.courtRefundAmount === 'string' &&
+      refundRows.value.length < 20
+    ) {
+      refundRows.value.push({
+        key: nextRefundKey++,
+        party: 'COURT',
+        payee: 'PLAINTIFF',
+        amount: values.courtRefundAmount,
+        status: 'PENDING',
+      });
+    }
+    if (
+      typeof values.defendantRefundAmount === 'string' &&
+      refundRows.value.length < 20
+    ) {
+      refundRows.value.push({
+        key: nextRefundKey++,
+        party: 'DEFENDANT',
+        payee: 'PLAINTIFF',
+        amount: values.defendantRefundAmount,
+        status: 'PENDING',
+      });
+    }
+  }
+  judgmentAiFilledKeys.value = next;
+  judgmentAiResult.value = null;
+}
+function clearJudgmentAiHighlight(key: string): void {
+  if (!judgmentAiFilledKeys.value.has(key)) return;
+  const next = new Set(judgmentAiFilledKeys.value);
+  next.delete(key);
+  judgmentAiFilledKeys.value = next;
+}
 </script>
 
 <template>
@@ -579,6 +666,35 @@ function historyLabel(fact: CaseJudgmentFact): string {
     <h2 class="form-section-title">一审判决</h2>
     <p>登记与更正都不改变阶段，也不发起支付。</p>
     <form v-if="canEdit" class="form-stack" @submit.prevent="submit">
+      <div class="judgment-ai-box">
+        <AiExtractTrigger
+          ref="judgmentAiTrigger"
+          :case-id="item.id"
+          scene="CASE_JUDGMENT_DOCUMENT"
+          :audience="lawyer ? 'lawyer' : 'internal'"
+          :context-key="contextKey"
+          :disabled="unknownRequest !== null || submitting"
+          button-label="AI 识别判决书/调解书"
+          @result="onJudgmentAiResult"
+          @loading-change="judgmentAiLoading = $event"
+        />
+        <AiCandidateConfirm
+          v-if="visibleJudgmentAiResult"
+          :result="visibleJudgmentAiResult"
+          :current-values="{
+            judgmentAmount,
+            paidLitigationFee,
+            courtRefundAmount: '',
+            defendantRefundAmount: '',
+            judgmentDocumentDate: '',
+          }"
+          :disabled="unknownRequest !== null || submitting"
+          :hd-retrying="judgmentAiLoading"
+          @apply="applyJudgmentAiFields"
+          @retry-hd="judgmentAiTrigger?.retryHd()"
+          @close="judgmentAiResult = null"
+        />
+      </div>
       <div class="judgment-fields">
         <label>
           <span>收到判决日期 <span class="required-mark">*</span></span>
@@ -603,7 +719,11 @@ function historyLabel(fact: CaseJudgmentFact): string {
             type="text"
             inputmode="decimal"
             maxlength="17"
+            :class="{
+              'ai-filled-input': judgmentAiFilledKeys.has('judgmentAmount'),
+            }"
             :disabled="unknownRequest !== null || submitting"
+            @input="clearJudgmentAiHighlight('judgmentAmount')"
           />
         </label>
         <label>
@@ -614,7 +734,11 @@ function historyLabel(fact: CaseJudgmentFact): string {
             type="text"
             inputmode="decimal"
             maxlength="17"
+            :class="{
+              'ai-filled-input': judgmentAiFilledKeys.has('paidLitigationFee'),
+            }"
             :disabled="unknownRequest !== null || submitting"
+            @input="clearJudgmentAiHighlight('paidLitigationFee')"
           />
         </label>
       </div>
@@ -927,6 +1051,14 @@ function historyLabel(fact: CaseJudgmentFact): string {
 </template>
 
 <style scoped>
+.judgment-ai-box {
+  display: grid;
+  gap: 8px;
+}
+.ai-filled-input {
+  border-color: #3370ff;
+  background-color: #f0f6ff;
+}
 .judgment-fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));

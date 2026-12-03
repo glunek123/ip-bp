@@ -13,6 +13,7 @@ export interface Environment {
   AI_API_BASE_URL?: string;
   AI_API_KEY?: string;
   AI_VISION_MODEL?: string;
+  AI_ENABLE_THINKING?: string;
   AI_TIMEOUT_MS?: string;
   AI_MAX_PAGES?: string;
   AI_RATE_LIMIT_PER_MIN?: string;
@@ -24,6 +25,7 @@ const optionalAiKeys = [
   'AI_API_BASE_URL',
   'AI_API_KEY',
   'AI_VISION_MODEL',
+  'AI_ENABLE_THINKING',
   'AI_TIMEOUT_MS',
   'AI_MAX_PAGES',
   'AI_RATE_LIMIT_PER_MIN',

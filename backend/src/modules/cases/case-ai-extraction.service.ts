@@ -27,9 +27,8 @@ import {
 import { CaseReadService } from './case-read.service';
 import {
   SUPPORTED_CASE_AI_SCENES,
-  HEARING_SUMMONS_SYSTEM_PROMPT,
-  buildHearingSummonsUserPrompt,
-  parseAndValidateHearingSummons,
+  getCaseAiSceneSpec,
+  isCaseAiSceneKey,
   type CaseAiSceneKey,
   type CaseAnchorFact,
 } from './case-ai-schemas';
@@ -121,6 +120,74 @@ function resolveAcceptanceDate(detail: {
   return sorted.at(-1) ?? null;
 }
 
+function resolveAcceptanceMinDate(detail: {
+  filingSubmission: { submittedAt: string } | null;
+  origin?:
+    | { kind: 'NOTARY' }
+    | {
+        kind: 'EXTERNAL_ENTRY';
+        stageReachedOn: string;
+        known?: { acceptedOn?: string | null };
+      };
+}): string | null {
+  const candidates = [detail.filingSubmission?.submittedAt];
+  if (detail.origin?.kind === 'EXTERNAL_ENTRY') {
+    candidates.push(detail.origin.stageReachedOn);
+  }
+  const sorted = candidates
+    .filter((v): v is string => typeof v === 'string' && v.length > 0)
+    .sort();
+  return sorted.at(-1) ?? null;
+}
+
+function hasSceneWritePermission(
+  scene: CaseAiSceneKey,
+  actor: ActorContext,
+  detail: {
+    stage: string;
+    canScheduleHearing: boolean;
+    canCorrectHearing: boolean;
+    canRegisterAcceptance: boolean;
+    canRegisterJudgment: boolean;
+    canCorrectJudgment: boolean;
+    canEarlyClose: boolean;
+    canRecordClosure: boolean;
+    canUpdateClosureSettlement: boolean;
+    canSupplementPaymentProof: boolean;
+    canCorrectClosure: boolean;
+  },
+): boolean {
+  const isInternal = actor.lawyerAccountId === undefined;
+  switch (scene) {
+    case 'CASE_HEARING_SUMMONS':
+      return (
+        (detail.stage === 'WAITING_HEARING' && detail.canScheduleHearing) ||
+        (detail.stage === 'WAITING_JUDGMENT' &&
+          detail.canCorrectHearing &&
+          isInternal)
+      );
+    case 'CASE_ACCEPTANCE_NOTICE':
+      return (
+        detail.stage === 'WAITING_FORMAL_ACCEPTANCE' &&
+        detail.canRegisterAcceptance
+      );
+    case 'CASE_PAYMENT_RECEIPT':
+      return (
+        detail.canEarlyClose ||
+        detail.canRecordClosure ||
+        detail.canUpdateClosureSettlement ||
+        detail.canSupplementPaymentProof ||
+        detail.canCorrectClosure
+      );
+    case 'CASE_JUDGMENT_DOCUMENT':
+      return (
+        detail.stage === 'WAITING_JUDGMENT' &&
+        (detail.canRegisterJudgment ||
+          (detail.canCorrectJudgment && isInternal))
+      );
+  }
+}
+
 @Injectable()
 export class CaseAiExtractionService {
   constructor(
@@ -162,24 +229,20 @@ export class CaseAiExtractionService {
       });
     }
 
-    if (input.scene !== 'CASE_HEARING_SUMMONS') {
+    if (!isCaseAiSceneKey(input.scene)) {
       throw new BadRequestException({
         code: 'VALIDATION_ERROR',
         message: `不支持的识别场景：${input.scene || '空'}`,
       });
     }
+    const scene = input.scene;
 
     // 复用 CaseReadService 校验部门隔离、律师承办归属与阶段可办权限。
     const detail = await this.cases.get(actor, caseId);
-    const hasHearingWritePermission =
-      (detail.stage === 'WAITING_HEARING' && detail.canScheduleHearing) ||
-      (detail.stage === 'WAITING_JUDGMENT' &&
-        detail.canCorrectHearing &&
-        actor.lawyerAccountId === undefined);
-    if (!hasHearingWritePermission) {
+    if (!hasSceneWritePermission(scene, actor, detail)) {
       throw new ForbiddenException({
         code: 'ACTION_FORBIDDEN',
-        message: '当前案件阶段或账号无权办理开庭登记/更正',
+        message: '当前案件阶段或账号无权办理该业务场景',
       });
     }
 
@@ -274,10 +337,12 @@ export class CaseAiExtractionService {
     let hasCaseMismatch = false;
 
     try {
+      const sceneSpec = getCaseAiSceneSpec(scene);
       const response = await this.provider.extract({
-        systemPrompt: HEARING_SUMMONS_SYSTEM_PROMPT,
-        userPrompt: buildHearingSummonsUserPrompt(resolvedPages),
+        systemPrompt: sceneSpec.systemPrompt,
+        userPrompt: sceneSpec.buildUserPrompt(resolvedPages),
         images: visionImages,
+        maxTokens: sceneSpec.maxTokens,
         signal: input.signal,
       });
       usedModel = response.model;
@@ -300,9 +365,10 @@ export class CaseAiExtractionService {
           .map((d) => d.name)
           .filter((v): v is string => typeof v === 'string' && v.length > 0),
         acceptanceDate: resolveAcceptanceDate(detail),
+        acceptanceMinDate: resolveAcceptanceMinDate(detail),
       };
 
-      const parsed = parseAndValidateHearingSummons(
+      const parsed = sceneSpec.parse(
         response.rawJsonText,
         resolvedPages,
         caseAnchor,
@@ -314,9 +380,17 @@ export class CaseAiExtractionService {
           message: '模型输出无法解析为有效结构化字段，请换清晰图片或手工录入',
         });
       }
+      if (parsed.multiTransactionRejected) {
+        logErrorCode = 'AI_MULTI_TRANSACTION_UNSUPPORTED';
+        throw new UnprocessableEntityException({
+          code: 'AI_MULTI_TRANSACTION_UNSUPPORTED',
+          message:
+            '检测到多笔交易记录，系统不会自动合计，请裁剪单笔回单或手工录入',
+        });
+      }
 
       extractedKeys = parsed.fields
-        .filter((f) => f.value !== null)
+        .filter((f) => f.value !== null && !f.readonlyReference)
         .map((f) => f.key);
       hasCaseMismatch = parsed.caseMismatches.length > 0;
       logStatus = 'SUCCEEDED';
@@ -327,7 +401,7 @@ export class CaseAiExtractionService {
         actorUserId: actor.userId,
         targetType: 'CASE',
         targetId: caseId,
-        sceneKey: input.scene,
+        sceneKey: scene,
         providerModel: usedModel,
         pageCount: visionImages.length,
         status: logStatus,
@@ -341,7 +415,7 @@ export class CaseAiExtractionService {
 
       return {
         logId,
-        scene: input.scene,
+        scene,
         fields: parsed.fields,
         caseMismatches: parsed.caseMismatches,
         hasCaseNoMismatch: parsed.hasCaseNoMismatch,

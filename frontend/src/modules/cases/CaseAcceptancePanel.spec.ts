@@ -32,6 +32,31 @@ vi.mock('../../api/materials', async (importOriginal) => ({
   uploadMaterialFile: api.uploadMaterialFile,
   downloadMaterialVersion: api.downloadMaterialVersion,
 }));
+const aiApi = vi.hoisted(() => ({
+  getCaseAiExtractionStatus: vi.fn(async () => ({
+    enabled: true,
+    maxPages: 8,
+    supportedScenes: [
+      'CASE_HEARING_SUMMONS' as const,
+      'CASE_ACCEPTANCE_NOTICE' as const,
+    ],
+  })),
+  extractCaseDocument: vi.fn(),
+}));
+vi.mock('../../api/case-ai-extraction', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../api/case-ai-extraction')>()),
+  getCaseAiExtractionStatus: aiApi.getCaseAiExtractionStatus,
+  extractCaseDocument: aiApi.extractCaseDocument,
+}));
+vi.mock('../../components/ai/pdf-to-images', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../../components/ai/pdf-to-images')
+  >()),
+  compressImageToJpeg: vi.fn(async (file: File, page: number) => ({
+    page,
+    file,
+  })),
+}));
 
 type TestItem = CaseWorkflowItem & {
   filingSubmission: { submittedAt: string } | null;
@@ -698,6 +723,93 @@ describe('case acceptance panel', () => {
     await flushPromises();
     expect(api.advanceCaseHearingNow).toHaveBeenCalledWith('case-1', 6);
     expect(workflowRefreshCount).toBe(1);
+    wrapper.unmount();
+  });
+
+  it('fills empty acceptance fields from AI candidate without overwriting existing acceptedAt by default or auto-submitting', async () => {
+    aiApi.extractCaseDocument.mockResolvedValueOnce({
+      logId: 'log-acc-1',
+      scene: 'CASE_ACCEPTANCE_NOTICE',
+      hasCaseNoMismatch: false,
+      caseMismatches: [],
+      warnings: [],
+      durationMs: 900,
+      fields: [
+        {
+          key: 'courtCaseNo',
+          label: '法院案号',
+          value: '(2026)浙0102民初6688号',
+          sourcePage: 1,
+          sourceQuote: '(2026)浙0102民初6688号',
+          note: null,
+        },
+        {
+          key: 'acceptedAt',
+          label: '立案受理日期',
+          value: '2026-10-05',
+          sourcePage: 1,
+          sourceQuote: '2026年10月5日',
+          note: null,
+        },
+        {
+          key: 'judgeName',
+          label: '承办法官',
+          value: '周法官',
+          sourcePage: 1,
+          sourceQuote: '承办法官：周法官',
+          note: null,
+        },
+      ],
+    });
+
+    const wrapper = mount(CaseAcceptancePanel, {
+      props: { item: baseItem, contextKey: 'INTERNAL:user-1:1' },
+    });
+    await flushPromises();
+
+    const fileInput = wrapper.get('[data-test="ai-file-input"]');
+    const img = new File(['abc'], 'notice.jpg', { type: 'image/jpeg' });
+    Object.defineProperty(fileInput.element, 'files', {
+      value: [img],
+      configurable: true,
+    });
+    await fileInput.trigger('change');
+    await flushPromises();
+
+    // acceptedAt 默认已有今日值，不应默认勾选覆盖
+    expect(
+      (
+        wrapper.get('[data-test="ai-candidate-checkbox-acceptedAt"]')
+          .element as HTMLInputElement
+      ).checked,
+    ).toBe(false);
+    expect(
+      (
+        wrapper.get('[data-test="ai-candidate-checkbox-courtCaseNo"]')
+          .element as HTMLInputElement
+      ).checked,
+    ).toBe(true);
+
+    await wrapper.get('[data-test="ai-apply-selected"]').trigger('click');
+    expect(api.registerCaseAcceptance).not.toHaveBeenCalled();
+    expect(
+      (
+        wrapper.get('[data-test="acceptance-court-case-no"]')
+          .element as HTMLInputElement
+      ).value,
+    ).toBe('(2026)浙0102民初6688号');
+    expect(
+      (
+        wrapper.get('[data-test="acceptance-judge-name"]')
+          .element as HTMLInputElement
+      ).value,
+    ).toBe('周法官');
+    expect(
+      (
+        wrapper.get('[data-test="acceptance-accepted-at"]')
+          .element as HTMLInputElement
+      ).value,
+    ).toBe('2026-10-06');
     wrapper.unmount();
   });
 });

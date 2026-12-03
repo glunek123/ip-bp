@@ -12,6 +12,7 @@ export type VisionExtractRequest = Readonly<{
   systemPrompt: string;
   userPrompt: string;
   images: readonly VisionImageInput[];
+  maxTokens?: number;
   signal?: AbortSignal;
 }>;
 
