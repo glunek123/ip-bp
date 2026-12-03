@@ -1,5 +1,20 @@
 export { AiModule } from './ai.module';
-export { AiConfigService, type AiConfigStatus } from './ai.config';
+export {
+  AiConfigService,
+  type AiConfigStatus,
+  type DbAiConfigRecord,
+} from './ai.config';
+export {
+  AiSettingsService,
+  AI_PROVIDER_PRESETS,
+  type AiApiKeySource,
+  type AiProviderPresetInfo,
+  type AiProviderPresetKey,
+  type AiSettingsView,
+  type TestAiSettingsInput,
+  type TestAiSettingsResult,
+  type UpdateAiSettingsInput,
+} from './ai-settings.service';
 export { AiGuardService } from './ai-guard.service';
 export {
   AiExtractionLogService,

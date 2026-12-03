@@ -41,7 +41,11 @@ describe('AiExtractTrigger', () => {
     vi.clearAllMocks();
     apiMocks.getCaseAiExtractionStatus.mockResolvedValue({
       enabled: true,
-      supportedScenes: ['CASE_HEARING_SUMMONS', 'CASE_JUDGMENT_DOCUMENT'],
+      supportedScenes: [
+        'CASE_HEARING_SUMMONS',
+        'CASE_JUDGMENT_DOCUMENT',
+        'CASE_PAYMENT_RECEIPT',
+      ],
       maxPages: 8,
     });
     pdfMocks.compressImageToJpeg.mockImplementation(
@@ -157,6 +161,32 @@ describe('AiExtractTrigger', () => {
       [1, 8, 9, 10],
       expect.objectContaining({ maxDimension: 2400 }),
       expect.any(AbortSignal),
+    );
+  });
+
+  it('toggles ultra-concise usage guide with scene-specific boundary text', async () => {
+    const wrapper = mount(AiExtractTrigger, {
+      props: {
+        caseId: 'case-pay',
+        scene: 'CASE_PAYMENT_RECEIPT',
+        contextKey: 'ctx-pay',
+      },
+    });
+    await flushPromises();
+
+    expect(wrapper.find('[data-test="ai-usage-help-panel"]').exists()).toBe(
+      false,
+    );
+
+    await wrapper.get('[data-test="ai-usage-help-toggle"]').trigger('click');
+    const panel = wrapper.get('[data-test="ai-usage-help-panel"]');
+    expect(panel.text()).toContain('单笔');
+    expect(panel.text()).toContain('多笔明细流水直接拒识且不合计');
+    expect(panel.text()).toContain('不自动保存');
+
+    await wrapper.get('[data-test="ai-usage-help-toggle"]').trigger('click');
+    expect(wrapper.find('[data-test="ai-usage-help-panel"]').exists()).toBe(
+      false,
     );
   });
 });

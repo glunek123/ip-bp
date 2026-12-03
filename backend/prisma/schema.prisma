@@ -6086,3 +6086,20 @@ model AiExtractionLog {
   @@index([departmentId, targetType, targetId, createdAt])
   @@map("ai_extraction_logs")
 }
+
+model AiProviderConfig {
+  key              String   @id @default("default") @db.VarChar(32)
+  enabled          Boolean  @default(false)
+  providerPreset   String   @default("dashscope") @map("provider_preset") @db.VarChar(40)
+  baseUrl          String   @default("") @map("base_url") @db.VarChar(500)
+  model            String   @default("") @db.VarChar(120)
+  apiKeyEncrypted  String?  @map("api_key_encrypted") @db.Text
+  apiKeyMask       String?  @map("api_key_mask") @db.VarChar(40)
+  enableThinking   Boolean  @default(false) @map("enable_thinking")
+  maxPages         Int      @default(8) @map("max_pages")
+  timeoutMs        Int      @default(45000) @map("timeout_ms")
+  updatedByUserId  String?  @map("updated_by_user_id") @db.Uuid
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("ai_provider_configs")
+}

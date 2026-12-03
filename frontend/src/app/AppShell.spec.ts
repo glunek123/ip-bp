@@ -22,6 +22,7 @@ const api = vi.hoisted(() => ({
   listLawyerAccounts: vi.fn(),
   listLawyerProfiles: vi.fn(),
   listDeletionAuditLogs: vi.fn(),
+  getAiSettings: vi.fn(),
   listLawyerCases: vi.fn(),
   getCalendarSummary: vi.fn(),
   listDueReminders: vi.fn(),
@@ -72,6 +73,9 @@ vi.mock('../api/lawyer-profiles', () => ({
 vi.mock('../api/deletion-audit', () => ({
   listDeletionAuditLogs: api.listDeletionAuditLogs,
 }));
+vi.mock('../api/ai-settings', () => ({
+  getAiSettings: api.getAiSettings,
+}));
 vi.mock('../api/leads', () => ({ listLeads: api.listLeads }));
 vi.mock('../api/notary', () => ({
   listNotaryOffices: api.listNotaryOffices,
@@ -115,6 +119,7 @@ beforeEach(() => {
   api.listLawyerAccounts.mockRejectedValue({ status: 403 });
   api.listLawyerProfiles.mockRejectedValue({ status: 403 });
   api.listDeletionAuditLogs.mockRejectedValue({ status: 403 });
+  api.getAiSettings.mockRejectedValue({ status: 403 });
   api.listLawyerCases.mockResolvedValue({
     items: [],
     total: 0,

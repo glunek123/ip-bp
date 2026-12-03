@@ -62,6 +62,35 @@ const elapsedSeconds = ref(0);
 const error = ref('');
 const activeHd = ref(false);
 const lastSource = ref<CachedSource | null>(null);
+const helpOpen = ref(false);
+
+const SCENE_USAGE_GUIDE: Record<
+  CaseAiSceneKey,
+  Readonly<{ func: string; files: string; boundary: string }>
+> = {
+  CASE_HEARING_SUMMONS: {
+    func: '提取开庭日期/地点/法官填入草稿，不自动保存提交。',
+    files: '法院开庭传票（JPG/PNG/WEBP 或 PDF）。',
+    boundary: '拒识加密PDF/模糊手写件；超8页需手动选页，高清重识限4页。',
+  },
+  CASE_ACCEPTANCE_NOTICE: {
+    func: '提取案号/立案日期/缴费截止日/法官填入草稿，不自动保存提交。',
+    files: '立案受理通知书、缴费通知书（JPG/PNG/WEBP 或 PDF）。',
+    boundary: '已有默认日期需手动勾选覆盖；超8页需选页，高清重识限4页。',
+  },
+  CASE_PAYMENT_RECEIPT: {
+    func: '提取单笔交易日期/金额/收付款方填入草稿，不自动保存。',
+    files: '单笔银行电子回单/转账凭证（JPG/PNG/WEBP 或 PDF）。',
+    boundary: '仅支持单笔回单；多笔明细流水直接拒识且不合计，不推测到账。',
+  },
+  CASE_JUDGMENT_DOCUMENT: {
+    func: '提取判赔额/预交费/退费填入草稿，不自动保存提交。',
+    files: '民事判决书/调解书（JPG/PNG/WEBP 或 PDF）。',
+    boundary: '落款日仅供参考，不填收到判决日；超8页需选页，高清限4页。',
+  },
+};
+
+const usageGuide = computed(() => SCENE_USAGE_GUIDE[props.scene]);
 
 // PDF / 多图页码选择弹窗状态
 const pickerOpen = ref(false);
@@ -117,6 +146,7 @@ function resetState(): void {
   pickerSelectedPages.value = [];
   pickerHdMode.value = false;
   activeHd.value = false;
+  helpOpen.value = false;
   emit('clear');
 }
 
@@ -474,9 +504,31 @@ defineExpose({ retryHd });
         </ElButton>
       </template>
 
+      <ElButton
+        v-if="!loading"
+        size="small"
+        text
+        data-test="ai-usage-help-toggle"
+        :aria-expanded="helpOpen"
+        @click="helpOpen = !helpOpen"
+      >
+        {{ helpOpen ? '收起说明' : '使用说明' }}
+      </ElButton>
+
       <span v-if="!loading && !compact" class="ai-trigger-hint">
-        支持图片/PDF（临时识别，不保存为正式材料）
+        仅填草稿不落库，点「使用说明」查看支持文书与边界
       </span>
+    </div>
+
+    <div
+      v-if="helpOpen"
+      class="ai-usage-guide"
+      role="note"
+      data-test="ai-usage-help-panel"
+    >
+      <div><strong>功能：</strong>{{ usageGuide.func }}</div>
+      <div><strong>可识别：</strong>{{ usageGuide.files }}</div>
+      <div><strong>边界：</strong>{{ usageGuide.boundary }}</div>
     </div>
 
     <div
@@ -576,6 +628,17 @@ defineExpose({ retryHd });
 .ai-trigger-hint {
   font-size: 12px;
   color: #646a73;
+}
+.ai-usage-guide {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid #d9e6ff;
+  background: #f5f8ff;
+  color: #2f3a4a;
+  font-size: 12px;
+  line-height: 1.5;
 }
 .ai-trigger-error {
   display: flex;

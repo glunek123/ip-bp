@@ -23,6 +23,7 @@ import { getOrganizationManagementContext } from '../api/organization';
 import { listLawyerAccounts } from '../api/lawyer-accounts';
 import { listLawyerProfiles } from '../api/lawyer-profiles';
 import { listDeletionAuditLogs } from '../api/deletion-audit';
+import { getAiSettings } from '../api/ai-settings';
 import {
   listNotaryMatters,
   listNotaryOffices,
@@ -45,6 +46,7 @@ const canViewNotaryOffices = ref(false);
 const canManageLawyerAccounts = ref(false);
 const canViewLawyerLibrary = ref(false);
 const canViewDeletionLogs = ref(false);
+const canManageAiSettings = ref(false);
 const canViewNotaryMatters = ref(false);
 const canViewCases = ref(false);
 const caseReadError = ref('');
@@ -773,6 +775,7 @@ watch(
   identity,
   async (currentIdentity, _previous, onCleanup) => {
     canViewDeletionLogs.value = false;
+    canManageAiSettings.value = false;
     if (
       currentIdentity === null ||
       isClient.value ||
@@ -786,15 +789,16 @@ watch(
       current = false;
       controller.abort();
     });
-    try {
-      await listDeletionAuditLogs(
+    const [logsRes, aiRes] = await Promise.allSettled([
+      listDeletionAuditLogs(
         { page: 1, pageSize: 1 },
         { signal: controller.signal },
-      );
-      if (current && identity.value === currentIdentity)
-        canViewDeletionLogs.value = true;
-    } catch {
-      if (current) canViewDeletionLogs.value = false;
+      ),
+      getAiSettings({ signal: controller.signal }),
+    ]);
+    if (current && identity.value === currentIdentity) {
+      canViewDeletionLogs.value = logsRes.status === 'fulfilled';
+      canManageAiSettings.value = aiRes.status === 'fulfilled';
     }
   },
   { immediate: true },
@@ -1538,7 +1542,8 @@ async function logout(): Promise<void> {
               canViewNotaryOffices ||
               canManageLawyerAccounts ||
               canViewLawyerLibrary ||
-              canViewDeletionLogs)
+              canViewDeletionLogs ||
+              canManageAiSettings)
           "
         >
           <p class="app-nav__label app-nav__label--spaced">系统</p>
@@ -1606,6 +1611,15 @@ async function logout(): Promise<void> {
               to="/settings/deletion-audit-logs"
               @click="closeDrawer"
               ><span>删除日志</span></RouterLink
+            >
+            <RouterLink
+              v-if="canManageAiSettings"
+              class="app-subnav__item"
+              :class="{ active: route.path === '/settings/ai-model' }"
+              data-test="ai-settings-nav"
+              to="/settings/ai-model"
+              @click="closeDrawer"
+              ><span>大模型配置</span></RouterLink
             >
           </div>
         </template>
