@@ -9,7 +9,26 @@ export interface Environment {
   E2E_IDENTITY_FIXTURES?: string;
   PRIVATE_FILE_ROOT?: string;
   PRIVATE_BLOB_STORAGE_DRIVER?: 'local';
+  AI_EXTRACTION_ENABLED?: string;
+  AI_API_BASE_URL?: string;
+  AI_API_KEY?: string;
+  AI_VISION_MODEL?: string;
+  AI_TIMEOUT_MS?: string;
+  AI_MAX_PAGES?: string;
+  AI_RATE_LIMIT_PER_MIN?: string;
+  AI_MAX_CONCURRENCY?: string;
 }
+
+const optionalAiKeys = [
+  'AI_EXTRACTION_ENABLED',
+  'AI_API_BASE_URL',
+  'AI_API_KEY',
+  'AI_VISION_MODEL',
+  'AI_TIMEOUT_MS',
+  'AI_MAX_PAGES',
+  'AI_RATE_LIMIT_PER_MIN',
+  'AI_MAX_CONCURRENCY',
+] as const;
 
 export function validateEnvironment(
   input: Record<string, unknown>,
@@ -108,6 +127,12 @@ export function validateEnvironment(
     ...(identityFixtures === undefined
       ? {}
       : { E2E_IDENTITY_FIXTURES: identityFixtures }),
+    ...Object.fromEntries(
+      optionalAiKeys.flatMap((key) => {
+        const value = input[key];
+        return typeof value === 'string' ? [[key, value]] : [];
+      }),
+    ),
   };
 }
 

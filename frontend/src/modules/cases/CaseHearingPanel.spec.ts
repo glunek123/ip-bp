@@ -15,6 +15,28 @@ vi.mock('../../api/cases', async (importOriginal) => ({
   correctCaseHearing: api.correctCaseHearing,
   todayShanghai: api.todayShanghai,
 }));
+const aiApi = vi.hoisted(() => ({
+  getCaseAiExtractionStatus: vi.fn(async () => ({
+    enabled: true,
+    maxPages: 8,
+    supportedScenes: ['CASE_HEARING_SUMMONS' as const],
+  })),
+  extractCaseDocument: vi.fn(),
+}));
+vi.mock('../../api/case-ai-extraction', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../api/case-ai-extraction')>()),
+  getCaseAiExtractionStatus: aiApi.getCaseAiExtractionStatus,
+  extractCaseDocument: aiApi.extractCaseDocument,
+}));
+vi.mock('../../components/ai/pdf-to-images', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../../components/ai/pdf-to-images')
+  >()),
+  compressImageToJpeg: vi.fn(async (file: File, page: number) => ({
+    page,
+    file,
+  })),
+}));
 
 const baseItem: CaseDetail = {
   id: 'case-1',
@@ -943,6 +965,97 @@ describe('case hearing panel', () => {
         hearingAt: '2026-10-21',
         hearingPlace: '更正法庭',
         judgeName: null,
+      }),
+      'internal',
+    );
+  });
+  it('fills hearing draft fields from AI candidate without submitting, clears clearDate on date apply, and shows red error without blocking manual submit', async () => {
+    aiApi.extractCaseDocument.mockResolvedValueOnce({
+      logId: 'log-hearing-1',
+      scene: 'CASE_HEARING_SUMMONS',
+      hasCaseNoMismatch: false,
+      caseMismatches: [],
+      warnings: [],
+      durationMs: 950,
+      fields: [
+        {
+          key: 'hearingAt',
+          label: '开庭日期',
+          value: '2026-10-19',
+          sourcePage: 1,
+          sourceQuote: '2026年10月19日开庭',
+          note: null,
+        },
+        {
+          key: 'hearingPlace',
+          label: '开庭地点',
+          value: '第四法庭',
+          sourcePage: 1,
+          sourceQuote: '第四法庭',
+          note: null,
+        },
+        {
+          key: 'judgeName',
+          label: '法官姓名',
+          value: '赵法官',
+          sourcePage: 1,
+          sourceQuote: '赵法官',
+          note: null,
+        },
+      ],
+    });
+
+    const wrapper = mountPanel(baseItem);
+    await flushPromises();
+
+    // 先切换为清除开庭日期状态，验证 AI 回填 date 时会自动退出 clearDate
+    await wrapper.get('[data-test="hearing-clear-date"]').trigger('click');
+    const fileInput = wrapper.get('[data-test="ai-file-input"]');
+    const img = new File(['abc'], 'summons.jpg', { type: 'image/jpeg' });
+    Object.defineProperty(fileInput.element, 'files', {
+      value: [img],
+      configurable: true,
+    });
+    await fileInput.trigger('change');
+    await flushPromises();
+
+    expect(wrapper.find('[data-test="ai-candidate-confirm"]').exists()).toBe(
+      true,
+    );
+    await wrapper.get('[data-test="ai-apply-selected"]').trigger('click');
+
+    expect(api.scheduleCaseHearing).not.toHaveBeenCalled();
+    expect(
+      (wrapper.get('[data-test="hearing-date"]').element as HTMLInputElement)
+        .value,
+    ).toBe('2026-10-19');
+    expect(
+      (wrapper.get('[data-test="hearing-date"]').element as HTMLInputElement)
+        .disabled,
+    ).toBe(false);
+
+    // 失败场景：红字提示但仍可手工提交
+    aiApi.extractCaseDocument.mockRejectedValueOnce(
+      new ApiError('模型超时', 504, 'AI_UPSTREAM_TIMEOUT'),
+    );
+    Object.defineProperty(fileInput.element, 'files', {
+      value: [img],
+      configurable: true,
+    });
+    await fileInput.trigger('change');
+    await flushPromises();
+
+    expect(wrapper.get('[data-test="ai-trigger-error"]').text()).toContain(
+      'AI_UPSTREAM_TIMEOUT',
+    );
+    await wrapper.get('[data-test="hearing-save"]').trigger('click');
+    await flushPromises();
+    expect(api.scheduleCaseHearing).toHaveBeenCalledWith(
+      baseItem.id,
+      expect.objectContaining({
+        hearingAt: '2026-10-19',
+        hearingPlace: '第四法庭',
+        judgeName: '赵法官',
       }),
       'internal',
     );

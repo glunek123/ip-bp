@@ -16,6 +16,9 @@ import {
   type SaveCaseHearingInput,
 } from '../../api/cases';
 import { ApiError } from '../../api/http';
+import type { CaseAiExtractionResult } from '../../api/case-ai-extraction';
+import AiCandidateConfirm from '../../components/ai/AiCandidateConfirm.vue';
+import AiExtractTrigger from '../../components/ai/AiExtractTrigger.vue';
 import { notifyWorkflowChanged } from '../../app/workflow-events';
 
 type PanelItem = Pick<
@@ -52,6 +55,10 @@ const correctionReason = ref('');
 const submitting = ref(false);
 const error = ref('');
 const success = ref('');
+const aiTrigger = ref<InstanceType<typeof AiExtractTrigger> | null>(null);
+const aiResult = ref<CaseAiExtractionResult | null>(null);
+const aiLoading = ref(false);
+const aiFilledKeys = ref<Set<string>>(new Set());
 const unknownRequest = ref<
   | { kind: 'schedule'; input: SaveCaseHearingInput }
   | { kind: 'correct'; input: CorrectCaseHearingInput }
@@ -82,6 +89,9 @@ function resetContext(): void {
   submitting.value = false;
   error.value = '';
   success.value = '';
+  aiResult.value = null;
+  aiLoading.value = false;
+  aiFilledKeys.value = new Set();
   unknownRequest.value = null;
 }
 watch(
@@ -355,6 +365,36 @@ function setDateMode(): void {
   clearDate.value = false;
   error.value = '';
 }
+function onAiResult(result: CaseAiExtractionResult): void {
+  aiResult.value = result;
+  error.value = '';
+  success.value = '';
+}
+function applyAiFields(values: Record<string, string>): void {
+  const nextFilled = new Set(aiFilledKeys.value);
+  if (typeof values.hearingAt === 'string') {
+    hearingAt.value = values.hearingAt;
+    clearDate.value = false;
+    nextFilled.add('hearingAt');
+  }
+  if (typeof values.hearingPlace === 'string') {
+    hearingPlace.value = values.hearingPlace;
+    nextFilled.add('hearingPlace');
+  }
+  if (typeof values.judgeName === 'string') {
+    judgeName.value = values.judgeName;
+    nextFilled.add('judgeName');
+  }
+  aiFilledKeys.value = nextFilled;
+  aiResult.value = null;
+  error.value = '';
+}
+function clearAiHighlight(key: string): void {
+  if (!aiFilledKeys.value.has(key)) return;
+  const next = new Set(aiFilledKeys.value);
+  next.delete(key);
+  aiFilledKeys.value = next;
+}
 </script>
 
 <template>
@@ -369,6 +409,34 @@ function setDateMode(): void {
     </p>
     <p>开庭次日 00:00（北京时间）自动进入待判决。</p>
 
+    <div v-if="canSchedule || canCorrect" class="hearing-ai-box">
+      <AiExtractTrigger
+        ref="aiTrigger"
+        :case-id="item.id"
+        scene="CASE_HEARING_SUMMONS"
+        :audience="lawyer ? 'lawyer' : 'internal'"
+        :context-key="contextKey"
+        :disabled="submitting || unknownRequest !== null"
+        button-label="AI 识别开庭传票"
+        @result="onAiResult"
+        @loading-change="aiLoading = $event"
+      />
+      <AiCandidateConfirm
+        v-if="aiResult"
+        :result="aiResult"
+        :current-values="{
+          hearingAt: clearDate ? '' : hearingAt,
+          hearingPlace,
+          judgeName,
+        }"
+        :disabled="submitting || unknownRequest !== null"
+        :hd-retrying="aiLoading"
+        @apply="applyAiFields"
+        @retry-hd="aiTrigger?.retryHd()"
+        @close="aiResult = null"
+      />
+    </div>
+
     <form
       v-if="canSchedule"
       class="demo-form-grid"
@@ -380,7 +448,9 @@ function setDateMode(): void {
         <input
           v-model="hearingPlace"
           maxlength="500"
+          :class="{ 'ai-filled-input': aiFilledKeys.has('hearingPlace') }"
           :disabled="submitting || unknownRequest !== null"
+          @input="clearAiHighlight('hearingPlace')"
         />
       </label>
       <label>
@@ -388,7 +458,9 @@ function setDateMode(): void {
         <input
           v-model="judgeName"
           maxlength="200"
+          :class="{ 'ai-filled-input': aiFilledKeys.has('judgeName') }"
           :disabled="submitting || unknownRequest !== null"
+          @input="clearAiHighlight('judgeName')"
         />
       </label>
       <label for="hearing-date">
@@ -399,8 +471,10 @@ function setDateMode(): void {
           data-test="hearing-date"
           type="date"
           :min="acceptanceDate"
+          :class="{ 'ai-filled-input': aiFilledKeys.has('hearingAt') }"
           :disabled="clearDate || submitting || unknownRequest !== null"
           aria-describedby="hearing-date-guidance"
+          @input="clearAiHighlight('hearingAt')"
         />
       </label>
       <p id="hearing-date-guidance" class="field-guidance">
@@ -448,7 +522,9 @@ function setDateMode(): void {
           <input
             v-model="hearingPlace"
             maxlength="500"
+            :class="{ 'ai-filled-input': aiFilledKeys.has('hearingPlace') }"
             :disabled="submitting || unknownRequest !== null"
+            @input="clearAiHighlight('hearingPlace')"
           />
         </label>
         <label>
@@ -456,7 +532,9 @@ function setDateMode(): void {
           <input
             v-model="judgeName"
             maxlength="200"
+            :class="{ 'ai-filled-input': aiFilledKeys.has('judgeName') }"
             :disabled="submitting || unknownRequest !== null"
+            @input="clearAiHighlight('judgeName')"
           />
         </label>
         <label for="hearing-correction-date">
@@ -467,7 +545,9 @@ function setDateMode(): void {
             data-test="hearing-date"
             type="date"
             :min="acceptanceDate"
+            :class="{ 'ai-filled-input': aiFilledKeys.has('hearingAt') }"
             :disabled="clearDate || submitting || unknownRequest !== null"
+            @input="clearAiHighlight('hearingAt')"
           />
         </label>
         <label for="hearing-correction-reason">
@@ -551,3 +631,15 @@ function setDateMode(): void {
     </section>
   </section>
 </template>
+
+<style scoped>
+.hearing-ai-box {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.ai-filled-input {
+  border-color: #3370ff;
+  background-color: #f0f6ff;
+}
+</style>

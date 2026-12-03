@@ -6063,3 +6063,26 @@ model LegacyAttachment {
   @@index([ownerType, ownerId])
   @@map("legacy_attachments")
 }
+
+model AiExtractionLog {
+  id               String   @id @default(uuid()) @db.Uuid
+  departmentId     String   @map("department_id") @db.Uuid
+  actorUserId      String   @map("actor_user_id") @db.Uuid
+  targetType       String   @map("target_type") @db.VarChar(32)
+  targetId         String   @map("target_id") @db.Uuid
+  sceneKey         String   @map("scene_key") @db.VarChar(64)
+  providerModel    String   @map("provider_model") @db.VarChar(128)
+  pageCount        Int      @map("page_count")
+  status           String   @map("status") @db.VarChar(24)
+  errorCode        String?  @map("error_code") @db.VarChar(64)
+  durationMs       Int      @map("duration_ms")
+  promptTokens     Int?     @map("prompt_tokens")
+  completionTokens Int?     @map("completion_tokens")
+  extractedKeys    Json?    @map("extracted_keys")
+  hasCaseMismatch  Boolean  @default(false) @map("has_case_mismatch")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([departmentId, createdAt])
+  @@index([departmentId, targetType, targetId, createdAt])
+  @@map("ai_extraction_logs")
+}

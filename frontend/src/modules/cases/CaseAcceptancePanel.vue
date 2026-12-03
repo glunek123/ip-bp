@@ -25,6 +25,9 @@ import {
   type RegisterCaseAcceptanceInput,
 } from '../../api/cases';
 import { ApiError } from '../../api/http';
+import type { CaseAiExtractionResult } from '../../api/case-ai-extraction';
+import AiCandidateConfirm from '../../components/ai/AiCandidateConfirm.vue';
+import AiExtractTrigger from '../../components/ai/AiExtractTrigger.vue';
 import { notifyErrorMessage } from '../../app/error-feedback';
 import {
   deleteCaseMaterial,
@@ -108,6 +111,12 @@ const submitting = ref(false);
 const draftLoading = ref(false);
 const draftSaving = ref(false);
 const savedVersion = ref<number | null>(null);
+const hearingAiTrigger = ref<InstanceType<typeof AiExtractTrigger> | null>(
+  null,
+);
+const hearingAiResult = ref<CaseAiExtractionResult | null>(null);
+const hearingAiLoading = ref(false);
+const hearingAiFilledKeys = ref<Set<string>>(new Set());
 const draftBusy = computed(() => draftLoading.value || draftSaving.value);
 const audience = computed(() => (props.lawyer ? 'lawyer' : 'internal'));
 const unknownRequest = ref<RegisterCaseAcceptanceInput | null>(null);
@@ -166,6 +175,9 @@ function clearContext(): void {
   draftLoading.value = false;
   draftSaving.value = false;
   savedVersion.value = null;
+  hearingAiResult.value = null;
+  hearingAiLoading.value = false;
+  hearingAiFilledKeys.value = new Set();
   unknownRequest.value = null;
   requestFingerprint = '';
   requestKey = '';
@@ -239,6 +251,34 @@ watch(arranged, (value) => {
   updateHearingPlace.value = value?.hearingPlace ?? '';
   updateJudgeName.value = value?.judgeName ?? '';
 });
+function onHearingAiResult(result: CaseAiExtractionResult): void {
+  hearingAiResult.value = result;
+  hearingError.value = '';
+  hearingSuccess.value = '';
+}
+function applyHearingAiFields(values: Record<string, string>): void {
+  const next = new Set(hearingAiFilledKeys.value);
+  if (typeof values.hearingAt === 'string') {
+    updateHearingAt.value = values.hearingAt;
+    next.add('hearingAt');
+  }
+  if (typeof values.hearingPlace === 'string') {
+    updateHearingPlace.value = values.hearingPlace;
+    next.add('hearingPlace');
+  }
+  if (typeof values.judgeName === 'string') {
+    updateJudgeName.value = values.judgeName;
+    next.add('judgeName');
+  }
+  hearingAiFilledKeys.value = next;
+  hearingAiResult.value = null;
+}
+function clearHearingAiHighlight(key: string): void {
+  if (!hearingAiFilledKeys.value.has(key)) return;
+  const next = new Set(hearingAiFilledKeys.value);
+  next.delete(key);
+  hearingAiFilledKeys.value = next;
+}
 const canAdvanceHearingNow = computed(() => {
   if (
     props.lawyer ||
@@ -289,6 +329,8 @@ async function saveHearing(): Promise<void> {
       judgeName: updateJudgeName.value.trim() || null,
     });
     hearingSuccess.value = '开庭时间已更新。';
+    hearingAiFilledKeys.value = new Set();
+    hearingAiResult.value = null;
     emit('refresh');
   } catch (error) {
     hearingError.value =
@@ -817,26 +859,64 @@ async function download(file: CaseFile): Promise<void> {
     <template v-else>
       <h2 class="form-section-title">更新</h2>
       <div class="form-stack" data-test="acceptance-hearing-form">
+        <div
+          v-if="item.stage === 'WAITING_HEARING' && item.canScheduleHearing"
+          class="acceptance-hearing-ai"
+        >
+          <AiExtractTrigger
+            ref="hearingAiTrigger"
+            :case-id="item.id"
+            scene="CASE_HEARING_SUMMONS"
+            :audience="lawyer ? 'lawyer' : 'internal'"
+            :context-key="contextKey"
+            :disabled="hearingBusy || advancingHearing"
+            button-label="AI 识别开庭传票"
+            @result="onHearingAiResult"
+            @loading-change="hearingAiLoading = $event"
+          />
+          <AiCandidateConfirm
+            v-if="hearingAiResult"
+            :result="hearingAiResult"
+            :current-values="{
+              hearingAt: updateHearingAt,
+              hearingPlace: updateHearingPlace,
+              judgeName: updateJudgeName,
+            }"
+            :disabled="hearingBusy || advancingHearing"
+            :hd-retrying="hearingAiLoading"
+            @apply="applyHearingAiFields"
+            @retry-hd="hearingAiTrigger?.retryHd()"
+            @close="hearingAiResult = null"
+          />
+        </div>
         <label>
           <span>开庭日期</span>
           <input
             v-model="updateHearingAt"
             type="date"
+            :class="{ 'ai-filled-input': hearingAiFilledKeys.has('hearingAt') }"
             data-test="acceptance-hearing-at"
+            @input="clearHearingAiHighlight('hearingAt')"
           />
         </label>
         <label>
           <span>开庭地点</span>
           <input
             v-model="updateHearingPlace"
+            :class="{
+              'ai-filled-input': hearingAiFilledKeys.has('hearingPlace'),
+            }"
             data-test="acceptance-hearing-place"
+            @input="clearHearingAiHighlight('hearingPlace')"
           />
         </label>
         <label>
           <span>法官</span>
           <input
             v-model="updateJudgeName"
+            :class="{ 'ai-filled-input': hearingAiFilledKeys.has('judgeName') }"
             data-test="acceptance-hearing-judge"
+            @input="clearHearingAiHighlight('judgeName')"
           />
         </label>
         <p v-if="hearingError" role="alert" class="submit-error">
@@ -1216,6 +1296,14 @@ async function download(file: CaseFile): Promise<void> {
 </template>
 
 <style scoped>
+.acceptance-hearing-ai {
+  display: grid;
+  gap: 8px;
+}
+.ai-filled-input {
+  border-color: #3370ff;
+  background-color: #f0f6ff;
+}
 .acceptance-actions {
   justify-content: flex-end;
 }

@@ -93,6 +93,12 @@ import { CaseComplaintService } from './case-complaint.service';
 import { CaseComplaintConfirmationService } from './case-complaint-confirmation.service';
 import { CaseComplaintMailingService } from './case-complaint-mailing.service';
 import { CaseFilingService } from './case-filing.service';
+import { AiModule } from '../../ai';
+import {
+  CaseAiExtractionController,
+  LawyerCaseAiExtractionController,
+} from './case-ai-extraction.controller';
+import { CaseAiExtractionService } from './case-ai-extraction.service';
 import { CaseAcceptanceService } from './case-acceptance.service';
 import { CaseRecordEditService } from './case-record-edit.service';
 import { CaseHearingService } from './case-hearing.service';
@@ -122,6 +128,7 @@ import { LawyerProfileService } from './lawyer-profile.service';
 
 @Module({
   imports: [
+    AiModule,
     AccessControlModule,
     AuthModule,
     DatabaseModule,
@@ -130,6 +137,8 @@ import { LawyerProfileService } from './lawyer-profile.service';
     DeletionAuditModule,
   ],
   controllers: [
+    CaseAiExtractionController,
+    LawyerCaseAiExtractionController,
     LitigationRefundsController,
     CaseSupplementController,
     CaseFileCatalogController,
@@ -320,6 +329,7 @@ import { LawyerProfileService } from './lawyer-profile.service';
     CaseCalendarSourceService,
     CaseReportsSourceService,
     CaseReadService,
+    CaseAiExtractionService,
     CaseListPreferenceService,
     CaseListExportService,
     CaseHandlingGroupRead,

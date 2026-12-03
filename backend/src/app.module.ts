@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { HealthModule } from './health/health.module';
 import { validateEnvironment } from './common/environment';
+import { AiModule } from './ai';
 import { AccessControlModule } from './access-control/access-control.module';
 import { CustomerModule } from './modules/customers/customer.module';
 import { AuthModule } from './auth/auth.module';
@@ -22,6 +23,7 @@ import { DeletionAuditModule } from './modules/deletion-audit';
       validate: validateEnvironment,
     }),
     AuthModule,
+    AiModule,
     AccessControlModule,
     DeletionAuditModule,
     CustomerModule,

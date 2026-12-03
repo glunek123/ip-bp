@@ -224,4 +224,5 @@ export const prismaModelOwners = Object.freeze({
   ClientLeadReviewReceipt: 'leads',
   AuditEvent: 'shared-audit',
   DeletionAuditLog: 'shared-audit',
+  AiExtractionLog: 'ai',
 });
