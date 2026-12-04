@@ -15,6 +15,7 @@ import {
   onBeforeRouteUpdate,
 } from 'vue-router';
 import { ElButton } from 'element-plus/es/components/button/index.mjs';
+import { ElDrawer } from 'element-plus/es/components/drawer/index.mjs';
 import { ElInput } from 'element-plus/es/components/input/index.mjs';
 import { ApiError } from '../../api/http';
 import {
@@ -76,6 +77,29 @@ const routineEditing = ref(false);
 const routineSaving = ref(false);
 const routineUnknown = ref(false);
 const routineError = ref('');
+const legacySaving = ref(false);
+const legacyError = ref('');
+const emptyLegacyForm = () => ({
+  notarizationType: '',
+  notarizationPlatform: '',
+  notarizationNumber: '',
+  notaryOffice: '',
+  uploadOn: '',
+  forensicsOpenOn: '',
+  forensicsConfirmOn: '',
+  forensicsApproveOn: '',
+  forensicsIssueOn: '',
+  senderName: '',
+  senderPhone: '',
+  senderAddress: '',
+  senderTracking: '',
+  checkOpinion: '',
+  checkNote: '',
+  checkResult: '',
+  checkInfo: '',
+});
+const legacyForm = ref(emptyLegacyForm());
+const legacyInitial = ref(emptyLegacyForm());
 const downloadRequests = new Set<AbortController>();
 const state = ref<'loading' | 'ready' | 'missing' | 'failed'>('loading');
 type DetailElement = InstanceType<typeof globalThis.HTMLElement>;
@@ -455,6 +479,7 @@ const workflowState = workflow.state;
 function canLeaveDetail() {
   return (
     !routineSaving.value &&
+    !legacySaving.value &&
     workflowState.value.requestState === 'idle' &&
     (correctionPanel.value?.canLeave() ?? true)
   );
@@ -467,6 +492,7 @@ async function saveRoutine(
     !current ||
     current.routineRevision === undefined ||
     routineSaving.value ||
+    legacySaving.value ||
     routineUnknown.value ||
     workflowState.value.requestState !== 'idle' ||
     correctionLocked.value ||
@@ -478,6 +504,7 @@ async function saveRoutine(
   routineRequest = controller;
   routineSaving.value = true;
   routineError.value = '';
+  let routineSaved = false;
   try {
     await updateNotaryRoutineProfile(
       current.id,
@@ -485,8 +512,7 @@ async function saveRoutine(
       { signal: controller.signal },
     );
     if (controller.signal.aborted || generation !== contextGeneration) return;
-    routineEditing.value = false;
-    await load();
+    routineSaved = true;
   } catch (error) {
     if (controller.signal.aborted || generation !== contextGeneration) return;
     routineUnknown.value =
@@ -505,6 +531,17 @@ async function saveRoutine(
       routineSaving.value = false;
     }
   }
+  if (!routineSaved) return;
+  if (hasLegacyChanges()) {
+    const legacyOk = await saveLegacyChanges();
+    if (!legacyOk) {
+      // 基础资料已保存成功，刷新最新版本号，但保留抽屉与公证寄件草稿以便重试。
+      await load();
+      return;
+    }
+  }
+  routineEditing.value = false;
+  await load();
 }
 function refreshRoutine() {
   routineEditing.value = false;
@@ -596,6 +633,8 @@ function clearContext() {
   routineSaving.value = false;
   routineUnknown.value = false;
   routineError.value = '';
+  legacySaving.value = false;
+  legacyError.value = '';
   correctionRefreshRequest?.abort();
   correctionRefreshRequest = undefined;
   correctionRefreshing.value = false;
@@ -681,29 +720,6 @@ async function confirmRemove(): Promise<void> {
   }
 }
 
-const legacyEditing = ref(false);
-const legacySaving = ref(false);
-const legacyError = ref('');
-const legacyForm = ref({
-  notarizationType: '',
-  notarizationPlatform: '',
-  notarizationNumber: '',
-  notaryOffice: '',
-  uploadOn: '',
-  forensicsOpenOn: '',
-  forensicsConfirmOn: '',
-  forensicsApproveOn: '',
-  forensicsIssueOn: '',
-  senderName: '',
-  senderPhone: '',
-  senderAddress: '',
-  senderTracking: '',
-  checkOpinion: '',
-  checkNote: '',
-  checkResult: '',
-  checkInfo: '',
-});
-
 const notaryOffices = ref<{ id: string; name: string }[]>([]);
 async function loadNotaryOffices(): Promise<void> {
   try {
@@ -754,13 +770,34 @@ const notaryOfficeOptions = computed(() => {
   return options;
 });
 
-function toggleLegacyEditor(): void {
-  if (legacyEditing.value) {
-    legacyEditing.value = false;
+function openEditDrawer(): void {
+  const d = matter.value?.legacyNotarization;
+  if (d) {
+    void loadNotaryOffices();
+    legacyForm.value = {
+      notarizationType: d.type ?? '',
+      notarizationPlatform: d.platform ?? '',
+      notarizationNumber: d.number ?? '',
+      notaryOffice: d.office ?? '',
+      uploadOn: d.uploadOn ?? '',
+      forensicsOpenOn: d.openOn ?? '',
+      forensicsConfirmOn: d.confirmOn ?? '',
+      forensicsApproveOn: d.approveOn ?? '',
+      forensicsIssueOn: d.issueOn ?? '',
+      senderName: d.senderName ?? '',
+      senderPhone: d.senderPhone ?? '',
+      senderAddress: d.senderAddress ?? '',
+      senderTracking: d.senderTracking ?? '',
+      checkOpinion: d.checkOpinion ?? '',
+      checkNote: d.checkNote ?? '',
+      checkResult: d.checkResult ?? '',
+      checkInfo: d.checkInfo ?? '',
+    };
+    legacyInitial.value = { ...legacyForm.value };
     legacyError.value = '';
-    return;
   }
-  openLegacyEditor();
+  routineError.value = '';
+  routineEditing.value = true;
 }
 
 async function onNotaryCommand(command: string): Promise<void> {
@@ -779,68 +816,68 @@ async function onNotaryCommand(command: string): Promise<void> {
   }
 }
 
-function openLegacyEditor() {
-  void loadNotaryOffices();
-  const d = matter.value?.legacyNotarization;
-  legacyForm.value = {
-    notarizationType: d?.type ?? '',
-    notarizationPlatform: d?.platform ?? '',
-    notarizationNumber: d?.number ?? '',
-    notaryOffice: d?.office ?? '',
-    uploadOn: d?.uploadOn ?? '',
-    forensicsOpenOn: d?.openOn ?? '',
-    forensicsConfirmOn: d?.confirmOn ?? '',
-    forensicsApproveOn: d?.approveOn ?? '',
-    forensicsIssueOn: d?.issueOn ?? '',
-    senderName: d?.senderName ?? '',
-    senderPhone: d?.senderPhone ?? '',
-    senderAddress: d?.senderAddress ?? '',
-    senderTracking: d?.senderTracking ?? '',
-    checkOpinion: d?.checkOpinion ?? '',
-    checkNote: d?.checkNote ?? '',
-    checkResult: d?.checkResult ?? '',
-    checkInfo: d?.checkInfo ?? '',
-  };
-  legacyError.value = '';
-  legacyEditing.value = true;
+function hasLegacyChanges(): boolean {
+  if (!matter.value?.legacyNotarization) return false;
+  const current = legacyForm.value;
+  const initial = legacyInitial.value;
+  return (Object.keys(current) as (keyof typeof current)[]).some(
+    (key) => current[key] !== initial[key],
+  );
 }
 
-async function saveLegacyFields() {
+function buildLegacyPayload() {
+  const f = legacyForm.value;
+  return {
+    notarizationType: f.notarizationType.trim() || null,
+    notarizationPlatform: f.notarizationPlatform.trim() || null,
+    notarizationNumber: f.notarizationNumber.trim() || null,
+    notaryOffice: f.notaryOffice.trim() || null,
+    uploadOn: f.uploadOn || null,
+    forensicsOpenOn: f.forensicsOpenOn || null,
+    forensicsConfirmOn: f.forensicsConfirmOn || null,
+    forensicsApproveOn: f.forensicsApproveOn || null,
+    forensicsIssueOn: f.forensicsIssueOn || null,
+    senderName: f.senderName.trim() || null,
+    senderPhone: f.senderPhone.trim() || null,
+    senderAddress: f.senderAddress.trim() || null,
+    senderTracking: f.senderTracking.trim() || null,
+    checkOpinion: f.checkOpinion.trim() || null,
+    checkNote: f.checkNote.trim() || null,
+    checkResult: f.checkResult.trim() || null,
+    checkInfo: f.checkInfo.trim() || null,
+  };
+}
+
+async function saveLegacyChanges(): Promise<boolean> {
+  if (!matter.value || legacySaving.value) return false;
   legacySaving.value = true;
   legacyError.value = '';
   try {
-    const f = legacyForm.value;
     await updateNotaryLegacyFields(
-      matter.value!.id,
-      {
-        notarizationType: f.notarizationType.trim() || null,
-        notarizationPlatform: f.notarizationPlatform.trim() || null,
-        notarizationNumber: f.notarizationNumber.trim() || null,
-        notaryOffice: f.notaryOffice.trim() || null,
-        uploadOn: f.uploadOn || null,
-        forensicsOpenOn: f.forensicsOpenOn || null,
-        forensicsConfirmOn: f.forensicsConfirmOn || null,
-        forensicsApproveOn: f.forensicsApproveOn || null,
-        forensicsIssueOn: f.forensicsIssueOn || null,
-        senderName: f.senderName.trim() || null,
-        senderPhone: f.senderPhone.trim() || null,
-        senderAddress: f.senderAddress.trim() || null,
-        senderTracking: f.senderTracking.trim() || null,
-        checkOpinion: f.checkOpinion.trim() || null,
-        checkNote: f.checkNote.trim() || null,
-        checkResult: f.checkResult.trim() || null,
-        checkInfo: f.checkInfo.trim() || null,
-      },
+      matter.value.id,
+      buildLegacyPayload(),
       {},
     );
-    legacyEditing.value = false;
-    await load();
+    legacyInitial.value = { ...legacyForm.value };
+    return true;
   } catch (error) {
     legacyError.value =
-      error instanceof Error ? error.message : '保存失败，请稍后重试';
+      error instanceof ApiError
+        ? error.message
+        : error instanceof Error
+          ? error.message
+          : '公证与寄件信息保存失败，请稍后重试';
+    return false;
   } finally {
     legacySaving.value = false;
   }
+}
+
+async function saveLegacyFields() {
+  const ok = await saveLegacyChanges();
+  if (!ok) return;
+  routineEditing.value = false;
+  await load();
 }
 </script>
 <template>
@@ -942,16 +979,20 @@ async function saveLegacyFields() {
             </div>
           </div>
           <ElButton
-            v-if="matter.routineRevision !== undefined"
+            v-if="
+              matter.routineRevision !== undefined ||
+              Boolean(matter.legacyNotarization)
+            "
             data-test="edit-notary-routine"
             :disabled="
               routineSaving ||
+              legacySaving ||
               routineUnknown ||
               correctionLocked ||
               correctionRefreshing ||
               workflowState.requestState !== 'idle'
             "
-            @click="routineEditing = true"
+            @click="openEditDrawer"
             >编辑资料</ElButton
           >
           <ElDropdown
@@ -960,6 +1001,7 @@ async function saveLegacyFields() {
             :disabled="
               routineEditing ||
               routineSaving ||
+              legacySaving ||
               workflowState.requestState !== 'idle' ||
               (correctionPanel && !correctionPanel.canLeave())
             "
@@ -1013,32 +1055,202 @@ async function saveLegacyFields() {
             >关联案件 {{ matter.linkedCase.businessNo }}</RouterLink
           >
         </div>
-        <section
-          v-if="routineEditing"
-          class="demo-card demo-card--pad"
-          data-test="notary-routine-editor"
+        <ElDrawer
+          v-model="routineEditing"
+          title="编辑资料"
+          size="min(720px, 100vw)"
+          destroy-on-close
+          :close-on-click-modal="!routineSaving && !legacySaving"
+          :close-on-press-escape="!routineSaving && !legacySaving"
+          :show-close="!routineSaving && !legacySaving"
         >
-          <h2 class="form-section-title">编辑公证资料</h2>
-          <RoutineBusinessEditor
-            :shop-name="matter.sourceSummary.shopName"
-            :remark="matter.detailFacts?.source.remark.value ?? null"
-            :batch-purpose="matter.batchPurpose"
-            :evidence-mode="matter.evidenceMode"
-            :products="matter.selectedProducts"
-            :allow-full-product-fields="true"
-            :pending="routineSaving || routineUnknown"
-            @save="saveRoutine"
-            @cancel="routineEditing = false"
-          />
-          <p v-if="routineError" role="alert" class="submit-error">
-            {{ routineError }}
-          </p>
-          <ElButton
-            v-if="routineUnknown || routineError.includes('刷新')"
-            @click="refreshRoutine"
-            >刷新核对</ElButton
+          <section
+            v-if="matter.routineRevision !== undefined"
+            class="notary-drawer-section"
+            data-test="notary-routine-editor"
           >
-        </section>
+            <h3 class="form-section-title">基础与商品资料</h3>
+            <RoutineBusinessEditor
+              :shop-name="matter.sourceSummary.shopName"
+              :remark="matter.detailFacts?.source.remark.value ?? null"
+              :batch-purpose="matter.batchPurpose"
+              :evidence-mode="matter.evidenceMode"
+              :products="matter.selectedProducts"
+              :allow-full-product-fields="true"
+              :pending="routineSaving || legacySaving || routineUnknown"
+              @save="saveRoutine"
+              @cancel="routineEditing = false"
+            />
+            <p v-if="routineError" role="alert" class="submit-error">
+              {{ routineError }}
+            </p>
+            <ElButton
+              v-if="routineUnknown || routineError.includes('刷新')"
+              @click="refreshRoutine"
+              >刷新核对</ElButton
+            >
+          </section>
+          <section
+            v-if="matter.legacyNotarization"
+            class="notary-drawer-section"
+            :class="{
+              'notary-drawer-section--divided':
+                matter.routineRevision !== undefined,
+            }"
+            data-test="notary-legacy-editor"
+          >
+            <h3 class="form-section-title">公证与寄件信息</h3>
+            <div class="legacy-edit-grid">
+              <label
+                >公证类型
+                <select
+                  v-model="legacyForm.notarizationType"
+                  data-test="legacy-notarization-type"
+                >
+                  <option
+                    v-for="option in legacyNotarizationTypeOptions"
+                    :key="option.value"
+                    :value="option.value"
+                  >
+                    {{ option.label }}
+                  </option>
+                </select></label
+              >
+              <label
+                >公证平台
+                <select
+                  v-model="legacyForm.notarizationPlatform"
+                  data-test="legacy-notarization-platform"
+                >
+                  <option
+                    v-for="option in legacyNotarizationPlatformOptions"
+                    :key="option.value"
+                    :value="option.value"
+                  >
+                    {{ option.label }}
+                  </option>
+                </select></label
+              >
+              <label
+                >公证书号<input
+                  v-model="legacyForm.notarizationNumber"
+                  maxlength="200"
+              /></label>
+              <label
+                >公证处
+                <select
+                  v-model="legacyForm.notaryOffice"
+                  data-test="legacy-notary-office"
+                >
+                  <option
+                    v-for="option in notaryOfficeOptions"
+                    :key="option.value"
+                    :value="option.value"
+                  >
+                    {{ option.label }}
+                  </option>
+                </select></label
+              >
+              <label
+                >材料上传日<input v-model="legacyForm.uploadOn" type="date"
+              /></label>
+              <label
+                >取证开箱日<input
+                  v-model="legacyForm.forensicsOpenOn"
+                  type="date"
+              /></label>
+              <label
+                >取证确认日<input
+                  v-model="legacyForm.forensicsConfirmOn"
+                  type="date"
+              /></label>
+              <label
+                >取证审核日<input
+                  v-model="legacyForm.forensicsApproveOn"
+                  type="date"
+              /></label>
+              <label
+                >出证日期<input
+                  v-model="legacyForm.forensicsIssueOn"
+                  type="date"
+              /></label>
+              <label
+                >寄件人<input v-model="legacyForm.senderName" maxlength="100"
+              /></label>
+              <label
+                >寄件电话<input
+                  v-model="legacyForm.senderPhone"
+                  maxlength="100"
+              /></label>
+              <label
+                >寄件单号<input
+                  v-model="legacyForm.senderTracking"
+                  maxlength="200"
+              /></label>
+              <label
+                >寄件地址<input
+                  v-model="legacyForm.senderAddress"
+                  maxlength="500"
+              /></label>
+              <label
+                >取证审核意见
+                <select
+                  v-model="legacyForm.checkOpinion"
+                  data-test="legacy-check-opinion"
+                >
+                  <option
+                    v-for="option in legacyCheckOpinionOptions"
+                    :key="option.value"
+                    :value="option.value"
+                  >
+                    {{ option.label }}
+                  </option>
+                </select></label
+              >
+              <label
+                >审核备注<input v-model="legacyForm.checkNote" maxlength="1000"
+              /></label>
+              <label
+                >取证审核结论
+                <select
+                  v-model="legacyForm.checkResult"
+                  data-test="legacy-check-result"
+                >
+                  <option
+                    v-for="option in legacyCheckResultOptions"
+                    :key="option.value"
+                    :value="option.value"
+                  >
+                    {{ option.label }}
+                  </option>
+                </select></label
+              >
+              <label
+                >取证审核说明<input
+                  v-model="legacyForm.checkInfo"
+                  maxlength="1000"
+              /></label>
+            </div>
+            <p v-if="legacyError" class="submit-error" role="alert">
+              {{ legacyError }}
+            </p>
+            <div class="notary-drawer-actions">
+              <ElButton
+                type="primary"
+                :disabled="legacySaving || routineSaving"
+                data-test="notary-legacy-save"
+                @click="saveLegacyFields"
+                >{{ legacySaving ? '保存中…' : '保存公证与寄件信息' }}</ElButton
+              >
+              <ElButton
+                :disabled="legacySaving || routineSaving"
+                data-test="notary-legacy-cancel"
+                @click="routineEditing = false"
+                >取消</ElButton
+              >
+            </div>
+          </section>
+        </ElDrawer>
         <section
           v-if="matter.detailFacts"
           class="demo-card demo-card--pad notary-fact-card"
@@ -1048,19 +1260,8 @@ async function saveLegacyFields() {
             v-if="matter.legacyNotarization"
             class="demo-card demo-card--pad"
           >
-            <div class="lead-card-heading">
-              <h2 class="form-section-title">公证与寄件信息</h2>
-              <ElButton
-                data-test="edit-notary-legacy"
-                :disabled="legacySaving"
-                @click="toggleLegacyEditor"
-                >{{ legacyEditing ? '取消编辑' : '编辑' }}</ElButton
-              >
-            </div>
-            <dl
-              v-if="!legacyEditing"
-              class="demo-detail-grid notary-facts-grid"
-            >
+            <h2 class="form-section-title">公证与寄件信息</h2>
+            <dl class="demo-detail-grid notary-facts-grid">
               <div>
                 <dt>公证类型</dt>
                 <dd>
@@ -1208,159 +1409,6 @@ async function saveLegacyFields() {
                 </dd>
               </div>
             </dl>
-            <div
-              v-if="legacyEditing"
-              class="legacy-edit-grid"
-              data-test="notary-legacy-inline"
-            >
-              <label
-                >公证类型
-                <select
-                  v-model="legacyForm.notarizationType"
-                  data-test="legacy-notarization-type"
-                >
-                  <option
-                    v-for="option in legacyNotarizationTypeOptions"
-                    :key="option.value"
-                    :value="option.value"
-                  >
-                    {{ option.label }}
-                  </option>
-                </select></label
-              >
-              <label
-                >公证平台
-                <select
-                  v-model="legacyForm.notarizationPlatform"
-                  data-test="legacy-notarization-platform"
-                >
-                  <option
-                    v-for="option in legacyNotarizationPlatformOptions"
-                    :key="option.value"
-                    :value="option.value"
-                  >
-                    {{ option.label }}
-                  </option>
-                </select></label
-              >
-              <label
-                >公证书号<input
-                  v-model="legacyForm.notarizationNumber"
-                  maxlength="200"
-              /></label>
-              <label
-                >公证处
-                <select
-                  v-model="legacyForm.notaryOffice"
-                  data-test="legacy-notary-office"
-                >
-                  <option
-                    v-for="option in notaryOfficeOptions"
-                    :key="option.value"
-                    :value="option.value"
-                  >
-                    {{ option.label }}
-                  </option>
-                </select></label
-              >
-              <label
-                >材料上传日<input v-model="legacyForm.uploadOn" type="date"
-              /></label>
-              <label
-                >取证开箱日<input
-                  v-model="legacyForm.forensicsOpenOn"
-                  type="date"
-              /></label>
-              <label
-                >取证确认日<input
-                  v-model="legacyForm.forensicsConfirmOn"
-                  type="date"
-              /></label>
-              <label
-                >取证审核日<input
-                  v-model="legacyForm.forensicsApproveOn"
-                  type="date"
-              /></label>
-              <label
-                >出证日期<input
-                  v-model="legacyForm.forensicsIssueOn"
-                  type="date"
-              /></label>
-              <label
-                >寄件人<input v-model="legacyForm.senderName" maxlength="100"
-              /></label>
-              <label
-                >寄件电话<input
-                  v-model="legacyForm.senderPhone"
-                  maxlength="100"
-              /></label>
-              <label
-                >寄件单号<input
-                  v-model="legacyForm.senderTracking"
-                  maxlength="200"
-              /></label>
-              <label
-                >寄件地址<input
-                  v-model="legacyForm.senderAddress"
-                  maxlength="500"
-              /></label>
-              <label
-                >取证审核意见
-                <select
-                  v-model="legacyForm.checkOpinion"
-                  data-test="legacy-check-opinion"
-                >
-                  <option
-                    v-for="option in legacyCheckOpinionOptions"
-                    :key="option.value"
-                    :value="option.value"
-                  >
-                    {{ option.label }}
-                  </option>
-                </select></label
-              >
-              <label
-                >审核备注<input v-model="legacyForm.checkNote" maxlength="1000"
-              /></label>
-              <label
-                >取证审核结论
-                <select
-                  v-model="legacyForm.checkResult"
-                  data-test="legacy-check-result"
-                >
-                  <option
-                    v-for="option in legacyCheckResultOptions"
-                    :key="option.value"
-                    :value="option.value"
-                  >
-                    {{ option.label }}
-                  </option>
-                </select></label
-              >
-              <label
-                >取证审核说明<input
-                  v-model="legacyForm.checkInfo"
-                  maxlength="1000"
-              /></label>
-            </div>
-            <p v-if="legacyError" class="submit-error" role="alert">
-              {{ legacyError }}
-            </p>
-            <div v-if="legacyEditing" class="legacy-inline-actions">
-              <ElButton
-                type="primary"
-                :disabled="legacySaving"
-                data-test="notary-legacy-save"
-                @click="saveLegacyFields"
-                >{{ legacySaving ? '保存中…' : '保存' }}</ElButton
-              >
-              <ElButton
-                :disabled="legacySaving"
-                data-test="notary-legacy-cancel"
-                @click="legacyEditing = false"
-                >取消</ElButton
-              >
-            </div>
           </section>
           <h2 class="form-section-title">来源线索事实</h2>
           <p
@@ -2266,7 +2314,17 @@ section[id] {
   background: transparent;
   color: inherit;
 }
-.legacy-inline-actions {
+.notary-drawer-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.notary-drawer-section--divided {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+.notary-drawer-actions {
   display: flex;
   gap: 8px;
   margin-top: 12px;

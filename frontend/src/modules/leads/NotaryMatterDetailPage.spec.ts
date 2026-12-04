@@ -2628,13 +2628,16 @@ describe('NotaryMatterDetailPage', () => {
     });
 
     const wrapper = await mountPage();
-    await wrapper.get('[data-test="edit-notary-legacy"]').trigger('click');
+    expect(wrapper.find('[data-test="edit-notary-legacy"]').exists()).toBe(
+      false,
+    );
+    await wrapper.get('[data-test="edit-notary-routine"]').trigger('click');
     await flushPromises();
 
     expect(document.body.textContent).not.toContain('编辑公证与寄件信息');
-    const inline = wrapper.get('[data-test="notary-legacy-inline"]');
-    await inline.get('[data-test="legacy-notarization-type"]').setValue('2');
-    await inline
+    const editor = wrapper.get('[data-test="notary-legacy-editor"]');
+    await editor.get('[data-test="legacy-notarization-type"]').setValue('2');
+    await editor
       .get('[data-test="legacy-notarization-platform"]')
       .setValue('2');
     await wrapper.get('[data-test="notary-legacy-save"]').trigger('click');
@@ -2649,7 +2652,72 @@ describe('NotaryMatterDetailPage', () => {
       }),
       expect.anything(),
     );
-    expect(wrapper.find('[data-test="notary-legacy-inline"]').exists()).toBe(
+    expect(wrapper.find('[data-test="notary-legacy-editor"]').exists()).toBe(
+      false,
+    );
+  });
+
+  it('saves both routine profile and legacy notarization fields together from unified drawer', async () => {
+    api.listNotaryOffices.mockResolvedValue({
+      items: [{ id: 'o-1', name: '广州市南方公证处' }],
+    });
+    api.updateNotaryRoutineProfile.mockResolvedValue(undefined);
+    api.updateNotaryLegacyFields.mockResolvedValue(undefined);
+    api.getNotaryMatter.mockResolvedValue({
+      ...matter,
+      routineRevision: 0,
+      legacyNotarization: {
+        type: '1',
+        platform: '1',
+        number: '（2024）粤广南证字第 100 号',
+        office: '广州市南方公证处',
+        uploadOn: null,
+        openOn: null,
+        confirmOn: null,
+        approveOn: null,
+        issueOn: null,
+        senderName: null,
+        senderPhone: null,
+        senderAddress: null,
+        senderTracking: null,
+        checkOpinion: null,
+        checkNote: null,
+        checkResult: null,
+        checkInfo: null,
+      },
+    });
+
+    const wrapper = await mountPage();
+    await wrapper.get('[data-test="edit-notary-routine"]').trigger('click');
+    await flushPromises();
+
+    await wrapper.get('[data-test="routine-shop"]').setValue('联合更新店铺');
+    await wrapper.get('[data-test="legacy-notarization-type"]').setValue('2');
+    await wrapper
+      .get('[data-test="notary-routine-editor"] form')
+      .trigger('submit');
+    await flushPromises();
+
+    expect(api.updateNotaryRoutineProfile).toHaveBeenCalledWith(
+      'matter-1',
+      expect.objectContaining({
+        expectedRevision: 0,
+        shopName: '联合更新店铺',
+      }),
+      expect.anything(),
+    );
+    expect(api.updateNotaryLegacyFields).toHaveBeenCalledWith(
+      'matter-1',
+      expect.objectContaining({
+        notarizationType: '2',
+        notarizationPlatform: '1',
+      }),
+      expect.anything(),
+    );
+    expect(wrapper.find('[data-test="notary-routine-editor"]').exists()).toBe(
+      false,
+    );
+    expect(wrapper.find('[data-test="notary-legacy-editor"]').exists()).toBe(
       false,
     );
   });
