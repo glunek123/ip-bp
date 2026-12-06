@@ -14,7 +14,7 @@ const metrics: CalendarSummary['metrics'] = {
 const window = { from: '2026-10-13', through: '2026-11-12' };
 
 describe('CalendarStatistics', () => {
-  it('shows five server metrics, nearest dates, and the server window with zero distinct from missing source', () => {
+  it('hides unconnected milestone card and renders connected metrics with nearest dates', () => {
     const wrapper = mount(CalendarStatistics, {
       props: { metrics, window, canRead: true },
     });
@@ -23,20 +23,35 @@ describe('CalendarStatistics', () => {
       '开庭',
       '缴费截止',
       '协议到期',
-      '重要节点',
     ]);
     expect(wrapper.findAll('dd').map((card) => card.text())).toEqual([
       '3',
       '8',
       '未接入',
       '0',
-      '未接入',
     ]);
+    expect(wrapper.find('[data-statistic="other"]').exists()).toBe(false);
     expect(wrapper.text()).toContain('不随切月变化');
     expect(wrapper.text()).toContain('2026-10-13至2026-11-12，含两端');
     expect(wrapper.text()).toContain('未接入类别不计入');
     expect(wrapper.findAll('time')).toHaveLength(2);
     expect(wrapper.get('time').attributes('datetime')).toBe('2026-10-15');
+  });
+
+  it('shows milestone card automatically once server connects other metric', () => {
+    const wrapper = mount(CalendarStatistics, {
+      props: {
+        metrics: {
+          ...metrics,
+          other: { state: 'AVAILABLE', count: 2, nearestDate: '2026-10-20' },
+        },
+        window,
+        canRead: true,
+      },
+    });
+    expect(wrapper.find('[data-statistic="other"]').exists()).toBe(true);
+    expect(wrapper.get('[data-statistic="other"] dt').text()).toBe('重要节点');
+    expect(wrapper.get('[data-statistic="other"] dd').text()).toBe('2');
   });
   it('distinguishes a forbidden source from a missing source', () => {
     const wrapper = mount(CalendarStatistics, {

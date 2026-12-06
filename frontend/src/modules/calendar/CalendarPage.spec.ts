@@ -253,7 +253,7 @@ describe('CalendarPage', () => {
     expect(wrapper.findAll('.calendar-event')).toHaveLength(3);
     expect(wrapper.get('[data-statistic="court"] dd').text()).toBe('8');
     expect(wrapper.get('[data-statistic="pay"] dd').text()).toBe('未接入');
-    expect(wrapper.get('[data-statistic="other"] dd').text()).toBe('未接入');
+    expect(wrapper.find('[data-statistic="other"]').exists()).toBe(false);
     expect(wrapper.get('[aria-current="date"]').attributes('data-date')).toBe(
       '2026-10-13',
     );

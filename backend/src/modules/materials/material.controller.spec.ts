@@ -1,6 +1,7 @@
 import 'reflect-metadata';
-import { Readable } from 'node:stream';
+import { Readable, Writable } from 'node:stream';
 import { INestApplication } from '@nestjs/common';
+import type { Response } from 'express';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { ActorContextGuard } from '../../access-control/actor-context.guard';
@@ -299,4 +300,67 @@ describe('MaterialController', () => {
       .expect(201);
     expect(restore).toHaveBeenCalledWith(actor, materialId, 2);
   });
+
+  it('destroys stream and returns quietly when response is already disconnected', async () => {
+    const sourceStream = Readable.from(Buffer.from('hello'));
+    const destroySpy = jest.spyOn(sourceStream, 'destroy');
+    const unitOpenVersion = jest.fn().mockResolvedValue({
+      stream: sourceStream,
+      originalFilename: 'file.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: 5,
+      sha256: 'a'.repeat(64),
+    });
+    const controller = new MaterialController({
+      openVersion: unitOpenVersion,
+    } as unknown as MaterialService);
+    const setHeader = jest.fn();
+    const disconnectedResponse = {
+      destroyed: true,
+      writableEnded: false,
+      setHeader,
+    } as unknown as Response;
+
+    await expect(
+      controller.openVersion(actor, materialId, versionId, disconnectedResponse),
+    ).resolves.toBeUndefined();
+    expect(destroySpy).toHaveBeenCalled();
+    expect(setHeader).not.toHaveBeenCalled();
+  });
+
+  it.each(['ERR_STREAM_UNABLE_TO_PIPE', 'ERR_STREAM_PREMATURE_CLOSE'])(
+    'destroys source stream without throwing 500 when pipeline hits %s',
+    async (errorCode) => {
+      const sourceStream = Readable.from(Buffer.from('hello'));
+      const destroySpy = jest.spyOn(sourceStream, 'destroy');
+      const unitOpenVersion = jest.fn().mockResolvedValue({
+        stream: sourceStream,
+        originalFilename: 'file.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: 5,
+        sha256: 'a'.repeat(64),
+      });
+      const controller = new MaterialController({
+        openVersion: unitOpenVersion,
+      } as unknown as MaterialService);
+      const failingWritable = new Writable({
+        write(_chunk, _encoding, callback) {
+          callback(Object.assign(new Error(errorCode), { code: errorCode }));
+        },
+      });
+      const responseWithHeaders = Object.assign(failingWritable, {
+        setHeader: jest.fn(),
+      }) as unknown as Response;
+
+      await expect(
+        controller.openVersion(
+          actor,
+          materialId,
+          versionId,
+          responseWithHeaders,
+        ),
+      ).resolves.toBeUndefined();
+      expect(destroySpy).toHaveBeenCalled();
+    },
+  );
 });

@@ -106,6 +106,10 @@ export class MaterialController {
       materialId,
       versionId,
     );
+    if (response.destroyed || response.writableEnded) {
+      closeStream(opened.stream);
+      return;
+    }
     response.setHeader('Content-Type', opened.mimeType);
     response.setHeader('Content-Length', String(opened.sizeBytes));
     response.setHeader('Cache-Control', 'private, no-store');
@@ -113,7 +117,23 @@ export class MaterialController {
       'Content-Disposition',
       `attachment; filename*=UTF-8''${encodeURIComponent(sanitizeFilename(opened.originalFilename))}`,
     );
-    await pipeline(opened.stream, response);
+    try {
+      await pipeline(opened.stream, response);
+    } catch (error) {
+      closeStream(opened.stream);
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error
+          ? String((error as { code?: unknown }).code)
+          : '';
+      if (
+        code === 'ERR_STREAM_PREMATURE_CLOSE' ||
+        code === 'ERR_STREAM_UNABLE_TO_PIPE' ||
+        response.destroyed
+      ) {
+        return;
+      }
+      throw error;
+    }
   }
 
   @Delete(':materialId')
@@ -132,6 +152,12 @@ export class MaterialController {
     @Body() input: RestoreMaterialDto,
   ) {
     return this.materials.restore(actor, materialId, input.expectedVersion);
+  }
+}
+
+function closeStream(stream: NodeJS.ReadableStream): void {
+  if ('destroy' in stream && typeof stream.destroy === 'function') {
+    stream.destroy();
   }
 }
 

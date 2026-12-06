@@ -14,13 +14,22 @@ const props = withDefaults(
   }>(),
   { loading: false, error: null },
 );
-const cards = computed(() => [
-  { key: 'next30', label: '30天内待办', metric: props.metrics?.next30 },
-  { key: 'court', label: '开庭', metric: props.metrics?.court },
-  { key: 'pay', label: '缴费截止', metric: props.metrics?.pay },
-  { key: 'contract', label: '协议到期', metric: props.metrics?.contract },
-  { key: 'other', label: '重要节点', metric: props.metrics?.other },
-]);
+const cards = computed(() => {
+  const base = [
+    { key: 'next30', label: '30天内待办', metric: props.metrics?.next30 },
+    { key: 'court', label: '开庭', metric: props.metrics?.court },
+    { key: 'pay', label: '缴费截止', metric: props.metrics?.pay },
+    { key: 'contract', label: '协议到期', metric: props.metrics?.contract },
+  ];
+  if (props.metrics?.other && props.metrics.other.state !== 'NOT_CONNECTED') {
+    base.push({
+      key: 'other',
+      label: '重要节点',
+      metric: props.metrics.other,
+    });
+  }
+  return base;
+});
 const ready = computed(
   () =>
     props.canRead && !props.loading && !props.error && props.metrics !== null,
@@ -75,7 +84,7 @@ function displayCount(metric: CalendarMetric | undefined): string {
 <style scoped>
 .calendar-statistics-cards {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
   margin: 0 0 8px;
 }
