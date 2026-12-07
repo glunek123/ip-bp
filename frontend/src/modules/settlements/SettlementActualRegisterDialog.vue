@@ -10,6 +10,11 @@ import { registerCaseSettlementActual } from '../../api/settlement-actual-regist
 import { ApiError } from '../../api/http';
 
 type Side = 'CUSTOMER' | 'LAWYER';
+type CaseOption = {
+  id: string;
+  businessNo: string;
+  customerName: string;
+};
 const props = defineProps<{
   side: Side;
   open: boolean;
@@ -21,8 +26,8 @@ const title = computed(() =>
 );
 
 const keyword = ref('');
-const options = ref<{ id: string; businessNo: string; stage: string }[]>([]);
-const picked = ref<{ id: string; businessNo: string } | null>(null);
+const options = ref<CaseOption[]>([]);
+const picked = ref<CaseOption | null>(null);
 const occurredOn = ref('');
 const amount = ref('');
 const sourceReference = ref('');
@@ -50,6 +55,15 @@ watch(
   },
 );
 
+function formatCaseLabel(option: {
+  businessNo: string;
+  customerName: string;
+}): string {
+  return option.customerName
+    ? `${option.businessNo} · ${option.customerName}`
+    : option.businessNo;
+}
+
 async function search(): Promise<void> {
   if (searchTimer) globalThis.clearTimeout(searchTimer);
   searchTimer = globalThis.setTimeout(() => {
@@ -67,14 +81,18 @@ async function runSearch(): Promise<void> {
     options.value = result.items.map((item) => ({
       id: item.id,
       businessNo: item.businessNo,
-      stage: item.stage,
+      customerName: item.displaySummary.customerName?.trim() || '',
     }));
   } catch {
     options.value = [];
   }
 }
-async function pick(option: { id: string; businessNo: string }): Promise<void> {
-  picked.value = { id: option.id, businessNo: option.businessNo };
+async function pick(option: CaseOption): Promise<void> {
+  picked.value = {
+    id: option.id,
+    businessNo: option.businessNo,
+    customerName: option.customerName,
+  };
   options.value = [];
   keyword.value = option.businessNo;
   lawyers.value = [];
@@ -158,12 +176,12 @@ async function submit(): Promise<void> {
       <ul v-if="options.length" class="actual-register__options">
         <li v-for="option in options" :key="option.id">
           <button type="button" @click="pick(option)">
-            {{ option.businessNo }} · {{ option.stage }}
+            {{ formatCaseLabel(option) }}
           </button>
         </li>
       </ul>
       <p v-if="picked" class="actual-register__picked">
-        已选案件：{{ picked.businessNo }}
+        已选案件：{{ formatCaseLabel(picked) }}
       </p>
       <label>
         实际发生日期
