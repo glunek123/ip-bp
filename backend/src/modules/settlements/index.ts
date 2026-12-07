@@ -17,3 +17,7 @@ export { createAssessmentCompositionContext } from './settlement-assessment-post
 export { SettlementAssessmentPostgresDraft } from './settlement-assessment-postgres-draft';
 export { updateClosureSettlementTermsInTransaction } from './closure-settlement-terms-draft';
 export { ClosureActualAggregateReadDraft } from './closure-actual-aggregate-read-draft';
+export {
+  readCustomerSettlementCenterSummary,
+  type CustomerSettlementCenterSummary,
+} from './customer-settlement-summary-read';

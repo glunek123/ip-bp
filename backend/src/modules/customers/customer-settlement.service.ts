@@ -19,6 +19,10 @@ import {
 import { OrganizationService } from '../../access-control/organization.service';
 import { lockCustomerActorFacts } from '../../access-control/customer-actor-facts-lock';
 import { DatabaseService } from '../../database/database.service';
+import {
+  readCustomerSettlementCenterSummary,
+  type CustomerSettlementCenterSummary,
+} from '../settlements';
 import type {
   CorrectCustomerSettlementDto,
   CustomerSettlementPageDto,
@@ -126,6 +130,27 @@ export function settlementStats(
       receivedUnknownCount === 0
         ? rate(receivedKnownSubtotal, totalSettlement)
         : null,
+  };
+}
+export function settlementCenterStats(
+  summary: CustomerSettlementCenterSummary,
+) {
+  const Decimal = Prisma.Decimal.clone({ precision: 40 });
+  const total = new Decimal(summary.totalSettlement);
+  const received = new Decimal(summary.receivedKnownSubtotal);
+  const pending = total.minus(received);
+  return {
+    recordCount:
+      summary.launchCount > 0
+        ? summary.launchCount
+        : summary.actualReceivedCount,
+    totalSettlement: summary.totalSettlement,
+    invoiceKnownSubtotal: '0.00',
+    invoiceUnknownCount: 0,
+    receivedKnownSubtotal: summary.receivedKnownSubtotal,
+    receivedUnknownCount: 0,
+    pendingAmount: pending.isZero() ? '0.00' : pending.toFixed(2),
+    recoveryRate: rate(summary.receivedKnownSubtotal, summary.totalSettlement),
   };
 }
 function versionResponse(row: CustomerSettlementVersion) {
@@ -337,7 +362,22 @@ export class CustomerSettlementService {
               a.currentVersion.settlementDate.getTime() ||
             (b.id < a.id ? -1 : b.id > a.id ? 1 : 0),
         );
-        const stats = settlementStats(current.map((row) => row.currentVersion));
+        let stats = settlementStats(
+          current.map((row) => row.currentVersion),
+        );
+        if (current.length === 0 && typeof tx.$queryRaw === 'function') {
+          const centerSummary = await readCustomerSettlementCenterSummary(
+            tx,
+            actor.departmentId,
+            customerId,
+          );
+          if (
+            centerSummary.launchCount > 0 ||
+            centerSummary.actualReceivedCount > 0
+          ) {
+            stats = settlementCenterStats(centerSummary);
+          }
+        }
         return {
           items: current
             .slice(
