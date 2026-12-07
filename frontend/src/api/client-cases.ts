@@ -182,7 +182,6 @@ function validDetail(value: unknown, id: string): value is ClientCaseDetail {
         typeof value.executionMailing.recordedAt === 'string' &&
         !Number.isNaN(Date.parse(value.executionMailing.recordedAt)) &&
         Array.isArray(value.executionMailing.files) &&
-        value.executionMailing.files.length > 0 &&
         value.executionMailing.files.length <= 10 &&
         value.executionMailing.files.every(validFile))) &&
     (value.executionMailing === null ||

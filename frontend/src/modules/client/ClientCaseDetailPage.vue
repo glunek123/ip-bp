@@ -16,13 +16,16 @@ const identity = computed(() =>
     ? ''
     : `${auth.session.user.id}:${auth.session.authorizationRevision}`,
 );
-const id = computed(() => String(route.params.id));
+const id = computed(() =>
+  typeof route.params.id === 'string' ? route.params.id : '',
+);
 const state = ref<'loading' | 'ready' | 'missing' | 'failed'>('loading');
 const item = ref<ClientCaseDetail>();
 const error = ref('');
 let request: AbortController | undefined;
 async function load() {
   request?.abort();
+  if (!id.value) return;
   const controller = new AbortController();
   request = controller;
   state.value = 'loading';

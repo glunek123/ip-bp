@@ -233,6 +233,35 @@ describe('client cases API', () => {
       executionConfirmationId: confirmationId,
       executionMailing: { id: mailingId, files: [file] },
     });
+
+    mock({
+      id: 'case-1',
+      businessNo: 'CA-2026-0001',
+      stage: 'EXECUTING',
+      version: 9,
+      canMailComplaint: false,
+      canMailExecution: false,
+      rightsHolderName: '权利主体甲',
+      defendantNames: ['被告甲'],
+      confirmedAmountState: 'KNOWN',
+      confirmedAmount: '123.45',
+      confirmedAt: '2026-10-01T00:00:00Z',
+      complaintFile: file,
+      authorizationFiles: [],
+      pendingReceiptFiles: [],
+      complaintMailing: null,
+      executionConfirmationId: confirmationId,
+      executionMailing: {
+        id: mailingId,
+        mailedAt: '2026-10-02',
+        recordedAt: '2026-10-02T03:00:00Z',
+        files: [],
+      },
+    });
+    await expect(getClientCase('case-1')).resolves.toMatchObject({
+      executionConfirmationId: confirmationId,
+      executionMailing: { id: mailingId, files: [] },
+    });
   });
 
   it('delegates client execution mailing and validates confirmation anchor and version', async () => {

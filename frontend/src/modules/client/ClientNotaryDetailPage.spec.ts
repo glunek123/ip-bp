@@ -119,12 +119,12 @@ describe('ClientNotaryDetailPage issuance history', () => {
     });
     const wrapper = await mountPage();
     expect(wrapper.text()).toContain('待出证');
-    expect(
-      wrapper.get('[data-test="client-issuance-decision-record"]').text(),
-    ).toContain('ISSUE');
-    expect(
-      wrapper.get('[data-test="client-issuance-decision-record"]').text(),
-    ).not.toContain('决定人');
+    const issuanceText = wrapper
+      .get('[data-test="client-issuance-decision-record"]')
+      .text();
+    expect(issuanceText).toContain('出证');
+    expect(issuanceText).not.toContain('ISSUE');
+    expect(issuanceText).not.toContain('决定人');
     expect(
       wrapper.find('[data-test="issuance-decision-submit"]').exists(),
     ).toBe(false);

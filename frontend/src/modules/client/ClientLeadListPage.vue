@@ -120,12 +120,14 @@ onBeforeUnmount(() => request?.abort());
       <nav class="client-queue-tabs" aria-label="线索队列">
         <ElButton
           data-test="client-view-pending"
+          :type="currentView === 'pending' ? 'primary' : 'default'"
           :aria-current="currentView === 'pending' ? 'page' : undefined"
           @click="selectView('pending')"
           >待我审核</ElButton
         >
         <ElButton
           data-test="client-view-processed"
+          :type="currentView === 'processed' ? 'primary' : 'default'"
           :aria-current="currentView === 'processed' ? 'page' : undefined"
           @click="selectView('processed')"
           >已处理</ElButton

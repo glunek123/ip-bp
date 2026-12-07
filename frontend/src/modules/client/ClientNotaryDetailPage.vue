@@ -11,6 +11,7 @@ import {
   type ClientNotaryMatterDetail,
 } from '../../api/client-notary';
 import { downloadMaterialVersion } from '../../api/materials';
+import { resolveProductLink } from '../leads/product-url';
 
 const route = useRoute();
 const returnTo = computed(() => {
@@ -72,11 +73,13 @@ function stageLabel(stage: ClientNotaryMatterDetail['stage']): string {
 }
 async function load(): Promise<boolean> {
   request?.abort();
+  const matterId = typeof route.params.id === 'string' ? route.params.id : '';
+  if (!matterId) return false;
   const controller = new AbortController();
   request = controller;
   state.value = 'loading';
   try {
-    const current = await getClientNotaryMatter(String(route.params.id), {
+    const current = await getClientNotaryMatter(matterId, {
       signal: controller.signal,
     });
     if (controller.signal.aborted) return false;
@@ -241,16 +244,27 @@ onBeforeUnmount(() => request?.abort());
                   :key="product.id"
                 >
                   <td>
-                    <strong>{{ product.title || '未命名商品' }}</strong
-                    ><a
-                      v-if="product.url"
-                      class="product-link"
-                      :href="product.url"
-                      :title="product.url"
-                      target="_blank"
-                      rel="noreferrer"
-                      >{{ product.url }}</a
+                    <strong>{{ product.title || '未命名商品' }}</strong>
+                    <template
+                      v-for="link in [resolveProductLink(product.url)]"
+                      :key="link.kind"
                     >
+                      <a
+                        v-if="link.kind === 'link'"
+                        class="product-link"
+                        :href="link.href"
+                        :title="link.href"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        >{{ link.label }}</a
+                      >
+                      <span
+                        v-else-if="link.kind === 'text'"
+                        class="product-link"
+                      >
+                        {{ link.text }}
+                      </span>
+                    </template>
                   </td>
                   <td class="num mono">{{ product.quantity }}</td>
                   <td class="num mono">{{ product.unitPrice }}</td>
@@ -367,7 +381,10 @@ onBeforeUnmount(() => request?.abort());
         >
           <h2 class="form-section-title">出证决定记录</h2>
           <p>
-            决定：{{ matter.issuanceDecision.decision }} →
+            决定：{{
+              matter.issuanceDecision.decision === 'ISSUE' ? '出证' : '不出证'
+            }}
+            →
             {{
               matter.issuanceDecision.decision === 'ISSUE' ? '待出证' : '待退货'
             }}

@@ -20,6 +20,7 @@ import {
   listOwnerMaterials,
 } from '../../api/materials';
 import { labelLeadBusinessValue as label } from '../leads';
+import { resolveProductLink } from '../leads/product-url';
 
 const route = useRoute();
 const state = ref<'loading' | 'ready' | 'missing' | 'failed'>('loading');
@@ -244,11 +245,13 @@ async function confirmNoInfringement(): Promise<void> {
 
 async function load(): Promise<void> {
   request?.abort();
+  const leadId = typeof route.params.id === 'string' ? route.params.id : '';
+  if (!leadId) return;
   const controller = new AbortController();
   request = controller;
   state.value = 'loading';
   try {
-    const current = await getClientLead(String(route.params.id), {
+    const current = await getClientLead(leadId, {
       signal: controller.signal,
     });
     const materials = await listOwnerMaterials('LEAD', current.id, {
@@ -427,15 +430,27 @@ onBeforeUnmount(() => request?.abort());
               <tbody>
                 <tr v-for="product in lead.products" :key="product.id">
                   <td>
-                    <strong>{{ product.title || '未命名商品' }}</strong
-                    ><a
-                      v-if="product.url"
-                      class="product-link"
-                      :href="product.url"
-                      target="_blank"
-                      rel="noreferrer"
-                      >{{ product.url }}</a
+                    <strong>{{ product.title || '未命名商品' }}</strong>
+                    <template
+                      v-for="link in [resolveProductLink(product.url)]"
+                      :key="link.kind"
                     >
+                      <a
+                        v-if="link.kind === 'link'"
+                        class="product-link"
+                        :href="link.href"
+                        :title="link.href"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        >{{ link.label }}</a
+                      >
+                      <span
+                        v-else-if="link.kind === 'text'"
+                        class="product-link"
+                      >
+                        {{ link.text }}
+                      </span>
+                    </template>
                   </td>
                   <td class="num mono">{{ product.quantity }}</td>
                   <td class="num mono">{{ product.unitPrice }}</td>
