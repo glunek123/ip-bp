@@ -49,6 +49,7 @@ import { createListWorkflowContext } from '../../app/list-workflow-context';
 import NotaryMatterWorkflowPanel from './NotaryMatterWorkflowPanel.vue';
 import NotaryRecordCorrectionPanel from './NotaryRecordCorrectionPanel.vue';
 import RoutineBusinessEditor from './RoutineBusinessEditor.vue';
+import { resolveProductLink } from './product-url';
 const route = useRoute();
 const router = useRouter();
 const returnTo = computed(() =>
@@ -110,15 +111,12 @@ const openingPhotoPreview = ref<{
   contentVersionId: string;
   filename: string;
 } | null>(null);
-function safeProductUrl(value: string | null): string | null {
-  if (!value) return null;
-  try {
-    const url = new globalThis.URL(value);
-    return ['http:', 'https:'].includes(url.protocol) ? url.href : null;
-  } catch {
-    return null;
-  }
-}
+const selectedProductRows = computed(() =>
+  (matter.value?.selectedProducts ?? []).map((product) => ({
+    ...product,
+    link: resolveProductLink(product.url),
+  })),
+);
 const correctionPanel = ref<{ canLeave: () => boolean }>();
 const correctionLocked = ref(false);
 const correctionRefreshing = ref(false);
@@ -2096,19 +2094,25 @@ async function saveLegacyFields() {
               </thead>
               <tbody>
                 <tr
-                  v-for="product in matter.selectedProducts"
+                  v-for="product in selectedProductRows"
                   :key="product.id"
                 >
                   <td>
                     <strong>{{ product.title || '未命名商品' }}</strong>
                     <a
-                      v-if="safeProductUrl(product.url)"
+                      v-if="product.link.kind === 'link'"
                       class="product-link"
-                      :href="safeProductUrl(product.url)!"
+                      :href="product.link.href"
                       :title="product.url ?? ''"
                       target="_blank"
                       rel="noopener noreferrer"
-                      >{{ product.url }}</a
+                      >{{ product.link.label }}</a
+                    >
+                    <span
+                      v-else-if="product.link.kind === 'text'"
+                      class="product-link"
+                      :title="product.url ?? ''"
+                      >{{ product.link.text }}</span
                     >
                   </td>
                   <td class="num mono">{{ product.quantity }}</td>

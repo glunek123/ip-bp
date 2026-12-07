@@ -25,6 +25,7 @@ import {
   leadStatusLabels,
 } from './lead-options';
 import { summarizeLeadProducts } from './lead-display';
+import { resolveProductLink } from './product-url';
 import { useAuthStore } from '../../stores/auth';
 import { notifyWorkflowChanged } from '../../app/workflow-events';
 import { isListRowClick, listReturnPath } from '../../app/list-row-navigation';
@@ -81,15 +82,20 @@ const displayItems = computed(() =>
   items.value.map((lead) => ({
     lead,
     summary: summarizeLeadProducts(lead.products),
-    products: [...lead.products].sort((a, b) => a.position - b.position),
+    products: [...lead.products]
+      .sort((a, b) => a.position - b.position)
+      .map((product) => ({
+        ...product,
+        link: resolveProductLink(product.url),
+      })),
   })),
 );
 const productLinkMessage = ref('');
 async function copyProductUrl(url: string): Promise<void> {
-  const safeUrl = safeProductUrl(url);
-  if (!safeUrl) return;
+  const resolved = resolveProductLink(url);
+  if (resolved.kind === 'none') return;
   try {
-    await globalThis.navigator.clipboard.writeText(url);
+    await globalThis.navigator.clipboard.writeText(resolved.copyText);
     productLinkMessage.value = '商品链接已复制';
   } catch {
     productLinkMessage.value = '复制失败，请打开商品链接后从地址栏复制';
@@ -1158,15 +1164,6 @@ function openLeadRow(
   if (!isListRowClick(event)) return;
   void router.push(leadDetailLocation(lead));
 }
-function safeProductUrl(value: string | null): string | null {
-  if (!value) return null;
-  try {
-    const url = new globalThis.URL(value);
-    return ['http:', 'https:'].includes(url.protocol) ? url.href : null;
-  } catch {
-    return null;
-  }
-}
 watch(
   () => [
     route.query.page,
@@ -1540,19 +1537,25 @@ onBeforeUnmount(() => {
                         >{{ products[0]?.title || '未登记商品名称' }}</span
                       >
                       <a
-                        v-if="safeProductUrl(products[0]?.url ?? null)"
+                        v-if="products[0]?.link.kind === 'link'"
                         class="lead-product-url"
-                        :href="safeProductUrl(products[0]?.url ?? null)!"
+                        :href="products[0].link.href"
                         :title="products[0]?.url ?? ''"
                         target="_blank"
                         rel="noopener noreferrer"
-                        >{{ products[0]?.url }}</a
+                        >{{ products[0].link.label }}</a
+                      >
+                      <span
+                        v-else-if="products[0]?.link.kind === 'text'"
+                        class="lead-product-url"
+                        :title="products[0]?.url ?? ''"
+                        >{{ products[0].link.text }}</span
                       >
                       <span v-else class="lead-product-url"
                         >无有效商品链接</span
                       >
                       <button
-                        v-if="safeProductUrl(products[0]?.url ?? null)"
+                        v-if="products[0] && products[0].link.kind !== 'none'"
                         type="button"
                         class="lead-product-copy"
                         :aria-label="`复制商品链接：${products[0]?.title || '未登记商品名称'}`"
@@ -1575,17 +1578,23 @@ onBeforeUnmount(() => {
                         >{{ product.title || '未登记商品名称' }}</span
                       >
                       <a
-                        v-if="safeProductUrl(product.url)"
+                        v-if="product.link.kind === 'link'"
                         class="lead-product-url"
-                        :href="safeProductUrl(product.url)!"
+                        :href="product.link.href"
                         :title="product.url ?? ''"
                         target="_blank"
                         rel="noopener noreferrer"
-                        >{{ product.url }}</a
+                        >{{ product.link.label }}</a
+                      >
+                      <span
+                        v-else-if="product.link.kind === 'text'"
+                        class="lead-product-url"
+                        :title="product.url ?? ''"
+                        >{{ product.link.text }}</span
                       >
                       <span v-else>无有效商品链接</span>
                       <button
-                        v-if="safeProductUrl(product.url)"
+                        v-if="product.link.kind !== 'none'"
                         type="button"
                         @click="copyProductUrl(product.url!)"
                       >

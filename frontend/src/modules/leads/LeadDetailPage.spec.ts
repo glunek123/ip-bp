@@ -905,6 +905,55 @@ describe('LeadDetailPage', () => {
     ).toEqual(['9007199254740993.32', '']);
   });
 
+  it('extracts douyin share links and shows kuaishou tokens as copyable plain text', async () => {
+    const douyinRaw =
+      '4.84 11/13 E@h.oQ CUL:/ 【抖音商城】https://v.douyin.com/pHdTCR3w0aw/ 【奥特曼卡片】';
+    const kuaishouToken = '【艳姨臻选】##X7iCjIgBblcw1hA##';
+    leadApi.getLead.mockResolvedValue({
+      ...lead,
+      products: [
+        {
+          ...lead.products[0],
+          id: 'p-douyin',
+          position: 1,
+          title: '抖音商品',
+          url: douyinRaw,
+        },
+        {
+          ...lead.products[0],
+          id: 'p-kuaishou',
+          position: 2,
+          title: '快手商品',
+          url: kuaishouToken,
+        },
+      ],
+    });
+    const wrapper = await mountPage();
+    const table = wrapper.get('[data-test="lead-products-table"]');
+    const links = table.findAll('a');
+    expect(links).toHaveLength(1);
+    expect(links[0]!.attributes('href')).toBe(
+      'https://v.douyin.com/pHdTCR3w0aw/',
+    );
+    expect(links[0]!.text()).toBe('https://v.douyin.com/pHdTCR3w0aw/');
+    expect(table.text()).toContain(kuaishouToken);
+    expect(table.text()).not.toContain('无有效商品链接');
+
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(globalThis.navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    await table.get('[aria-label="复制商品链接：抖音商品"]').trigger('click');
+    await table.get('[aria-label="复制商品链接：快手商品"]').trigger('click');
+    expect(writeText).toHaveBeenNthCalledWith(
+      1,
+      'https://v.douyin.com/pHdTCR3w0aw/',
+    );
+    expect(writeText).toHaveBeenNthCalledWith(2, kuaishouToken);
+    Reflect.deleteProperty(globalThis.navigator, 'clipboard');
+  });
+
   it('uploads and associates a product screenshot only when the server capability is true', async () => {
     const editableScreenshots = {
       ...lead,

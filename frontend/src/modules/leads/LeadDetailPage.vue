@@ -17,6 +17,7 @@ import { ElButton } from 'element-plus/es/components/button/index.mjs';
 import { ElInput } from 'element-plus/es/components/input/index.mjs';
 import { notifyWorkflowChanged } from '../../app/workflow-events';
 import { ApiError } from '../../api/http';
+import { resolveProductLink } from './product-url';
 import MaterialPreviewDialog from '../../app/MaterialPreviewDialog.vue';
 import LegacyAttachmentsSection from '../../components/LegacyAttachmentsSection.vue';
 import ProductLegacyAttachmentsCell from '../../components/ProductLegacyAttachmentsCell.vue';
@@ -136,7 +137,12 @@ const productSummary = computed(() =>
   summarizeLeadProducts(lead.value?.products ?? []),
 );
 const orderedProducts = computed(() =>
-  [...(lead.value?.products ?? [])].sort((a, b) => a.position - b.position),
+  [...(lead.value?.products ?? [])]
+    .sort((a, b) => a.position - b.position)
+    .map((product) => ({
+      ...product,
+      link: resolveProductLink(product.url),
+    })),
 );
 const hasProcurementColumns = computed(() =>
   orderedProducts.value.some(
@@ -326,9 +332,10 @@ const workflowNotice = computed(() => {
   }
 });
 async function copyProductUrl(url: string): Promise<void> {
-  if (!safeProductUrl(url)) return;
+  const resolved = resolveProductLink(url);
+  if (resolved.kind === 'none') return;
   try {
-    await globalThis.navigator.clipboard.writeText(url);
+    await globalThis.navigator.clipboard.writeText(resolved.copyText);
     productLinkMessage.value = '商品链接已复制';
   } catch {
     productLinkMessage.value = '复制失败，请打开商品链接后从地址栏复制';
@@ -339,15 +346,6 @@ function formatTime(value: string): string {
     timeZone: 'Asia/Shanghai',
     hour12: false,
   });
-}
-function safeProductUrl(value: string | null): string | null {
-  if (!value) return null;
-  try {
-    const url = new globalThis.URL(value);
-    return ['http:', 'https:'].includes(url.protocol) ? url.href : null;
-  } catch {
-    return null;
-  }
 }
 async function load(): Promise<void> {
   refreshGeneration += 1;
@@ -1464,15 +1462,22 @@ async function confirmRemove(): Promise<void> {
                   </td>
                   <td class="business-list-cell--text">
                     <div
-                      v-if="safeProductUrl(product.url)"
+                      v-if="product.link.kind !== 'none'"
                       class="lead-product-link-row"
                     >
                       <a
-                        :href="safeProductUrl(product.url)!"
+                        v-if="product.link.kind === 'link'"
+                        :href="product.link.href"
                         :title="product.url ?? ''"
                         target="_blank"
                         rel="noopener noreferrer"
-                        >{{ product.url }}</a
+                        >{{ product.link.label }}</a
+                      >
+                      <span
+                        v-else
+                        class="lead-product-text"
+                        :title="product.url ?? ''"
+                        >{{ product.link.text }}</span
                       >
                       <button
                         type="button"
