@@ -41,7 +41,10 @@ function caseFixture(): CaseDetail {
     id: 'case-1',
     legacyFacts: {
       ...baseLegacyFacts,
+      pleadingsConfirmOn: '2026-10-04',
+      pleadingsApproveOn: '2026-10-03',
       pleadingsLawyerOn: '2026-10-05',
+      prepayOn: '2026-10-06',
     } as CaseDetail['legacyFacts'],
     businessNo: 'CA-1',
     stage: 'PENDING_MATCH',
@@ -227,13 +230,21 @@ function mountSections() {
 }
 
 describe('CaseDetailsSections with the real A2 section shell', () => {
-  it('keeps the complaint date without a file jump entry', async () => {
+  it('moves litigation date fields to first-instance without a file jump entry and hides retired case-info fields', async () => {
     const wrapper = mountSections();
     const caseInfo = wrapper.get('[data-section="case-info"]');
-    expect(caseInfo.text()).toContain('律师交起诉状日');
-    expect(caseInfo.text()).toContain('2026-10-05');
+    expect(caseInfo.text()).not.toContain('律师交起诉状日');
+    expect(caseInfo.text()).not.toContain('立案提交日');
+
+    const firstInstance = wrapper.get('[data-section="first-instance"]');
+    expect(firstInstance.text()).toContain('诉状提交日');
+    expect(firstInstance.text()).toContain('2026-10-04');
+    expect(firstInstance.text()).toContain('诉状确认日');
+    expect(firstInstance.text()).toContain('2026-10-03');
+    expect(firstInstance.text()).toContain('预交费日期');
+    expect(firstInstance.text()).toContain('2026-10-06');
     // 日期字段旁不再出现「查看文件管理中的版本」跳转。
-    expect(caseInfo.text()).not.toContain('查看文件管理中的版本');
+    expect(firstInstance.text()).not.toContain('查看文件管理中的版本');
   });
 
   it('uses a readable current refund workspace when the legacy closure workspace is unavailable', async () => {

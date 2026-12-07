@@ -320,21 +320,9 @@ const selectedCommand = ref('');
 const sectionEditing = ref(false);
 const inlineEditSection = ref<SectionKey | null>(null);
 const inlineCommand = ref('');
-const activeDefendantId = ref('');
-function loadDefendantDraft(defendantId: string | undefined): void {
-  const defendant = item.value?.defendants.find(
-    (entry) => entry.id === defendantId,
-  );
-  activeDefendantId.value = defendant?.id ?? '';
-  caseDraft.phone = defendant?.phone ?? '';
-  caseDraft.address = defendant?.address ?? '';
-}
 const caseDraft = reactive({
-  phone: '',
-  address: '',
   caseType: '' as LeadCaseType | '',
   infringementTypes: [] as InfringementType[],
-  reason: '',
 });
 const caseInfoSaving = ref(false);
 const caseInfoError = ref('');
@@ -342,6 +330,7 @@ const defendantProfileDrafts = reactive<
   Record<
     string,
     {
+      kind?: 'PERSON' | 'ORGANIZATION';
       name?: string;
       idNo?: string;
       phone?: string;
@@ -350,6 +339,15 @@ const defendantProfileDrafts = reactive<
     }
   >
 >({});
+const switchingToOrgDefendants = computed(() =>
+  inlineEditSection.value === 'case-info'
+    ? (item.value?.defendants ?? []).filter(
+        (defendant) =>
+          defendant.kind === 'PERSON' &&
+          defendantProfileDrafts[defendant.id]?.kind === 'ORGANIZATION',
+      )
+    : [],
+);
 const caseEditFields = computed(() => {
   if (inlineEditSection.value !== 'case-info') return null;
   const fields: Record<
@@ -359,29 +357,42 @@ const caseEditFields = computed(() => {
       value: string | string[];
       options?: Array<{ value: string; label: string }>;
     }
-  > = {
-    联系电话: { kind: 'text', value: caseDraft.phone },
-    联系地址: { kind: 'textarea', value: caseDraft.address },
-  };
-  // 被告身份信息：key 用 字段名@被告ID，避免多被告同名字段冲突。
+  > = {};
+  // 被告身份信息：key 用 字段名@被告ID，避免多被告同名字段冲突；证件号/地址键名与只读字段标签保持一致。
   for (const defendant of item.value?.defendants ?? []) {
     const id = defendant.id;
-    fields[`姓名／名称@${id}`] = { kind: 'text', value: defendant.name };
+    const draft = defendantProfileDrafts[id];
+    const kind = draft?.kind ?? defendant.kind;
+    fields[`姓名／名称@${id}`] = {
+      kind: 'text',
+      value: draft?.name ?? defendant.name,
+    };
+    fields[`类型@${id}`] = {
+      kind: 'select',
+      value: kind,
+      options: [
+        { value: 'PERSON', label: '自然人' },
+        { value: 'ORGANIZATION', label: '法人／个体' },
+      ],
+    };
     fields[
       `${defendant.kind === 'PERSON' ? '身份证号码' : '统一社会信用代码'}@${id}`
-    ] = { kind: 'text', value: defendant.idNo ?? '' };
+    ] = {
+      kind: 'text',
+      value: draft?.idNo ?? defendant.idNo ?? '',
+    };
     fields[`联系电话@${id}`] = {
       kind: 'text',
-      value: defendant.phone ?? '',
+      value: draft?.phone ?? defendant.phone ?? '',
     };
     fields[`${defendant.kind === 'PERSON' ? '户籍地址' : '住所地'}@${id}`] = {
       kind: 'textarea',
-      value: defendant.address ?? '',
+      value: draft?.address ?? defendant.address ?? '',
     };
     if (defendant.kind === 'ORGANIZATION') {
       fields[`法定代表人@${id}`] = {
         kind: 'text',
-        value: defendant.legalRepresentative ?? '',
+        value: draft?.legalRepresentative ?? defendant.legalRepresentative ?? '',
       };
     }
   }
@@ -405,6 +416,9 @@ const caseEditFields = computed(() => {
   }
   return fields;
 });
+function inputTargetValue(event: globalThis.Event): string {
+  return (event.target as globalThis.HTMLInputElement).value;
+}
 function updateCaseField(label: string, value: string | string[]): void {
   const at = label.lastIndexOf('@');
   if (at > 0) {
@@ -415,6 +429,8 @@ function updateCaseField(label: string, value: string | string[]): void {
       (defendantProfileDrafts[defendantId] = {});
     const text = String(value);
     if (field === '姓名／名称') draft.name = text;
+    else if (field === '类型')
+      draft.kind = text === 'ORGANIZATION' ? 'ORGANIZATION' : 'PERSON';
     else if (field === '身份证号码' || field === '统一社会信用代码')
       draft.idNo = text;
     else if (field === '联系电话') draft.phone = text;
@@ -422,9 +438,7 @@ function updateCaseField(label: string, value: string | string[]): void {
     else if (field === '户籍地址' || field === '住所地') draft.address = text;
     return;
   }
-  if (label === '联系电话') caseDraft.phone = String(value);
-  else if (label === '联系地址') caseDraft.address = String(value);
-  else if (label === '案件类型') caseDraft.caseType = value as LeadCaseType;
+  if (label === '案件类型') caseDraft.caseType = value as LeadCaseType;
   else if (label === '侵权类型')
     caseDraft.infringementTypes = [...(value as InfringementType[])];
 }
@@ -435,85 +449,64 @@ async function saveCaseInfo(): Promise<void> {
   caseInfoError.value = '';
   let contactSaved = false;
   try {
-    const defendant =
-      current.defendants.find(
-        (entry) => entry.id === activeDefendantId.value,
-      ) ?? current.defendants[0];
-    const contact = current.recordEdits?.defendantContacts.find(
-      (entry) => entry.defendantId === defendant?.id,
-    );
-    const phone = caseDraft.phone.trim();
-    const address = caseDraft.address.trim();
-    const contactChanged =
-      !!defendant &&
-      !!contact &&
-      ((defendant.phone ?? '') !== phone ||
-        (defendant.address ?? '') !== address);
-    if (contactChanged && defendant && contact) {
-      await updateCaseDefendantContact(
-        current.id,
-        {
-          defendantId: defendant.id,
-          expectedContactRevision: contact.contactRevision,
-          idempotencyKey: globalThis.crypto.randomUUID(),
-          phone: phone || null,
-          address: address || null,
-        },
-        {},
-      );
-      contactSaved = true;
-    }
     let profileSaved = false;
     for (const [defendantId, draft] of Object.entries(defendantProfileDrafts)) {
       const target = current.defendants.find(
         (entry) => entry.id === defendantId,
       );
       if (!target) continue;
+      const nextKind = draft.kind ?? target.kind;
       const nextName = (draft.name ?? target.name).trim();
       const nextIdNo = (draft.idNo ?? target.idNo ?? '').trim() || null;
       const nextPhone = (draft.phone ?? target.phone ?? '').trim() || null;
       const nextAddress =
         (draft.address ?? target.address ?? '').trim() || null;
       const nextLegal =
-        (
-          draft.legalRepresentative ??
-          target.legalRepresentative ??
-          ''
-        ).trim() || null;
-      const changed =
+        nextKind === 'ORGANIZATION'
+          ? (
+              draft.legalRepresentative ??
+              target.legalRepresentative ??
+              ''
+            ).trim() || null
+          : null;
+      const profileChanged =
         nextName !== target.name ||
+        nextKind !== target.kind ||
         nextIdNo !== (target.idNo ?? null) ||
-        nextPhone !== (target.phone ?? null) ||
-        nextAddress !== (target.address ?? null) ||
         nextLegal !== (target.legalRepresentative ?? null);
-      if (!changed) continue;
+      const contactChanged =
+        nextPhone !== (target.phone ?? null) ||
+        nextAddress !== (target.address ?? null);
+      if (!profileChanged && !contactChanged) continue;
       const contact = current.recordEdits?.defendantContacts.find(
         (entry) => entry.defendantId === defendantId,
       );
       if (!contact) continue;
-      await updateCaseDefendantProfile(
-        current.id,
-        {
-          defendantId,
-          expectedContactRevision: contact.contactRevision,
-          idempotencyKey: globalThis.crypto.randomUUID(),
-          name: nextName,
-          kind: target.kind,
-          idNo: nextIdNo,
-          legalRepresentative: nextLegal,
-          reason: caseDraft.reason.trim() || '案件详情页面更正被告身份信息',
-        },
-        {},
-      );
-      if (
-        nextPhone !== (target.phone ?? null) ||
-        nextAddress !== (target.address ?? null)
-      ) {
+      if (profileChanged) {
+        await updateCaseDefendantProfile(
+          current.id,
+          {
+            defendantId,
+            expectedContactRevision: contact.contactRevision,
+            idempotencyKey: globalThis.crypto.randomUUID(),
+            name: nextName,
+            kind: nextKind,
+            idNo: nextIdNo,
+            legalRepresentative: nextLegal,
+            reason: '案件详情页面更正被告身份信息',
+          },
+          {},
+        );
+        profileSaved = true;
+      }
+      if (contactChanged) {
         await updateCaseDefendantContact(
           current.id,
           {
             defendantId,
-            expectedContactRevision: contact.contactRevision + 1,
+            expectedContactRevision: profileChanged
+              ? contact.contactRevision + 1
+              : contact.contactRevision,
             idempotencyKey: globalThis.crypto.randomUUID(),
             phone: nextPhone,
             address: nextAddress,
@@ -522,7 +515,6 @@ async function saveCaseInfo(): Promise<void> {
         );
         contactSaved = true;
       }
-      profileSaved = true;
     }
     const source = lead.value;
     const typesChanged =
@@ -534,7 +526,6 @@ async function saveCaseInfo(): Promise<void> {
       if (!caseDraft.caseType) throw new Error('请选择案件类型');
       if (!caseDraft.infringementTypes.length)
         throw new Error('请至少选择一种侵权类型');
-      if (!caseDraft.reason.trim()) throw new Error('修改类型需填写更正原因');
       const context = await getCaseTypesContext(current.id);
       if (context.affectedCaseCount > 1) {
         const confirmed = globalThis.confirm(
@@ -548,11 +539,11 @@ async function saveCaseInfo(): Promise<void> {
       await changeCaseTypes(current.id, {
         caseType: caseDraft.caseType,
         infringementTypes: caseDraft.infringementTypes,
-        reason: caseDraft.reason.trim(),
+        reason: '案件详情页面更正案件类型',
         idempotencyKey: globalThis.crypto.randomUUID(),
       });
     }
-    if (!contactChanged && !typesChanged && !profileSaved) {
+    if (!contactSaved && !typesChanged && !profileSaved) {
       caseInfoError.value = '没有需要保存的改动。';
       return;
     }
@@ -566,7 +557,7 @@ async function saveCaseInfo(): Promise<void> {
         ? failure.message
         : '保存未完成，请核对字段后重试。';
     caseInfoError.value = contactSaved
-      ? `联系方式已保存，类型未保存：${message}`
+      ? `联系方式已保存，其他改动未保存：${message}`
       : message;
     if (contactSaved) await load();
   } finally {
@@ -997,10 +988,8 @@ function editSection(section: SectionKey): void {
     inlineEditSection.value = section;
     editRequest.value += 1;
     if (section === 'case-info') {
-      loadDefendantDraft(item.value?.defendants[0]?.id);
       caseDraft.caseType = lead.value?.caseType ?? '';
       caseDraft.infringementTypes = [...(lead.value?.infringementTypes ?? [])];
-      caseDraft.reason = '';
       caseInfoError.value = '';
     }
     // 迁入案件没有原生子记录时，补充字段仍在同一张卡片内原位更正。
@@ -1156,6 +1145,7 @@ const revokeError = ref('');
 const legacySaving = ref(false);
 const legacyError = ref('');
 const legacyAttachments = ref<LegacyAttachmentItem[]>([]);
+const caseMaterials = ref<OwnerMaterial[]>([]);
 const tortAttachmentsByLegacyId = computed(() => {
   const map = new Map<string, LegacyAttachmentItem[]>();
   for (const att of legacyAttachments.value) {
@@ -1183,13 +1173,41 @@ type DisclosureDisplayFile =
     };
 const disclosureAttachmentFiles = computed<DisclosureDisplayFile[]>(() => {
   const files: DisclosureDisplayFile[] = [];
-  for (const file of item.value?.certificate?.disclosureFiles ?? []) {
+  const seenMaterialKeys = new Set<string>();
+  const pushMaterial = (entry: {
+    materialId: string;
+    contentVersionId: string;
+    originalFilename: string;
+  }) => {
+    const key = `material:${entry.materialId}:${entry.contentVersionId}`;
+    if (seenMaterialKeys.has(key)) return;
+    seenMaterialKeys.add(key);
     files.push({
       kind: 'material',
-      key: `material:${file.materialId}:${file.contentVersionId}`,
-      name: file.originalFilename,
-      materialId: file.materialId,
-      contentVersionId: file.contentVersionId,
+      key,
+      name: entry.originalFilename,
+      materialId: entry.materialId,
+      contentVersionId: entry.contentVersionId,
+    });
+  };
+  for (const file of item.value?.certificate?.disclosureFiles ?? []) {
+    pushMaterial(file);
+  }
+  for (const material of caseMaterials.value) {
+    if (
+      material.status !== 'ACTIVE' ||
+      material.currentVersionId === null ||
+      material.category !== 'CASE_COURT_DISCLOSURE_ATTACHMENT'
+    )
+      continue;
+    const version = material.contentVersions.find(
+      (entry) => entry.id === material.currentVersionId,
+    );
+    if (!version) continue;
+    pushMaterial({
+      materialId: material.id,
+      contentVersionId: version.id,
+      originalFilename: version.originalFilename,
     });
   }
   for (const att of legacyAttachments.value) {
@@ -1207,6 +1225,9 @@ const disclosureAttachmentFiles = computed<DisclosureDisplayFile[]>(() => {
   }
   return files;
 });
+function truncateProductLink(url: string): string {
+  return url.length > 26 ? `${url.slice(0, 26)}…` : url;
+}
 const legacyProductsEditing = ref(false);
 const legacyProductsSaving = ref(false);
 const legacyProductsError = ref('');
@@ -1237,13 +1258,9 @@ const disclosureDialog = ref(false);
 const disclosureSaving = ref(false);
 const disclosureError = ref('');
 const disclosureForm = ref({
-  entityName: '',
-  legalPerson: '',
-  phone: '',
-  address: '',
-  license: '',
-  entityType: '',
+  extraInfo: '',
 });
+const disclosurePendingFiles = ref<globalThis.File[]>([]);
 const refreshing = ref(false);
 const refreshError = ref('');
 const item = ref<CaseDetail>();
@@ -1407,15 +1424,50 @@ async function saveLegacyProducts(products: LeadProductInput[]) {
 function openDisclosureEdit() {
   const d = item.value?.disclosure;
   disclosureForm.value = {
-    entityName: d?.entityName ?? '',
-    legalPerson: d?.legalPerson ?? '',
-    phone: d?.phone ?? '',
-    address: d?.address ?? '',
-    license: d?.license ?? '',
-    entityType: d?.entityType ?? '',
+    extraInfo: d?.extraInfo ?? '',
   };
+  disclosurePendingFiles.value = [];
   disclosureError.value = '';
   disclosureDialog.value = true;
+}
+
+function onDisclosureFileSelect(event: globalThis.Event) {
+  const input = event.target as globalThis.HTMLInputElement | null;
+  const picked = Array.from(input?.files ?? []);
+  if (input) input.value = '';
+  if (picked.length === 0) return;
+  const allowed = new Map([
+    ['.pdf', 'application/pdf'],
+    ['.jpg', 'image/jpeg'],
+    ['.jpeg', 'image/jpeg'],
+    ['.png', 'image/png'],
+  ]);
+  for (const file of picked) {
+    const ext = file.name.trim().toLowerCase().match(/\.[^.]+$/u)?.[0] ?? '';
+    if (allowed.get(ext) !== file.type || file.size > 20 * 1024 * 1024) {
+      disclosureError.value =
+        '披露文件仅支持不超过 20MB 的 PDF、JPG 或 PNG 文件';
+      return;
+    }
+  }
+  disclosureError.value = '';
+  const next = [...disclosurePendingFiles.value];
+  for (const file of picked) {
+    if (
+      !next.some(
+        (existing) =>
+          existing.name === file.name && existing.size === file.size,
+      )
+    )
+      next.push(file);
+  }
+  disclosurePendingFiles.value = next;
+}
+
+function removePendingDisclosureFile(index: number) {
+  disclosurePendingFiles.value = disclosurePendingFiles.value.filter(
+    (_, currentIndex) => currentIndex !== index,
+  );
 }
 
 async function saveDisclosure() {
@@ -1423,19 +1475,24 @@ async function saveDisclosure() {
   disclosureSaving.value = true;
   disclosureError.value = '';
   try {
-    const form = disclosureForm.value;
+    for (const file of disclosurePendingFiles.value) {
+      await uploadMaterialFile({
+        ownerType: 'CASE',
+        ownerId: item.value.id,
+        category: 'CASE_COURT_DISCLOSURE_ATTACHMENT',
+        purpose: 'CASE_COURT_DISCLOSURE_ATTACHMENT',
+        caseSupplementReason: '案件详情编辑披露信息上传披露文件',
+        file,
+      });
+    }
     await updateCaseDisclosure(
       item.value.id,
       {
-        entityName: form.entityName.trim() || null,
-        legalPerson: form.legalPerson.trim() || null,
-        phone: form.phone.trim() || null,
-        address: form.address.trim() || null,
-        license: form.license.trim() || null,
-        entityType: form.entityType.trim() || null,
+        extraInfo: disclosureForm.value.extraInfo.trim() || null,
       },
       {},
     );
+    disclosurePendingFiles.value = [];
     disclosureDialog.value = false;
     await load();
   } catch (error) {
@@ -2546,6 +2603,7 @@ async function load() {
         return { items: [], total: 0 };
       });
       if (!isCurrentRead()) return;
+      caseMaterials.value = materials.items;
       complaintUploads.value = materials.items
         .filter(
           (material) =>
@@ -2587,6 +2645,16 @@ async function load() {
                 },
               ]
             : [];
+        });
+    } else if (auth.session?.principalType === 'INTERNAL') {
+      void listOwnerMaterials('CASE', result.id, {
+        signal: controller.signal,
+      })
+        .then((materials) => {
+          if (isCurrentRead()) caseMaterials.value = materials.items;
+        })
+        .catch(() => {
+          /* 材料列表读取失败时由文件卡片区域兜底，不阻断案件详情 */
         });
     }
     state.value = 'ready';
@@ -3664,32 +3732,68 @@ onBeforeUnmount(() => {
             </button>
           </template>
         </ElDialog>
-        <ElDialog v-model="disclosureDialog" title="编辑披露信息" width="520px">
+        <ElDialog
+          v-model="disclosureDialog"
+          title="编辑披露信息"
+          width="520px"
+          :teleported="false"
+        >
           <div class="legacy-form">
-            <label
-              >披露经营者<input
-                v-model="disclosureForm.entityName"
-                maxlength="500"
-            /></label>
-            <label
-              >营业执照<input v-model="disclosureForm.license" maxlength="500"
-            /></label>
-            <label
-              >主体类型<input
-                v-model="disclosureForm.entityType"
-                maxlength="500"
-            /></label>
-            <label
-              >披露法人单位名称<input
-                v-model="disclosureForm.legalPerson"
-                maxlength="500"
-            /></label>
-            <label
-              >联系电话<input v-model="disclosureForm.phone" maxlength="500"
-            /></label>
-            <label
-              >经营地址<input v-model="disclosureForm.address" maxlength="500"
-            /></label>
+            <label class="legacy-form__stack">
+              <span>披露信息</span>
+              <textarea
+                v-model="disclosureForm.extraInfo"
+                rows="4"
+                maxlength="5000"
+                placeholder="请输入披露信息"
+                data-test="disclosure-info-input"
+              />
+            </label>
+            <div class="legacy-form__stack">
+              <span>披露文件（PDF、JPEG、PNG；单个不超过 20 MB）</span>
+              <input
+                type="file"
+                accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                multiple
+                data-test="disclosure-file-input"
+                @change="onDisclosureFileSelect"
+              />
+              <ul
+                v-if="disclosurePendingFiles.length > 0"
+                class="disclosure-pending-list"
+              >
+                <li
+                  v-for="(file, index) in disclosurePendingFiles"
+                  :key="`${file.name}:${file.size}`"
+                >
+                  <span>待上传：{{ file.name }}</span>
+                  <button
+                    type="button"
+                    class="case-workspace-section__view"
+                    :disabled="disclosureSaving"
+                    @click="removePendingDisclosureFile(index)"
+                  >
+                    移除
+                  </button>
+                </li>
+              </ul>
+              <div
+                v-if="disclosureAttachmentFiles.length > 0"
+                class="disclosure-files-list"
+              >
+                <span class="disclosure-files-list__hint">已上传文件：</span>
+                <span
+                  v-for="file in disclosureAttachmentFiles"
+                  :key="file.key"
+                  class="disclosure-files-list__tag"
+                >
+                  {{ file.name }}
+                </span>
+              </div>
+            </div>
+            <p v-if="disclosureError" class="submit-error" role="alert">
+              {{ disclosureError }}
+            </p>
           </div>
           <template #footer>
             <button
@@ -3704,6 +3808,7 @@ onBeforeUnmount(() => {
               type="button"
               class="legacy-btn legacy-btn--primary"
               :disabled="disclosureSaving"
+              data-test="disclosure-save"
               @click="saveDisclosure"
             >
               {{ disclosureSaving ? '保存中…' : '保存' }}
@@ -3830,7 +3935,7 @@ onBeforeUnmount(() => {
                         :title="product.url"
                         target="_blank"
                         rel="noopener noreferrer"
-                        >{{ product.url }}</a
+                        >{{ truncateProductLink(product.url) }}</a
                       >
                       <span v-else>未登记</span>
                     </td>
@@ -3905,61 +4010,22 @@ onBeforeUnmount(() => {
                   </button>
                 </div>
               </div>
-              <dl
-                v-if="item.disclosure || disclosureAttachmentFiles.length > 0"
-                class="case-workspace-fields"
-              >
-                <template v-if="item.disclosure">
-                  <div class="case-workspace-field">
-                    <dt class="case-workspace-field__label">营业执照</dt>
-                    <dd class="case-workspace-field__value">
-                      {{ item.disclosure.license ?? '未登记' }}
-                    </dd>
-                  </div>
-                  <div class="case-workspace-field">
-                    <dt class="case-workspace-field__label">披露经营者</dt>
-                    <dd class="case-workspace-field__value">
-                      {{ item.disclosure.entityName ?? '未登记' }}
-                    </dd>
-                  </div>
-                  <div class="case-workspace-field">
-                    <dt class="case-workspace-field__label">主体类型</dt>
-                    <dd class="case-workspace-field__value">
-                      {{
-                        translateLegacy(
-                          legacyDisclosureTypeLabels,
-                          item.disclosure.entityType,
-                        ) ?? '未登记'
-                      }}
-                    </dd>
-                  </div>
-                  <div class="case-workspace-field">
-                    <dt class="case-workspace-field__label">
-                      披露法人单位名称
-                    </dt>
-                    <dd class="case-workspace-field__value">
-                      {{ item.disclosure.legalPerson ?? '未登记' }}
-                    </dd>
-                  </div>
-                  <div class="case-workspace-field">
-                    <dt class="case-workspace-field__label">联系电话</dt>
-                    <dd class="case-workspace-field__value">
-                      {{ item.disclosure.phone ?? '未登记' }}
-                    </dd>
-                  </div>
-                  <div class="case-workspace-field">
-                    <dt class="case-workspace-field__label">经营地址</dt>
-                    <dd class="case-workspace-field__value">
-                      {{ item.disclosure.address ?? '未登记' }}
-                    </dd>
-                  </div>
-                  <div class="case-workspace-field">
-                    <dt class="case-workspace-field__label">销售额</dt>
-                    <dd class="case-workspace-field__value">
-                      {{ item.disclosure.salesAmount ?? '未登记' }}
-                    </dd>
-                  </div>
-                </template>
+              <dl class="case-workspace-fields" data-test="case-disclosure-card">
+                <div
+                  class="case-workspace-field"
+                  data-test="disclosure-info-field"
+                >
+                  <dt class="case-workspace-field__label">披露信息</dt>
+                  <dd class="case-workspace-field__value">
+                    <span
+                      v-if="!item.disclosure?.extraInfo"
+                      class="case-workspace-field__value--empty"
+                    >
+                      未登记
+                    </span>
+                    <template v-else>{{ item.disclosure.extraInfo }}</template>
+                  </dd>
+                </div>
                 <div
                   class="case-workspace-field"
                   data-test="disclosure-files-field"
@@ -4005,6 +4071,78 @@ onBeforeUnmount(() => {
                     </div>
                   </dd>
                 </div>
+                <template v-if="item.disclosure">
+                  <div
+                    v-if="item.disclosure.license"
+                    class="case-workspace-field"
+                  >
+                    <dt class="case-workspace-field__label">营业执照</dt>
+                    <dd class="case-workspace-field__value">
+                      {{ item.disclosure.license }}
+                    </dd>
+                  </div>
+                  <div
+                    v-if="item.disclosure.entityName"
+                    class="case-workspace-field"
+                  >
+                    <dt class="case-workspace-field__label">披露经营者</dt>
+                    <dd class="case-workspace-field__value">
+                      {{ item.disclosure.entityName }}
+                    </dd>
+                  </div>
+                  <div
+                    v-if="item.disclosure.entityType"
+                    class="case-workspace-field"
+                  >
+                    <dt class="case-workspace-field__label">主体类型</dt>
+                    <dd class="case-workspace-field__value">
+                      {{
+                        translateLegacy(
+                          legacyDisclosureTypeLabels,
+                          item.disclosure.entityType,
+                        )
+                      }}
+                    </dd>
+                  </div>
+                  <div
+                    v-if="item.disclosure.legalPerson"
+                    class="case-workspace-field"
+                  >
+                    <dt class="case-workspace-field__label">
+                      披露法人单位名称
+                    </dt>
+                    <dd class="case-workspace-field__value">
+                      {{ item.disclosure.legalPerson }}
+                    </dd>
+                  </div>
+                  <div
+                    v-if="item.disclosure.phone"
+                    class="case-workspace-field"
+                  >
+                    <dt class="case-workspace-field__label">联系电话</dt>
+                    <dd class="case-workspace-field__value">
+                      {{ item.disclosure.phone }}
+                    </dd>
+                  </div>
+                  <div
+                    v-if="item.disclosure.address"
+                    class="case-workspace-field"
+                  >
+                    <dt class="case-workspace-field__label">经营地址</dt>
+                    <dd class="case-workspace-field__value">
+                      {{ item.disclosure.address }}
+                    </dd>
+                  </div>
+                  <div
+                    v-if="item.disclosure.salesAmount"
+                    class="case-workspace-field"
+                  >
+                    <dt class="case-workspace-field__label">销售额</dt>
+                    <dd class="case-workspace-field__value">
+                      {{ item.disclosure.salesAmount }}
+                    </dd>
+                  </div>
+                </template>
               </dl>
               <p v-if="disclosureError" class="submit-error" role="alert">
                 {{ disclosureError }}
@@ -4081,12 +4219,27 @@ onBeforeUnmount(() => {
               class="case-inline-editor"
               data-test="case-info-inline-editor"
             >
-              <label class="form-field">
-                更正原因（改类型时必填）
+              <label
+                v-for="defendant in switchingToOrgDefendants"
+                :key="`legal:${defendant.id}`"
+                class="form-field"
+              >
+                法定代表人（{{ defendant.name }}）
                 <input
-                  v-model="caseDraft.reason"
+                  :value="
+                    defendantProfileDrafts[defendant.id]
+                      ?.legalRepresentative ??
+                    defendant.legalRepresentative ??
+                    ''
+                  "
                   class="text-input"
-                  data-test="case-info-reason"
+                  data-test="edit-field-法定代表人"
+                  @input="
+                    updateCaseField(
+                      `法定代表人@${defendant.id}`,
+                      inputTargetValue($event),
+                    )
+                  "
                 />
               </label>
               <p v-if="caseInfoError" role="alert">{{ caseInfoError }}</p>
@@ -4113,7 +4266,6 @@ onBeforeUnmount(() => {
                 :context-key="workspaceContext"
                 embedded
                 fields-external
-                @select-defendant="loadDefendantDraft"
                 @changed="changedInlineEdit"
                 @refresh="load"
                 @access-lost="recordEditAccessLost"
@@ -5248,6 +5400,38 @@ onBeforeUnmount(() => {
   display: none !important;
 }
 
+.legacy-form__stack {
+  display: grid !important;
+  grid-template-columns: 1fr !important;
+  gap: 6px !important;
+  align-items: stretch !important;
+  font-size: 13px;
+}
+.legacy-form textarea {
+  padding: 6px 8px;
+  border: 1px solid var(--el-border-color);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  resize: vertical;
+}
+.disclosure-pending-list {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+}
+.disclosure-pending-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.disclosure-files-list__hint,
+.disclosure-files-list__tag {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
 .case-inline-editor {
   margin-top: 12px;
   padding: 12px;
@@ -5255,7 +5439,7 @@ onBeforeUnmount(() => {
   border: 1px dashed var(--color-hairline-strong);
   border-radius: 8px;
 }
-.case-inline-editor :deep(.form-section-title) {
+.case-inline-editor .form-section-title {
   margin-bottom: 8px;
   font-size: 13px;
 }
@@ -5283,7 +5467,7 @@ onBeforeUnmount(() => {
 }
 .product-link-ellipsis {
   display: inline-block;
-  max-width: 220px;
+  max-width: 160px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

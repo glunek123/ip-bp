@@ -93,24 +93,12 @@ describe('CaseDefendantContactPanel add defendant', () => {
     expect(wrapper.emitted('changed')).toHaveLength(1);
   });
 
-  it('disables the selected defendant after confirmation', async () => {
-    setDisabled.mockResolvedValue({
-      caseId: item.id,
-      defendantId: '44444444-4444-4444-8444-444444444444',
-      disabledAt: '2026-11-16T00:00:00Z',
-    });
-    vi.stubGlobal('confirm', () => true);
+  it('does not render the retired disable defendant button', () => {
     const wrapper = mount(CaseDefendantContactPanel, {
       props: { item, contextKey: 'ctx' },
     });
-    await wrapper.get('[data-test="defendant-disable"]').trigger('click');
-    await flushPromises();
-    expect(setDisabled).toHaveBeenCalledWith(
-      item.id,
-      '44444444-4444-4444-8444-444444444444',
-      true,
-    );
-    expect(wrapper.emitted('changed')).toHaveLength(1);
+    expect(wrapper.find('[data-test="defendant-disable"]').exists()).toBe(false);
+    expect(setDisabled).not.toHaveBeenCalled();
   });
 
   it('lists disabled defendants and restores one', async () => {

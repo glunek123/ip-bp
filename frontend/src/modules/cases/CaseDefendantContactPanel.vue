@@ -121,31 +121,7 @@ function isCurrent(context: Context): boolean {
 const selected = computed(() =>
   props.item.defendants.find((value) => value.id === defendantId.value),
 );
-const disabling = ref(false);
 const disableError = ref('');
-async function disableSelected(): Promise<void> {
-  const target = selected.value;
-  if (!target || disabling.value) return;
-  if (
-    !globalThis.confirm(
-      `确认停用被告「${target.name}」？停用后不再出现在本卡与流程候选中，历史记录保留。`,
-    )
-  )
-    return;
-  disabling.value = true;
-  disableError.value = '';
-  try {
-    await setCaseDefendantDisabled(props.item.id, target.id, true);
-    emit('changed');
-  } catch (failure) {
-    disableError.value =
-      failure instanceof ApiError && failure.status === 400
-        ? '案件至少保留一名启用中的被告，不能停用。'
-        : '停用未完成，请稍后重试。';
-  } finally {
-    disabling.value = false;
-  }
-}
 const enablingId = ref('');
 async function enableDefendant(id: string): Promise<void> {
   if (enablingId.value) return;
@@ -482,15 +458,6 @@ onBeforeUnmount(() => {
         @click="retryOriginal"
       >
         &#x6309;&#x539f;&#x8bf7;&#x6c42;&#x91cd;&#x8bd5;
-      </button>
-      <button
-        v-if="selected"
-        type="button"
-        data-test="defendant-disable"
-        :disabled="disabling || !!unknownRequest"
-        @click="disableSelected"
-      >
-        停用该被告
       </button>
       <button
         type="button"

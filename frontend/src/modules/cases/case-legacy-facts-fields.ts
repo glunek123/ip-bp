@@ -65,11 +65,6 @@ export const caseLegacyFactFields: Readonly<
 > = {
   'case-info': [
     date('matchedOn', '委案日期'),
-    date('submitRegisterOn', '立案提交日'),
-    date('pleadingsApproveOn', '诉状确认日'),
-    date('pleadingsConfirmOn', '诉状提交日'),
-    date('pleadingsLawyerOn', '律师交起诉状日'),
-    date('prepayOn', '预交费日期'),
     date('courtFeeOn', '诉讼费日期'),
     select(
       'customerSettlement',
@@ -127,6 +122,9 @@ export const caseLegacyFactFields: Readonly<
     text('courtCaseNo', '案号', 100),
     text('judgeName', '承办法官', 100),
     text('mediationNo', '历史诉调号'),
+    date('pleadingsConfirmOn', '诉状提交日'),
+    date('pleadingsApproveOn', '诉状确认日'),
+    date('prepayOn', '预交费日期'),
     date('hearingOn', '历史开庭日期'),
   ],
   'second-instance': [

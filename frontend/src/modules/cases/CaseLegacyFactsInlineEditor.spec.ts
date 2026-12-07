@@ -12,7 +12,7 @@ const leadInitial = {
   clueNotes: '原线索备注',
 };
 const caseInitial = {
-  submitRegisterOn: '2026-01-05',
+  courtFeeOn: '2026-01-05',
   customerSettlement: '1',
   customerSettleNote: '已发账单',
   mediationNo: '',
@@ -80,7 +80,9 @@ describe('CaseLegacyFactsInlineEditor', () => {
       [...caseLegacyFactKeys('case-info')].sort(),
     );
     expect(payload.values.customerSettleNote).toBe('已开票');
-    expect(payload.values.submitRegisterOn).toBe('2026-01-05');
+    expect(payload.values.courtFeeOn).toBe('2026-01-05');
+    expect(payload.values).not.toHaveProperty('submitRegisterOn');
+    expect(payload.values).not.toHaveProperty('pleadingsLawyerOn');
     expect(payload.values).not.toHaveProperty('notarizationType');
     expect(payload.reason).toBe('');
   });

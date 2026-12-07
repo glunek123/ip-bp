@@ -982,11 +982,6 @@ export function buildCaseWorkspaceSections(
           date('匹配记录时间', item.matchedAt),
           field('来源公证业务号', item.sourceNotaryMatter?.businessNo ?? null),
           // 旧库迁移带入的补充信息，与原生字段同样展示
-          date('立案提交日', item.legacyFacts?.submitRegisterOn ?? null),
-          date('诉状确认日', item.legacyFacts?.pleadingsApproveOn ?? null),
-          date('诉状提交日', item.legacyFacts?.pleadingsConfirmOn ?? null),
-          date('律师交起诉状日', item.legacyFacts?.pleadingsLawyerOn ?? null),
-          date('预交费日期', item.legacyFacts?.prepayOn ?? null),
           date('诉讼费日期', item.legacyFacts?.courtFeeOn ?? null),
           field('客户结算进度', item.legacyFacts?.customerSettlement ?? null),
           field('律师结算进度', item.legacyFacts?.lawyerSettlement ?? null),
@@ -1791,24 +1786,6 @@ export function buildCaseWorkspaceSections(
     field('客户', item.customer.name),
     field('权利主体', item.rightsHolder.name),
     field(
-      '被告',
-      item.defendants.map((value) => value.name).join('、') || null,
-    ),
-    field(
-      '联系电话',
-      item.defendants
-        .map((value) => value.phone)
-        .filter((value): value is string => !!value)
-        .join('、') || null,
-    ),
-    field(
-      '联系地址',
-      item.defendants
-        .map((value) => value.address)
-        .filter((value): value is string => !!value)
-        .join('、') || null,
-    ),
-    field(
       '侵权类型',
       source
         ? source.infringementTypes
@@ -1839,13 +1816,6 @@ export function buildCaseWorkspaceSections(
       item.archive ? archiveLabels[item.archive.current.archiveType] : null,
     ),
     field('归档原因', item.archive?.current.archiveReason ?? null),
-    date('立案提交日', item.legacyFacts?.submitRegisterOn ?? null),
-    date('诉状确认日', item.legacyFacts?.pleadingsApproveOn ?? null),
-    date('诉状提交日', item.legacyFacts?.pleadingsConfirmOn ?? null),
-    ...(item.legacyFacts?.pleadingsLawyerOn
-      ? [date('律师交起诉状日', item.legacyFacts.pleadingsLawyerOn)]
-      : []),
-    date('预交费日期', item.legacyFacts?.prepayOn ?? null),
     date('诉讼费日期', item.legacyFacts?.courtFeeOn ?? null),
     field(
       '客户结算进度',
@@ -2076,6 +2046,8 @@ export function buildCaseWorkspaceSections(
       '办案律师',
       item.lawyers.map((value) => value.fullName).join('、') || null,
     ),
+    date('诉状提交日', item.legacyFacts?.pleadingsConfirmOn ?? null),
+    date('诉状确认日', item.legacyFacts?.pleadingsApproveOn ?? null),
     field(
       '立案法院',
       currentAcceptance
@@ -2119,6 +2091,7 @@ export function buildCaseWorkspaceSections(
         ...item.acceptanceMaterials.ACCEPTANCE_NOTICE.later,
       ]),
     ),
+    date('预交费日期', item.legacyFacts?.prepayOn ?? null),
     field(
       '预缴诉讼费',
       supplementValue(

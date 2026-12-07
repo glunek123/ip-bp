@@ -198,6 +198,9 @@ vi.mock('../../api/deletion-audit', () => ({
     pageSize: 1,
   })),
 }));
+vi.mock('../../api/ai-settings', () => ({
+  getAiSettings: vi.fn(async () => ({ configured: false })),
+}));
 const session: AuthSession = {
   principalType: 'INTERNAL',
   user: { id: 'user-1', displayName: '操作人员', username: 'reader' },
@@ -900,3 +903,102 @@ it.each(['submitting', 'unknown'] as const)(
     expect(router.currentRoute.value.path).toBe('/health');
   },
 );
+
+it('renders 2-field disclosure card and dialog, shortens product links, and lets defendant kind be edited without reason input', async () => {
+  await router.push('/health');
+  api.getCase.mockResolvedValue({
+    ...structuredClone(detail),
+    defendants: [
+      {
+        id: 'def-1',
+        kind: 'PERSON',
+        name: '张三',
+        idNo: '110101199001010011',
+        phone: '13800138000',
+        address: '北京市东城区',
+        legalRepresentative: null,
+      },
+    ],
+    recordEdits: {
+      canUpdateDefendantContact: true,
+      canCorrectAcceptance: false,
+      canRecordOrCorrectHearing: false,
+      canSaveOrCorrectSecondInstance: false,
+      canCorrectJudgment: false,
+      canCorrectExecution: false,
+      canCorrectClosure: false,
+      canCorrectArchive: false,
+      defendantContacts: [
+        { defendantId: 'def-1', contactRevision: 1, history: [] },
+      ],
+      acceptanceCorrections: [],
+      secondInstanceAcceptances: [],
+    } as NonNullable<CaseDetail['recordEdits']>,
+    legacyProducts: [
+      {
+        legacyTortId: 'tort-1',
+        title: '测试商品',
+        url: 'https://mobile.yangkeduo.com/goods.html?goods_id=672930765691&refer_page_name=mall',
+        quantity: '10',
+        unitPrice: '19.90',
+        commentCount: '5',
+        estimatedAmount: '199.00',
+      },
+    ],
+    disclosure: {
+      id: 'disc-1',
+      license: null,
+      entityName: null,
+      address: null,
+      entityType: null,
+      idNumber: null,
+      legalPerson: null,
+      phone: null,
+      emergencyPhone: null,
+      extraInfo: '已提交平台披露申请',
+      salesAmount: null,
+      disclosedOn: null,
+    },
+  });
+  await router.push('/cases/case-1');
+  await flushPromises();
+
+  const card = wrapper!.get('[data-test="case-disclosure-card"]');
+  expect(card.get('[data-test="disclosure-info-field"]').text()).toContain(
+    '已提交平台披露申请',
+  );
+  expect(card.get('[data-test="disclosure-files-field"]').text()).toContain(
+    '披露文件',
+  );
+
+  const link = wrapper!.get('a.product-link-ellipsis');
+  expect(link.text().length).toBeLessThanOrEqual(27);
+  expect(link.attributes('href')).toContain('goods_id=672930765691');
+
+  const editBtn = wrapper!
+    .findAll('button')
+    .find((btn) => btn.text().trim() === '编辑披露信息');
+  expect(editBtn).toBeDefined();
+  await editBtn!.trigger('click');
+  await flushPromises();
+
+  expect(wrapper!.find('[data-test="disclosure-info-input"]').exists()).toBe(
+    true,
+  );
+  expect(wrapper!.find('[data-test="disclosure-file-input"]').exists()).toBe(
+    true,
+  );
+
+  const caseInfoSection = wrapper!.get('[data-section="case-info"]');
+  await caseInfoSection.get('.case-workspace-section__edit').trigger('click');
+  await flushPromises();
+
+  expect(wrapper!.find('[data-test="case-info-reason"]').exists()).toBe(false);
+  const kindSelect = caseInfoSection.get('[data-test="edit-field-类型"]');
+  expect(kindSelect.element.tagName).toBe('SELECT');
+  await kindSelect.setValue('ORGANIZATION');
+  await flushPromises();
+  expect(
+    caseInfoSection.find('[data-test="edit-field-法定代表人"]').exists(),
+  ).toBe(true);
+});
