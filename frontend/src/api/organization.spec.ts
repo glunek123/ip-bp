@@ -207,6 +207,11 @@ const context = {
       scopes: ['DEPARTMENT'],
     },
     {
+      action: 'SETTLEMENT_LAUNCH_WITHDRAW',
+      label: '撤回结算发起',
+      scopes: ['DEPARTMENT'],
+    },
+    {
       action: 'SETTLEMENT_BILL_CREATE',
       label: '创建结算账单',
       scopes: ['DEPARTMENT'],
@@ -825,6 +830,7 @@ describe('organization API', () => {
       'SETTLEMENT_READ',
       'SETTLEMENT_TERMS_UPDATE',
       'SETTLEMENT_LAUNCH',
+      'SETTLEMENT_LAUNCH_WITHDRAW',
       'SETTLEMENT_BILL_CREATE',
       'SETTLEMENT_BILL_CANCEL',
       'FEE_READ',
@@ -940,6 +946,11 @@ describe('organization API', () => {
     expect(result.permissionCatalog).toContainEqual({
       action: 'CUSTOMER_ACCOUNT_CREATE',
       label: '创建企业账号',
+      scopes: ['DEPARTMENT'],
+    });
+    expect(result.permissionCatalog).toContainEqual({
+      action: 'SETTLEMENT_LAUNCH_WITHDRAW',
+      label: '撤回结算发起',
       scopes: ['DEPARTMENT'],
     });
     expect(result.permissionCatalog).toContainEqual({

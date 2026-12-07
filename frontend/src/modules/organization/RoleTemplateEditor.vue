@@ -33,10 +33,13 @@ const permissionQuery = ref('');
 let active = true;
 
 const groupLabels: Record<string, string> = {
+  AI: '系统设置',
   CASE: '案件',
   CUSTOMER: '客户',
+  DELETION: '审计与留痕',
   EVIDENCE: '证物与材料',
   FEE: '费用',
+  LAWYER: '律师管理',
   LEAD: '线索与公证',
   NOTARY: '线索与公证',
   REPORT: '报表',

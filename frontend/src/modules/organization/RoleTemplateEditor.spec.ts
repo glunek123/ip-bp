@@ -707,4 +707,37 @@ describe('RoleTemplateEditor', () => {
       }),
     );
   });
+
+  it('groups AI, DELETION, and LAWYER permissions under named sections instead of 其他权限', async () => {
+    const wrapper = mount(RoleTemplateEditor, {
+      props: {
+        mode: 'edit',
+        role,
+        permissionCatalog: [
+          ...permissionCatalog,
+          {
+            action: 'AI_SETTINGS_MANAGE',
+            label: '配置大模型',
+            scopes: ['DEPARTMENT'],
+          },
+          {
+            action: 'DELETION_AUDIT_READ',
+            label: '查看删除留痕',
+            scopes: ['DEPARTMENT'],
+          },
+          {
+            action: 'LAWYER_PROFILE_READ',
+            label: '查看律师库',
+            scopes: ['DEPARTMENT'],
+          },
+        ],
+      },
+    });
+    await flushPromises();
+    const titles = wrapper.findAll('.grant-group h3').map((h) => h.text());
+    expect(titles).toContain('系统设置');
+    expect(titles).toContain('审计与留痕');
+    expect(titles).toContain('律师管理');
+    expect(titles).not.toContain('其他权限');
+  });
 });
