@@ -67,7 +67,7 @@ describe('CalendarMonthGrid', () => {
     const wrapper = render({ events: [], unconnectedTypes: ['pay', 'other'] });
     expect(
       wrapper.findAll('.calendar-legend li').map((item) => item.text()),
-    ).toEqual(['开庭', '缴费截止 · 未接入', '协议到期', '重要节点 · 未接入']);
+    ).toEqual(['开庭', '缴费截止 · 未接入', '协议到期']);
     expect(wrapper.find('.calendar-event').exists()).toBe(false);
   });
   it('uses a general empty state when no event source type is supplied', () => {

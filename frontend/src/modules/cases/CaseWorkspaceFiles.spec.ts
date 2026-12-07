@@ -854,7 +854,7 @@ describe('CaseWorkspaceFiles', () => {
     expect(wrapper.find('[data-test="open-upload"]').exists()).toBe(false);
   });
 
-  it('shows migrated attachments inside the matching card instead of 未记录／未接入', async () => {
+  it('shows migrated attachments inside the matching card instead of 暂无文件', async () => {
     const legacy = {
       id: 'legacy-1',
       categoryCode: 'CASE_NOTARIZATION_CERTIFICATE',
@@ -900,7 +900,7 @@ describe('CaseWorkspaceFiles', () => {
     wrappers.push(wrapper);
     await flushPromises();
     const group = wrapper.get('[data-test="file-group-NOTARY_CERTIFICATE"]');
-    expect(group.text()).not.toContain('未记录／未接入');
+    expect(group.text()).not.toContain('暂无文件');
     expect(group.findAll('[data-test="legacy-file"]')).toHaveLength(1);
     expect(group.text()).toContain('旧公证书.pdf');
     expect(group.text()).toContain('公证书材料');
@@ -915,7 +915,7 @@ describe('CaseWorkspaceFiles', () => {
     ).toContain('历史');
   });
 
-  it('keeps 未记录／未接入 for cards without system or migrated files', async () => {
+  it('keeps 暂无文件 for cards without system or migrated files', async () => {
     const listFileCatalog = vi.fn().mockResolvedValue({
       caseId: baseItem.id,
       businessNo: baseItem.businessNo,
@@ -942,7 +942,7 @@ describe('CaseWorkspaceFiles', () => {
     wrappers.push(wrapper);
     await flushPromises();
     expect(wrapper.get('[data-test="file-group-GROUP_0"]').text()).toContain(
-      '未记录／未接入',
+      '暂无文件',
     );
   });
 

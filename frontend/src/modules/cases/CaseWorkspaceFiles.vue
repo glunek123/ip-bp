@@ -747,7 +747,7 @@ async function download(row: FileRow | CatalogFile): Promise<void> {
             "
             class="case-workspace-field__help"
           >
-            未记录／未接入
+            暂无文件
           </p>
           <ul v-if="legacyFilesOf(group).length" data-test="legacy-group-files">
             <li

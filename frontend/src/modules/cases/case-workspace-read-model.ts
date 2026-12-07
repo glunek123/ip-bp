@@ -1998,7 +1998,6 @@ export function buildCaseWorkspaceSections(
         ]
       : []),
     field('公证书', filenames(item.certificate?.files ?? [])),
-    field('披露文件', filenames(item.certificate?.disclosureFiles ?? [])),
     field(
       '证物表／证物编号',
       evidenceGroup

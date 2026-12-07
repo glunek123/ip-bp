@@ -3902,6 +3902,7 @@ onBeforeUnmount(() => {
                 v-else-if="
                   item.legacyProducts && item.legacyProducts.length > 0
                 "
+                class="case-products-table"
               >
                 <thead>
                   <tr>
@@ -4016,7 +4017,7 @@ onBeforeUnmount(() => {
                   data-test="disclosure-info-field"
                 >
                   <dt class="case-workspace-field__label">披露信息</dt>
-                  <dd class="case-workspace-field__value">
+                  <dd class="case-workspace-field__value disclosure-info-text">
                     <span
                       v-if="!item.disclosure?.extraInfo"
                       class="case-workspace-field__value--empty"
@@ -5472,6 +5473,22 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
   vertical-align: bottom;
+}
+.case-products-table {
+  width: max-content;
+  min-width: 100%;
+}
+.case-products-table th,
+.case-products-table td.mono {
+  white-space: nowrap;
+}
+.case-products-table td:first-child {
+  min-width: 180px;
+  max-width: 260px;
+}
+.disclosure-info-text {
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 .disclosure-files-list {
   display: flex;

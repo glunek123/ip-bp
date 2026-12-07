@@ -964,13 +964,16 @@ it('renders 2-field disclosure card and dialog, shortens product links, and lets
   await flushPromises();
 
   const card = wrapper!.get('[data-test="case-disclosure-card"]');
-  expect(card.get('[data-test="disclosure-info-field"]').text()).toContain(
-    '已提交平台披露申请',
-  );
+  const infoField = card.get('[data-test="disclosure-info-field"]');
+  expect(infoField.text()).toContain('已提交平台披露申请');
+  expect(infoField.get('dd').classes()).toContain('disclosure-info-text');
   expect(card.get('[data-test="disclosure-files-field"]').text()).toContain(
     '披露文件',
   );
 
+  expect(wrapper!.get('[data-test="case-legacy-products"] table').classes()).toContain(
+    'case-products-table',
+  );
   const link = wrapper!.get('a.product-link-ellipsis');
   expect(link.text().length).toBeLessThanOrEqual(27);
   expect(link.attributes('href')).toContain('goods_id=672930765691');
