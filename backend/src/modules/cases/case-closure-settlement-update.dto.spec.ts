@@ -302,7 +302,9 @@ it('allows empty or omitted refund description while still enforcing max length'
       refund: {
         kind: 'RECORD',
         expectedVersionId: null,
-        items: [{ itemId: id, party: 'COURT', status: 'PENDING', description: '' }],
+        items: [
+          { itemId: id, party: 'COURT', status: 'PENDING', description: '' },
+        ],
       },
     }),
   ).toEqual([]);

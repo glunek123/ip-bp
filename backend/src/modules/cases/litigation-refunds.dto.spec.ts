@@ -50,9 +50,7 @@ describe('litigation refund request contract', () => {
     expect(
       valid(CorrectLitigationRefundInput, { ...base, description: '' }),
     ).toEqual([]);
-    expect(
-      valid(CorrectLitigationRefundInput, withoutDescription),
-    ).toEqual([]);
+    expect(valid(CorrectLitigationRefundInput, withoutDescription)).toEqual([]);
   });
 
   it('takes correction identity from the URL and rejects extra JSON fields', () => {

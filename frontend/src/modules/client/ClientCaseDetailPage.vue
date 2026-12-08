@@ -64,7 +64,11 @@ onBeforeUnmount(() => request?.abort());
 <template>
   <div class="page-view page-view--narrow">
     <main>
-      <p><RouterLink to="/client/cases">返回案件列表</RouterLink></p>
+      <p>
+        <RouterLink class="back-link" to="/client/cases"
+          >← 返回案件列表</RouterLink
+        >
+      </p>
       <section v-if="state === 'loading'" class="state-panel ledger-panel">
         <h1>正在读取案件</h1>
       </section>
@@ -114,17 +118,40 @@ onBeforeUnmount(() => request?.abort());
           </div>
           <ElButton text @click="load">刷新</ElButton>
         </div>
-        <p>被告：{{ item.defendantNames.join('、') }}</p>
-        <p>
-          确认标的额（万元）：{{
-            item.confirmedAmountState === 'KNOWN'
-              ? `¥ ${item.confirmedAmount}`
-              : '待确认'
-          }}
-        </p>
+        <section class="demo-card demo-card--pad">
+          <h2 class="form-section-title">案件摘要</h2>
+          <dl class="demo-detail-grid">
+            <div>
+              <dt>被告</dt>
+              <dd>
+                {{
+                  item.defendantNames.length > 0
+                    ? item.defendantNames.join('、')
+                    : '未登记'
+                }}
+              </dd>
+            </div>
+            <div>
+              <dt>确认标的额（万元）</dt>
+              <dd>
+                {{
+                  item.confirmedAmountState === 'KNOWN'
+                    ? `¥ ${item.confirmedAmount}`
+                    : '待确认'
+                }}
+              </dd>
+            </div>
+          </dl>
+        </section>
         <section class="demo-card demo-card--pad">
           <h2 class="form-section-title">已确认材料</h2>
-          <ul>
+          <p
+            v-if="!item.complaintFile && item.authorizationFiles.length === 0"
+            class="field-help"
+          >
+            暂无已确认材料
+          </p>
+          <ul v-else>
             <li v-if="item.complaintFile">
               诉状：{{ item.complaintFile.originalFilename
               }}<ElButton

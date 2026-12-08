@@ -97,7 +97,9 @@ describe('CaseDefendantContactPanel add defendant', () => {
     const wrapper = mount(CaseDefendantContactPanel, {
       props: { item, contextKey: 'ctx' },
     });
-    expect(wrapper.find('[data-test="defendant-disable"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test="defendant-disable"]').exists()).toBe(
+      false,
+    );
     expect(setDisabled).not.toHaveBeenCalled();
   });
 

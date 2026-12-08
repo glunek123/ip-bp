@@ -465,8 +465,7 @@ function submit() {
                           return {
                             ...item,
                             description: item.description.trim(),
-                            amount:
-                              trimmedAmount === '' ? null : trimmedAmount,
+                            amount: trimmedAmount === '' ? null : trimmedAmount,
                           };
                         }),
                 }),

@@ -392,7 +392,8 @@ const caseEditFields = computed(() => {
     if (defendant.kind === 'ORGANIZATION') {
       fields[`法定代表人@${id}`] = {
         kind: 'text',
-        value: draft?.legalRepresentative ?? defendant.legalRepresentative ?? '',
+        value:
+          draft?.legalRepresentative ?? defendant.legalRepresentative ?? '',
       };
     }
   }
@@ -548,8 +549,7 @@ async function saveCaseInfo(): Promise<void> {
       return;
     }
     inlineEditSection.value = null;
-    for (const key of Object.keys(defendantProfileDrafts))
-      delete defendantProfileDrafts[key];
+    resetCaseInfoDrafts();
     await load();
   } catch (failure) {
     const message =
@@ -1072,8 +1072,16 @@ function selectInlineCommand(command: WorkspaceCommand): void {
   closeInlineEdit();
   openCommand(command, true);
 }
+function resetCaseInfoDrafts(): void {
+  for (const key of Object.keys(defendantProfileDrafts))
+    delete defendantProfileDrafts[key];
+  caseDraft.caseType = lead.value?.caseType ?? '';
+  caseDraft.infringementTypes = [...(lead.value?.infringementTypes ?? [])];
+  caseInfoError.value = '';
+}
 function closeInlineEdit(): void {
   inlineEditSection.value = null;
+  resetCaseInfoDrafts();
   closeLegacyFactsInline();
 }
 function closeRoutineEditor(): void {
@@ -1443,7 +1451,11 @@ function onDisclosureFileSelect(event: globalThis.Event) {
     ['.png', 'image/png'],
   ]);
   for (const file of picked) {
-    const ext = file.name.trim().toLowerCase().match(/\.[^.]+$/u)?.[0] ?? '';
+    const ext =
+      file.name
+        .trim()
+        .toLowerCase()
+        .match(/\.[^.]+$/u)?.[0] ?? '';
     if (allowed.get(ext) !== file.type || file.size > 20 * 1024 * 1024) {
       disclosureError.value =
         '披露文件仅支持不超过 20MB 的 PDF、JPG 或 PNG 文件';
@@ -4011,7 +4023,10 @@ onBeforeUnmount(() => {
                   </button>
                 </div>
               </div>
-              <dl class="case-workspace-fields" data-test="case-disclosure-card">
+              <dl
+                class="case-workspace-fields"
+                data-test="case-disclosure-card"
+              >
                 <div
                   class="case-workspace-field"
                   data-test="disclosure-info-field"
@@ -4228,8 +4243,7 @@ onBeforeUnmount(() => {
                 法定代表人（{{ defendant.name }}）
                 <input
                   :value="
-                    defendantProfileDrafts[defendant.id]
-                      ?.legalRepresentative ??
+                    defendantProfileDrafts[defendant.id]?.legalRepresentative ??
                     defendant.legalRepresentative ??
                     ''
                   "

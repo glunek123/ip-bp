@@ -384,6 +384,7 @@ it('opens the evidence source editor for the case shown in the detail page', asy
   const entry = wrapper!.get('[data-test="open-case-evidence-entry"]');
   expect(entry.text()).toBe('登记或编辑证物');
   await entry.trigger('click');
+  await vi.dynamicImportSettled();
   await flushPromises();
   expect(router.currentRoute.value.path).toBe('/evidence');
   expect(router.currentRoute.value.query.entrySourceKind).toBe('CASE');
@@ -619,6 +620,7 @@ it('does not open routine editing from a direct URL when the server denies it', 
 
 it('logout UI clears the case and reaches login without any new unauthenticated case read', async () => {
   await wrapper!.get('[data-test="logout"]').trigger('click');
+  await vi.dynamicImportSettled();
   await flushPromises();
   expect(router.currentRoute.value.path).toBe('/login');
   expect(useAuthStore(pinia).session).toBeNull();
@@ -645,6 +647,7 @@ it('logout UI retains the signed-in case and actionable error on a failed logout
     '退出暂不可用',
   );
   await wrapper!.get('[data-test="logout"]').trigger('click');
+  await vi.dynamicImportSettled();
   await flushPromises();
   expect(router.currentRoute.value.path).toBe('/login');
   expect(wrapper!.text()).not.toContain(detail.businessNo);
@@ -657,6 +660,7 @@ it('logout UI handles a real HTTP401 through unauthorized policy without residua
     ),
   );
   await wrapper!.get('[data-test="logout"]').trigger('click');
+  await vi.dynamicImportSettled();
   await flushPromises();
   expect(router.currentRoute.value.path).toBe('/login');
   expect(useAuthStore(pinia).session).toBeNull();
@@ -711,6 +715,7 @@ it('logout UI aborts a pending old case read and cannot restore its content afte
   await flushPromises();
   expect(api.getCase).toHaveBeenCalledTimes(2);
   await wrapper!.get('[data-test="logout"]').trigger('click');
+  await vi.dynamicImportSettled();
   await flushPromises();
   expect(router.currentRoute.value.path).toBe('/login');
   expect(readSignal?.aborted).toBe(true);
@@ -971,9 +976,9 @@ it('renders 2-field disclosure card and dialog, shortens product links, and lets
     '披露文件',
   );
 
-  expect(wrapper!.get('[data-test="case-legacy-products"] table').classes()).toContain(
-    'case-products-table',
-  );
+  expect(
+    wrapper!.get('[data-test="case-legacy-products"] table').classes(),
+  ).toContain('case-products-table');
   const link = wrapper!.get('a.product-link-ellipsis');
   expect(link.text().length).toBeLessThanOrEqual(27);
   expect(link.attributes('href')).toContain('goods_id=672930765691');

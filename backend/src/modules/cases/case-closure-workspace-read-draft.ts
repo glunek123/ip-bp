@@ -751,9 +751,7 @@ export class CaseClosureWorkspaceReadDraft {
                 state: judgment.state as 'KNOWN' | 'PENDING',
                 amount: judgment.amount ?? null,
                 source: judgment.source as
-                  | 'FEE_RECORDS'
-                  | 'JUDGMENT'
-                  | 'SECOND_INSTANCE',
+                  'FEE_RECORDS' | 'JUDGMENT' | 'SECOND_INSTANCE',
                 count: judgment.count ?? null,
               }
             : null,

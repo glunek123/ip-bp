@@ -1,3 +1,20 @@
+# 2026-12-08 UAT 体验收口、外部门户清零、全端改密与高频提效（已部署 UAT）
+
+- **案件详情与界面体验集中优化（`ded4f545`、`0a86d7ad`）**：
+  - 删除一审补录 4 枚无效按钮；移除案件信息卡片冗余联系电话/联系地址/被告展示、冗余「立案提交日」与「律师交起诉状日」，并将诉状确认日/提交立案日/预交费日按办案 SOP 顺序调整到一审卡；开放被告「类型」在线修改。
+  - 「披露信息」拆分文字「披露信息」与附件「披露文件」（上传与独立卡片展示），线索卡去重避免重复渲染，披露文本增加 `white-space: pre-wrap`。
+  - 涉案商品表与公证批次商品表数字列防折行、长链接截断（完整 URL 留 `title` 悬停）；隐藏未接入的 `重要节点 · 未接入` 日历图例；未上传文件统一展示「暂无文件」。
+- **角色模板权限编辑契约修复与搜索增强（`a22f24dc`、`53795714`）**：
+  - 补全 `frontend/src/api/organization.ts` 缺失动作 `SETTLEMENT_LAUNCH_WITHDRAW`，并增加 `AI`、`DELETION`、`LAWYER` 分组标签，修复 `/settings/people-access` HTTP 200 下误报契约失败；`RoleTemplateEditor.vue` 权限搜索现同时支持中文标签、下划线及点分代码（如 `case.routine.edit`）。
+- **企业客户端 UAT 实测与 5 项修复（`e70a9d19`）**：
+  - 允许 `executionMailing.files` 空数组，映射 `ISSUE`/`NO_ISSUE` 为中文「出证／不出证」，补充列表主 Tab 高亮、路由参数守卫、商品外链截断与 `ClientCaseDetailPage.vue` 摘要卡片/空材料提示，并收口 `ClientLeadDetailPage.vue`/`ClientNotaryDetailPage.vue` 到 `../leads` 模块公共出口的边界引用。
+- **全端自助修改密码与前端分包瘦身（`d31eaa52`）**：
+  - 新增 `POST /api/v1/auth/password`（当前密码错误返回 `400 CURRENT_PASSWORD_INVALID` 避免触发全局登出；更新密码哈希并保留当前会话、撤销同账号其余活跃会话）与 `/settings/password` 页面，覆盖内部、客户端、公证处、律师四端入口。
+  - 将 `router.ts` 页面组件改为路由级懒加载，并在 `vite.config.ts` 拆分 `vendor-vue`、`vendor-element-plus`、`vendor-pdf`；修复 `scripts/deploy-uat.sh` 第 8 步清理 heredoc（改为 `bash -c`），部署后需以原始 UTF-8 字节流传入（`cmd /c "type scripts\deploy-uat.sh"`）。
+- **运营高频提效：全局快速搜索、提醒展开与公证细节打磨（`53795714` 及本轮）**：
+  - 顶部栏接入 `GlobalSearchDialog.vue`（`Ctrl+K` / 点击触发，并行检索案件、公证、线索、客户并支持键盘跳转）；顶部「到期提醒」面板新增「展开查看全部 / 收起部分提醒」与「仅看未读」过滤；公证详情顶部链接增加间距并统一摘要出证日期为 `YYYY-MM-DD`；修复 `CaseDetailPage.vue` 案件信息卡取消内联编辑时未清空草稿缓存的缺陷。
+- **全量门禁与双端校验基线**：`spec:check`（62 REQ / 72 AC / 11 BQ / 66 SD）、`architecture:check`（23 模块 / 227 模型）、`typecheck:prepared`、`lint`（0 warning）、`format:check`、`test:context`（23 份 / 421 项）、前端 `vitest`（237 活跃文件 / 4,100 项，另有 2 个既有跳过文件 / 109 项跳过）及 `build:prepared` 全部通过；后端 `jest --runInBand` 345/347 套件 / 4,543 项通过（`core-nt-006-migration.spec.ts` 与 `case-early-archive-origin-migration.spec.ts` 需本地 `backend/.env.test` 测试库）；`context:check` 存在 `6a331551` 清理历史过程文档遗留的断链提示。
+
 # 2026-12-02 两条线合并（案件流程线 0016af67 汇入主线）
 
 - **合并方式**：另一条线（案件流程、律师改派、日历、文件与报表 UI）在当前分支上直接提交 `0016af67`（基线 `71542465`，64 个文件、2380 行新增、360 行删除）→ **线性叠加，git 层面零冲突**；主线的公证出证修复（`da6e64cb`）与文档未受任何影响（`schema.prisma`、`notary-certificate.service.ts`、`NotaryPortalWorkflowPanel.vue`、`project-status.md` 零触碰）。

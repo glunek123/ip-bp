@@ -36,7 +36,9 @@ describe('ChangePasswordPage', () => {
   it('validates password length, unchanged password, and confirmation before calling API', async () => {
     const wrapper = mount(ChangePasswordPage);
 
-    await wrapper.get('[data-test="current-password-input"]').setValue('old-password-123');
+    await wrapper
+      .get('[data-test="current-password-input"]')
+      .setValue('old-password-123');
     await wrapper.get('[data-test="new-password-input"]').setValue('short');
     await wrapper.get('[data-test="confirm-password-input"]').setValue('short');
     await wrapper.get('[data-test="change-password-form"]').trigger('submit');

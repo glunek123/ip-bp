@@ -11,7 +11,7 @@ import {
   type ClientNotaryMatterDetail,
 } from '../../api/client-notary';
 import { downloadMaterialVersion } from '../../api/materials';
-import { resolveProductLink } from '../leads/product-url';
+import { resolveProductLink } from '../leads';
 
 const route = useRoute();
 const returnTo = computed(() => {
@@ -229,7 +229,7 @@ onBeforeUnmount(() => request?.abort());
         <section class="demo-card">
           <h2 class="card-section-title">本批次商品</h2>
           <div class="demo-table-wrap">
-            <table class="demo-table">
+            <table class="demo-table client-products-table">
               <thead>
                 <tr>
                   <th>名称／链接</th>
@@ -414,3 +414,17 @@ onBeforeUnmount(() => request?.abort());
     </main>
   </div>
 </template>
+
+<style scoped>
+.client-products-table th,
+.client-products-table td.num {
+  white-space: nowrap;
+}
+.client-products-table .product-link {
+  display: block;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+</style>

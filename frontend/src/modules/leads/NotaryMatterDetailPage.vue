@@ -851,11 +851,7 @@ async function saveLegacyChanges(): Promise<boolean> {
   legacySaving.value = true;
   legacyError.value = '';
   try {
-    await updateNotaryLegacyFields(
-      matter.value.id,
-      buildLegacyPayload(),
-      {},
-    );
+    await updateNotaryLegacyFields(matter.value.id, buildLegacyPayload(), {});
     legacyInitial.value = { ...legacyForm.value };
     return true;
   } catch (error) {
@@ -2069,7 +2065,7 @@ async function saveLegacyFields() {
             }}
           </p>
           <div class="demo-table-wrap">
-            <table class="demo-table">
+            <table class="demo-table notary-products-table">
               <thead>
                 <tr>
                   <th>名称／链接</th>
@@ -2095,10 +2091,7 @@ async function saveLegacyFields() {
                 </tr>
               </thead>
               <tbody>
-                <tr
-                  v-for="product in selectedProductRows"
-                  :key="product.id"
-                >
+                <tr v-for="product in selectedProductRows" :key="product.id">
                   <td>
                     <strong>{{ product.title || '未命名商品' }}</strong>
                     <a
@@ -2340,5 +2333,16 @@ section[id] {
   flex-wrap: wrap;
   align-items: center;
   gap: 16px;
+}
+.notary-products-table th,
+.notary-products-table td.num {
+  white-space: nowrap;
+}
+.notary-products-table .product-link {
+  display: block;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

@@ -503,6 +503,94 @@ describe('AppShell', () => {
     expect(wrapper.find('.app-reminders__panel').exists()).toBe(false);
   });
 
+  it('expands all due reminders and filters unread items in the reminder panel', async () => {
+    api.listDueReminders.mockResolvedValue([
+      {
+        sourceType: 'MANUAL',
+        sourceId: 'm1',
+        sourceEpoch: '1',
+        eventDate: '2026-10-27',
+        dueAt: '2026-10-27T01:00:00.000Z',
+        title: '提醒一',
+        note: null,
+        caseId: null,
+        customerId: null,
+        readAt: null,
+      },
+      {
+        sourceType: 'MANUAL',
+        sourceId: 'm2',
+        sourceEpoch: '2',
+        eventDate: '2026-10-27',
+        dueAt: '2026-10-27T01:00:00.000Z',
+        title: '提醒二',
+        note: null,
+        caseId: null,
+        customerId: null,
+        readAt: null,
+      },
+      {
+        sourceType: 'MANUAL',
+        sourceId: 'm3',
+        sourceEpoch: '3',
+        eventDate: '2026-10-27',
+        dueAt: '2026-10-27T01:00:00.000Z',
+        title: '提醒三',
+        note: null,
+        caseId: null,
+        customerId: null,
+        readAt: null,
+      },
+      {
+        sourceType: 'MANUAL',
+        sourceId: 'm4',
+        sourceEpoch: '4',
+        eventDate: '2026-10-27',
+        dueAt: '2026-10-27T01:00:00.000Z',
+        title: '提醒四',
+        note: null,
+        caseId: null,
+        customerId: null,
+        readAt: null,
+      },
+      {
+        sourceType: 'MANUAL',
+        sourceId: 'm5',
+        sourceEpoch: '5',
+        eventDate: '2026-10-27',
+        dueAt: '2026-10-27T01:00:00.000Z',
+        title: '提醒五（已读）',
+        note: null,
+        caseId: null,
+        customerId: null,
+        readAt: '2026-10-27T02:00:00.000Z',
+      },
+    ]);
+    const { wrapper } = await mountShell();
+    await wrapper.get('.app-reminders__toggle').trigger('click');
+    await flushPromises();
+
+    expect(wrapper.findAll('.app-reminders__panel li')).toHaveLength(3);
+    expect(wrapper.get('[data-test="reminders-expand-toggle"]').text()).toBe(
+      '展开查看全部（另有 2 条）',
+    );
+
+    await wrapper.get('[data-test="reminders-expand-toggle"]').trigger('click');
+    expect(wrapper.findAll('.app-reminders__panel li')).toHaveLength(5);
+    expect(wrapper.get('[data-test="reminders-expand-toggle"]').text()).toBe(
+      '收起部分提醒',
+    );
+
+    await wrapper.get('[data-test="reminders-unread-filter"]').trigger('click');
+    expect(wrapper.findAll('.app-reminders__panel li')).toHaveLength(4);
+    expect(wrapper.get('[data-test="reminders-unread-filter"]').text()).toBe(
+      '查看全部',
+    );
+
+    await wrapper.get('[data-test="reminders-expand-toggle"]').trigger('click');
+    expect(wrapper.findAll('.app-reminders__panel li')).toHaveLength(3);
+  });
+
   it('marks all due reminders read when clicking mark-all-reminders-read', async () => {
     const unreadItem = {
       sourceType: 'MANUAL' as const,
@@ -842,7 +930,9 @@ describe('AppShell', () => {
         .get('[data-test="client-case-nav"]')
         .attributes('href'),
     ).toBe('/client/cases');
-    await clientShell.wrapper.get('[data-test="settings-expand"]').trigger('click');
+    await clientShell.wrapper
+      .get('[data-test="settings-expand"]')
+      .trigger('click');
     expect(
       clientShell.wrapper
         .get('[data-test="change-password-nav"]')

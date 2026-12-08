@@ -65,6 +65,8 @@ const internalCaseCounts = ref<Record<
 const calendarCount = ref<number | null>(null);
 const dueReminders = ref<DueReminder[]>([]);
 const remindersOpen = ref(false);
+const remindersExpanded = ref(false);
+const remindersUnreadOnly = ref(false);
 const reminderError = ref('');
 const refundSource = ref<DueReminder | null>(null);
 const refundDate = ref('');
@@ -77,10 +79,18 @@ let reminderNineTimer: ReturnType<typeof globalThis.setTimeout> | undefined;
 const unreadReminderCount = computed(
   () => dueReminders.value.filter((item) => item.readAt === null).length,
 );
+const filteredReminders = computed(() => {
+  const sorted = [...dueReminders.value].sort(
+    (a, b) => Number(a.readAt !== null) - Number(b.readAt !== null),
+  );
+  return remindersUnreadOnly.value
+    ? sorted.filter((item) => item.readAt === null)
+    : sorted;
+});
 const visibleReminders = computed(() =>
-  [...dueReminders.value]
-    .sort((a, b) => Number(a.readAt !== null) - Number(b.readAt !== null))
-    .slice(0, 3),
+  remindersExpanded.value
+    ? filteredReminders.value
+    : filteredReminders.value.slice(0, 3),
 );
 let announcedReminderKeys = new Set<string>();
 function reminderKey(item: DueReminder): string {
@@ -332,6 +342,8 @@ watch(
     announcedReminderKeys = new Set();
     refundSource.value = null;
     remindersOpen.value = false;
+    remindersExpanded.value = false;
+    remindersUnreadOnly.value = false;
     void refreshReminders();
   },
   { immediate: true },
@@ -1761,8 +1773,22 @@ async function logout(): Promise<void> {
               <header>
                 <strong>到期提醒</strong>
                 <div class="app-reminders__header-actions">
-                  <button type="button" @click="remindersOpen = false">
+                  <button
+                    type="button"
+                    @click="
+                      remindersOpen = false;
+                      remindersExpanded = false;
+                    "
+                  >
                     关闭
+                  </button>
+                  <button
+                    v-if="dueReminders.length > 0"
+                    type="button"
+                    data-test="reminders-unread-filter"
+                    @click="remindersUnreadOnly = !remindersUnreadOnly"
+                  >
+                    {{ remindersUnreadOnly ? '查看全部' : '仅看未读' }}
                   </button>
                   <button
                     v-if="unreadReminderCount > 0"
@@ -1777,11 +1803,19 @@ async function logout(): Promise<void> {
               </header>
               <p v-if="reminderError" role="alert">{{ reminderError }}</p>
               <p v-if="dueReminders.length === 0">暂无到期事项</p>
+              <p
+                v-else-if="filteredReminders.length === 0"
+                data-test="reminders-filter-empty"
+              >
+                暂无未读提醒
+              </p>
               <ul v-else>
                 <li v-for="item in visibleReminders" :key="reminderKey(item)">
                   <span>{{ item.title }} · {{ item.dueAt.slice(0, 10) }}</span>
                   <small v-if="item.note">{{ item.note }}</small>
-                  <button type="button" @click="viewReminder(item)">查看</button>
+                  <button type="button" @click="viewReminder(item)">
+                    查看
+                  </button>
                   <span v-if="item.readAt">已读</span>
                   <button
                     v-else
@@ -1803,12 +1837,24 @@ async function logout(): Promise<void> {
                   </button>
                 </li>
               </ul>
-              <p v-if="dueReminders.length > visibleReminders.length">
-                另有 {{ dueReminders.length - visibleReminders.length }} 条提醒
-              </p>
+              <button
+                v-if="filteredReminders.length > 3"
+                type="button"
+                class="app-reminders__expand"
+                data-test="reminders-expand-toggle"
+                @click="remindersExpanded = !remindersExpanded"
+              >
+                {{
+                  remindersExpanded
+                    ? '收起部分提醒'
+                    : `展开查看全部（另有 ${filteredReminders.length - 3} 条）`
+                }}
+              </button>
               <div v-if="refundSource" class="app-reminders__refund">
                 <strong>登记真实申请</strong>
-                <label>申请日期 <input v-model="refundDate" type="date" /></label>
+                <label
+                  >申请日期 <input v-model="refundDate" type="date"
+                /></label>
                 <label
                   >备注 <input v-model="refundNote" maxlength="1000"
                 /></label>

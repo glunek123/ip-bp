@@ -1,4 +1,8 @@
-import { BadRequestException, ForbiddenException, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Logger,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { digestToken } from './auth-token';
 import { AuthService } from './auth.service';
@@ -722,7 +726,11 @@ describe('AuthService', () => {
         csrfDigest: digestToken('csrf-token'),
         revokedAt: null,
         expiresAt: new Date(Date.now() + 10_000),
-        user: { active: true, accountType: 'INTERNAL', authorizationRevision: 1 },
+        user: {
+          active: true,
+          accountType: 'INTERNAL',
+          authorizationRevision: 1,
+        },
       });
       database.departmentMembership.findUnique.mockResolvedValue({
         active: true,

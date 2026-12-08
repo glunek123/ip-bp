@@ -322,7 +322,12 @@ describe('MaterialController', () => {
     } as unknown as Response;
 
     await expect(
-      controller.openVersion(actor, materialId, versionId, disconnectedResponse),
+      controller.openVersion(
+        actor,
+        materialId,
+        versionId,
+        disconnectedResponse,
+      ),
     ).resolves.toBeUndefined();
     expect(destroySpy).toHaveBeenCalled();
     expect(setHeader).not.toHaveBeenCalled();

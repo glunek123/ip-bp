@@ -19,8 +19,7 @@ import {
   downloadMaterialVersion,
   listOwnerMaterials,
 } from '../../api/materials';
-import { labelLeadBusinessValue as label } from '../leads';
-import { resolveProductLink } from '../leads/product-url';
+import { labelLeadBusinessValue as label, resolveProductLink } from '../leads';
 
 const route = useRoute();
 const state = ref<'loading' | 'ready' | 'missing' | 'failed'>('loading');

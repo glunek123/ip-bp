@@ -362,9 +362,7 @@ export class CustomerSettlementService {
               a.currentVersion.settlementDate.getTime() ||
             (b.id < a.id ? -1 : b.id > a.id ? 1 : 0),
         );
-        let stats = settlementStats(
-          current.map((row) => row.currentVersion),
-        );
+        let stats = settlementStats(current.map((row) => row.currentVersion));
         if (current.length === 0 && typeof tx.$queryRaw === 'function') {
           const centerSummary = await readCustomerSettlementCenterSummary(
             tx,

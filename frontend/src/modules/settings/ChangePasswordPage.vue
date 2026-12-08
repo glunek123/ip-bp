@@ -21,11 +21,7 @@ const feedbackError = ref('');
 const feedbackSuccess = ref('');
 
 function validateInputs(): string | null {
-  if (
-    !currentPassword.value ||
-    !newPassword.value ||
-    !confirmPassword.value
-  ) {
+  if (!currentPassword.value || !newPassword.value || !confirmPassword.value) {
     return '请完整填写当前密码、新密码与确认新密码';
   }
   const length = Array.from(newPassword.value).length;
@@ -58,8 +54,7 @@ async function handleSubmit(): Promise<void> {
     currentPassword.value = '';
     newPassword.value = '';
     confirmPassword.value = '';
-    feedbackSuccess.value =
-      '密码已更新，其他设备上的登录会话已自动退出。';
+    feedbackSuccess.value = '密码已更新，其他设备上的登录会话已自动退出。';
   } catch (error) {
     feedbackError.value =
       error instanceof ApiError
@@ -77,7 +72,8 @@ async function handleSubmit(): Promise<void> {
       <h2>修改登录密码</h2>
       <p class="password-settings-desc">
         <template v-if="accountLabel">
-          当前登录账号：<strong>{{ accountLabel }}</strong>。
+          当前登录账号：<strong>{{ accountLabel }}</strong
+          >。
         </template>
         新密码长度需为 12 至 128
         位；修改成功后当前会话保持有效，其余已登录会话将自动退出。

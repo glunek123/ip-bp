@@ -1547,7 +1547,7 @@ describe('UI002 real case workspace host', () => {
     expect(wrapper.getComponent(ElDrawer).props('modelValue')).toBe(false);
     expect(wrapper.find('[data-test="case-match-form"]').exists()).toBe(false);
     await wrapper
-      .get('[data-test="edit-field-联系地址"]')
+      .get('[data-test="edit-field-户籍地址"]')
       .setValue('取消的地址');
     await wrapper.get('[data-test="case-info-cancel"]').trigger('click');
     expect(api.updateCaseDefendantContact).not.toHaveBeenCalled();
@@ -1555,7 +1555,7 @@ describe('UI002 real case workspace host', () => {
       .get('[data-section="case-info"] .case-workspace-section__edit')
       .trigger('click');
     expect(
-      wrapper.get('[data-test="edit-field-联系地址"]').element,
+      wrapper.get('[data-test="edit-field-户籍地址"]').element,
     ).toHaveProperty('value', '原地址');
     const fresh = structuredClone(item);
     fresh.defendants[0]!.phone = '200';
@@ -2447,6 +2447,7 @@ describe('UI002 real case workspace host', () => {
     ).toEqual([
       ['LEAD', 'lead-1'],
       ['NOTARY_MATTER', 'matter-1'],
+      ['CASE', 'case-1'],
     ]);
     const next = {
       ...baseItem,
@@ -2481,8 +2482,8 @@ describe('UI002 real case workspace host', () => {
     expect(wrapper.get('.case-workspace-title').text()).toBe('CA-2');
     expect(wrapper.text()).not.toContain('旧案开箱照片.png');
     expect(
-      api.listOwnerMaterials.mock.calls.slice(2).map((call) => call[1]),
-    ).toEqual(['lead-2', 'matter-2']);
+      api.listOwnerMaterials.mock.calls.slice(3).map((call) => call[1]),
+    ).toEqual(['lead-2', 'matter-2', 'case-2']);
   });
   it('reloads filing courts after an interrupted read and authorized SPA return', async () => {
     const item = structuredClone(baseItem);

@@ -55,7 +55,11 @@ describe('GlobalSearchDialog', () => {
           displaySummary: {
             customerName: '百事通',
             rightsHolderName: '百事通',
-            source: { platform: 'TAOBAO', shopName: '开心购', shopExternalId: null },
+            source: {
+              platform: 'TAOBAO',
+              shopName: '开心购',
+              shopExternalId: null,
+            },
             defendants: [{ id: 'd1', name: '张三' }],
             lawyers: [],
             court: null,

@@ -381,6 +381,18 @@
 .app-reminders__panel button {
   cursor: pointer;
 }
+.app-reminders__expand {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 6px 8px;
+  border: 1px dashed #d0d7de;
+  border-radius: 6px;
+  background: #f8fafc;
+  color: #165dff;
+  font-size: 12px;
+  text-align: center;
+}
 .app-reminders__refund {
   display: grid;
   gap: 8px;

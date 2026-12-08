@@ -54,9 +54,7 @@ let debounceTimer: ReturnType<typeof globalThis.setTimeout> | undefined;
 let activeController: globalThis.AbortController | undefined;
 let searchGeneration = 0;
 
-const flatItems = computed(() =>
-  groups.value.flatMap((group) => group.items),
-);
+const flatItems = computed(() => groups.value.flatMap((group) => group.items));
 
 const flatIndexByKey = computed(() => {
   const indexMap = new Map<string, number>();
@@ -119,10 +117,7 @@ function mapCaseItem(item: CaseSummary): SearchResultItem {
 function mapNotaryItem(item: NotaryMatterListItem): SearchResultItem {
   return {
     key: `notary:${item.id}`,
-    title: joinParts([
-      item.businessNo,
-      item.certificateSummary?.certificateNo,
-    ]),
+    title: joinParts([item.businessNo, item.certificateSummary?.certificateNo]),
     subtitle: joinParts([
       item.sourceSummary.customer.name,
       item.sourceSummary.shopName,
@@ -159,7 +154,11 @@ function mapCustomerItem(item: CustomerSummary): SearchResultItem {
 async function fetchCasesWithScopeFallback(
   q: string,
   signal: globalThis.AbortSignal,
-): Promise<{ view: 'mine' | 'department'; items: CaseSummary[]; total: number }> {
+): Promise<{
+  view: 'mine' | 'department';
+  items: CaseSummary[];
+  total: number;
+}> {
   try {
     const result = await listCases(1, 5, {
       q,
@@ -429,11 +428,11 @@ function handleKeydown(event: globalThis.KeyboardEvent): void {
                 <button
                   type="button"
                   class="global-search-item"
-                  :class="{ active: flatIndexByKey.get(item.key) === activeIndex }"
+                  :class="{
+                    active: flatIndexByKey.get(item.key) === activeIndex,
+                  }"
                   data-test="global-search-item"
-                  @mouseenter="
-                    activeIndex = flatIndexByKey.get(item.key) ?? 0
-                  "
+                  @mouseenter="activeIndex = flatIndexByKey.get(item.key) ?? 0"
                   @click="navigateTo(item.to)"
                 >
                   <span class="global-search-item__main">

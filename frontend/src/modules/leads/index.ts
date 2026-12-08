@@ -23,3 +23,4 @@ export {
 } from './legacy-enums';
 export { default as RoutineBusinessEditor } from './RoutineBusinessEditor.vue';
 export { default as LeadProductsEditor } from './LeadProductsEditor.vue';
+export { resolveProductLink } from './product-url';

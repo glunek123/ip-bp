@@ -32,7 +32,8 @@ export const router = createRouter({
     },
     {
       path: '/settlements',
-      component: () => import('../modules/settlements/SettlementCenterPage.vue'),
+      component: () =>
+        import('../modules/settlements/SettlementCenterPage.vue'),
       meta: {
         audience: 'INTERNAL',
         section: '结算中心',
@@ -274,8 +275,7 @@ export const router = createRouter({
     },
     {
       path: '/settings/deletion-audit-logs',
-      component: () =>
-        import('../modules/settings/DeletionAuditLogsPage.vue'),
+      component: () => import('../modules/settings/DeletionAuditLogsPage.vue'),
       meta: {
         audience: 'INTERNAL',
         section: '设置',

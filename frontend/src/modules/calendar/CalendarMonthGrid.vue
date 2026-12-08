@@ -302,14 +302,17 @@ function openEvent(event: CalendarEvent): void {
         </table>
       </div>
       <ul class="calendar-legend" aria-label="事件类型图例">
-        <template v-for="(typeLabel, type) in CALENDAR_EVENT_LABELS" :key="type">
-          <li
-            v-if="!(type === 'other' && unconnectedTypes.includes(type))"
-          >
+        <template
+          v-for="(typeLabel, type) in CALENDAR_EVENT_LABELS"
+          :key="type"
+        >
+          <li v-if="!(type === 'other' && unconnectedTypes.includes(type))">
             <i :class="`calendar-dot-${type}`" aria-hidden="true"></i
             >{{ typeLabel
             }}<span v-if="unconnectedTypes.includes(type)"> · 未接入</span
-            ><span v-else-if="forbiddenTypes.includes(type)"> · 无查看权限</span>
+            ><span v-else-if="forbiddenTypes.includes(type)">
+              · 无查看权限</span
+            >
           </li>
         </template>
       </ul>

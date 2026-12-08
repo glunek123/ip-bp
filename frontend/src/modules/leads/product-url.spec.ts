@@ -23,9 +23,9 @@ describe('product-url', () => {
       label: 'https://v.douyin.com/pHdTCR3w0aw/',
       copyText: 'https://v.douyin.com/pHdTCR3w0aw/',
     });
-    expect(
-      safeProductUrl('打开查看：https://v.douyin.com/iP8pTvpt/）。'),
-    ).toBe('https://v.douyin.com/iP8pTvpt/');
+    expect(safeProductUrl('打开查看：https://v.douyin.com/iP8pTvpt/）。')).toBe(
+      'https://v.douyin.com/iP8pTvpt/',
+    );
   });
 
   it('treats non-empty share tokens without urls as plain copyable text', () => {
