@@ -667,6 +667,9 @@ describe('AppShell', () => {
     expect(wrapper.find('[data-test="calendar-nav"]').exists()).toBe(false);
     expect(api.getCalendarSummary).not.toHaveBeenCalled();
     expect(wrapper.find('[data-test="settings-expand"]').exists()).toBe(false);
+    expect(
+      wrapper.get('[data-test="change-password-nav"]').attributes('href'),
+    ).toBe('/settings/password');
     expect(wrapper.text()).toContain('南方公证处');
   });
 
@@ -711,6 +714,9 @@ describe('AppShell', () => {
     expect(wrapper.find('[data-test="lead-nav"]').exists()).toBe(false);
     expect(wrapper.find('[data-test="customer-nav"]').exists()).toBe(false);
     expect(wrapper.find('[data-test="settings-expand"]').exists()).toBe(false);
+    expect(
+      wrapper.get('[data-test="change-password-nav"]').attributes('href'),
+    ).toBe('/settings/password');
     expect(api.listLawyerCases).toHaveBeenCalled();
     expect(
       wrapper.get('[data-test="lawyer-execution-preparation-nav"]').text(),
@@ -734,6 +740,9 @@ describe('AppShell', () => {
     await wrapper.get('[data-test="settings-expand"]').trigger('click');
     expect(wrapper.get('[data-test="people-access-nav"]')).toBeDefined();
     expect(wrapper.get('[data-test="notary-offices-nav"]')).toBeDefined();
+    expect(
+      wrapper.get('[data-test="change-password-nav"]').attributes('href'),
+    ).toBe('/settings/password');
     expect(wrapper.get('[data-test="page-content"]').text()).toBe('页面内容');
     expect(wrapper.get('[data-test="customer-nav"]').text()).toContain(
       '客户管理',
@@ -833,6 +842,15 @@ describe('AppShell', () => {
         .get('[data-test="client-case-nav"]')
         .attributes('href'),
     ).toBe('/client/cases');
+    await clientShell.wrapper.get('[data-test="settings-expand"]').trigger('click');
+    expect(
+      clientShell.wrapper
+        .get('[data-test="change-password-nav"]')
+        .attributes('href'),
+    ).toBe('/settings/password');
+    expect(
+      clientShell.wrapper.find('[data-test="people-access-nav"]').exists(),
+    ).toBe(false);
   });
 
   it('offers one case stage directory under the selected personal or department view', async () => {

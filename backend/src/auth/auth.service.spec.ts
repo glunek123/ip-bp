@@ -1,5 +1,6 @@
-import { Logger } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { digestToken } from './auth-token';
 import { AuthService } from './auth.service';
 import { hashPassword } from './password';
 
@@ -15,12 +16,13 @@ function createDatabase() {
       deleteMany: jest.fn(),
       findFirst: jest.fn().mockResolvedValue(null),
     },
-    localCredential: { findUnique: jest.fn() },
+    localCredential: { findUnique: jest.fn(), update: jest.fn() },
     $queryRaw: jest.fn(),
     $executeRaw: jest.fn(),
-    authSession: { create: jest.fn() },
+    authSession: { create: jest.fn(), updateMany: jest.fn() },
   };
   return {
+    localCredential: { findUnique: jest.fn() },
     authSession: {
       findUnique: jest.fn(),
       findUniqueOrThrow: jest.fn(),
@@ -706,5 +708,129 @@ describe('AuthService', () => {
       },
     });
     expect(database.departmentMembership.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('changes own password, revokes other active sessions, and logs the event', async () => {
+    const logSpy = jest.spyOn(Logger.prototype, 'log').mockImplementation();
+    try {
+      const database = createDatabase();
+      const sessionId = '30000000-0000-4000-8000-000000000001';
+      database.authSession.findUnique.mockResolvedValue({
+        id: sessionId,
+        userId,
+        departmentId: department.id,
+        csrfDigest: digestToken('csrf-token'),
+        revokedAt: null,
+        expiresAt: new Date(Date.now() + 10_000),
+        user: { active: true, accountType: 'INTERNAL', authorizationRevision: 1 },
+      });
+      database.departmentMembership.findUnique.mockResolvedValue({
+        active: true,
+      });
+      const currentHash = await hashPassword('correct horse battery staple');
+      database.localCredential.findUnique.mockResolvedValue({
+        passwordHash: currentHash,
+      });
+      const auth = new AuthService(
+        database as never,
+        { getOrThrow: () => 'a'.repeat(64) } as unknown as ConfigService,
+      );
+
+      await auth.changeOwnPassword('token', 'csrf-token', {
+        currentPassword: 'correct horse battery staple',
+        newPassword: 'new strong battery staple 2026',
+      });
+
+      expect(database.transaction.localCredential.update).toHaveBeenCalledWith({
+        where: { userId },
+        data: {
+          passwordHash: expect.stringMatching(/^scrypt\$v2\$/),
+          passwordChangedAt: expect.any(Date),
+        },
+      });
+      expect(database.transaction.authSession.updateMany).toHaveBeenCalledWith({
+        where: {
+          userId,
+          revokedAt: null,
+          id: { not: sessionId },
+        },
+        data: { revokedAt: expect.any(Date) },
+      });
+      expect(logSpy).toHaveBeenCalledWith({ event: 'auth_password_changed' });
+    } finally {
+      logSpy.mockRestore();
+    }
+  });
+
+  it('rejects wrong current password with 400 CURRENT_PASSWORD_INVALID', async () => {
+    const database = createDatabase();
+    database.authSession.findUnique.mockResolvedValue({
+      id: '30000000-0000-4000-8000-000000000001',
+      userId,
+      departmentId: department.id,
+      csrfDigest: digestToken('csrf-token'),
+      revokedAt: null,
+      expiresAt: new Date(Date.now() + 10_000),
+      user: { active: true, accountType: 'INTERNAL', authorizationRevision: 1 },
+    });
+    database.departmentMembership.findUnique.mockResolvedValue({
+      active: true,
+    });
+    database.localCredential.findUnique.mockResolvedValue({
+      passwordHash: await hashPassword('correct horse battery staple'),
+    });
+    const auth = new AuthService(
+      database as never,
+      { getOrThrow: () => 'a'.repeat(64) } as unknown as ConfigService,
+    );
+
+    await expect(
+      auth.changeOwnPassword('token', 'csrf-token', {
+        currentPassword: 'wrong current password 123',
+        newPassword: 'new strong battery staple 2026',
+      }),
+    ).rejects.toThrow(BadRequestException);
+    expect(database.transaction.localCredential.update).not.toHaveBeenCalled();
+  });
+
+  it('rejects unchanged or too-short new passwords and invalid csrf on password change', async () => {
+    const database = createDatabase();
+    database.authSession.findUnique.mockResolvedValue({
+      id: '30000000-0000-4000-8000-000000000001',
+      userId,
+      departmentId: department.id,
+      csrfDigest: digestToken('csrf-token'),
+      revokedAt: null,
+      expiresAt: new Date(Date.now() + 10_000),
+      user: { active: true, accountType: 'INTERNAL', authorizationRevision: 1 },
+    });
+    database.departmentMembership.findUnique.mockResolvedValue({
+      active: true,
+    });
+    const auth = new AuthService(
+      database as never,
+      { getOrThrow: () => 'a'.repeat(64) } as unknown as ConfigService,
+    );
+
+    await expect(
+      auth.changeOwnPassword('token', 'bad-csrf', {
+        currentPassword: 'correct horse battery staple',
+        newPassword: 'new strong battery staple 2026',
+      }),
+    ).rejects.toThrow(ForbiddenException);
+
+    await expect(
+      auth.changeOwnPassword('token', 'csrf-token', {
+        currentPassword: 'correct horse battery staple',
+        newPassword: 'short',
+      }),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(
+      auth.changeOwnPassword('token', 'csrf-token', {
+        currentPassword: 'correct horse battery staple',
+        newPassword: 'correct horse battery staple',
+      }),
+    ).rejects.toThrow(BadRequestException);
   });
 });

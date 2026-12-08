@@ -12,6 +12,7 @@ describe('AuthController', () => {
     login: jest.fn(),
     restoreSession: jest.fn(),
     logout: jest.fn(),
+    changeOwnPassword: jest.fn(),
   };
 
   beforeAll(async () => {
@@ -103,5 +104,38 @@ describe('AuthController', () => {
       .set('X-Forwarded-Proto', 'https')
       .send({ username: 'admin', password: 'correct horse battery staple' })
       .expect(403);
+  });
+
+  it('rejects cross-site password change and delegates same-origin request', async () => {
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/password')
+      .set('Sec-Fetch-Site', 'cross-site')
+      .send({
+        currentPassword: 'correct horse battery staple',
+        newPassword: 'new strong battery staple 2026',
+      })
+      .expect(403)
+      .expect(({ body }) => expect(body.code).toBe('ORIGIN_FORBIDDEN'));
+    expect(auth.changeOwnPassword).not.toHaveBeenCalled();
+
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/password')
+      .set('Origin', 'http://127.0.0.1')
+      .set('Host', '127.0.0.1')
+      .set('Cookie', 'dev_cor_session=opaque-token')
+      .set('X-CSRF-Token', 'csrf-token')
+      .send({
+        currentPassword: 'correct horse battery staple',
+        newPassword: 'new strong battery staple 2026',
+      })
+      .expect(204);
+    expect(auth.changeOwnPassword).toHaveBeenCalledWith(
+      'opaque-token',
+      'csrf-token',
+      {
+        currentPassword: 'correct horse battery staple',
+        newPassword: 'new strong battery staple 2026',
+      },
+    );
   });
 });

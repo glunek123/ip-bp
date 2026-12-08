@@ -108,3 +108,13 @@ export async function logout(): Promise<void> {
   setCsrfToken(null);
   setSessionIdentity(null);
 }
+
+export async function changeOwnPassword(
+  currentPassword: string,
+  newPassword: string,
+): Promise<void> {
+  await requestJson('/auth/password', {
+    method: 'POST',
+    body: { currentPassword, newPassword },
+  });
+}

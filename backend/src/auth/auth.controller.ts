@@ -12,7 +12,7 @@ import {
 import { ApiOkResponse } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { AuthService } from './auth.service';
-import { LoginDto } from './auth.dto';
+import { ChangeOwnPasswordDto, LoginDto } from './auth.dto';
 import { AuthSessionResponseDto } from './auth-response.dto';
 import {
   clearSessionCookie,
@@ -77,6 +77,18 @@ export class AuthController {
         clearCsrfCookie(secure),
       ]);
     }
+  }
+
+  @Post('password')
+  @HttpCode(204)
+  async changeOwnPassword(
+    @Body() input: ChangeOwnPasswordDto,
+    @Req() request: Request,
+  ): Promise<void> {
+    this.assertSameOrigin(request);
+    const token = readCookie(request.headers.cookie, SESSION_COOKIE_NAME);
+    const csrfToken = request.header('X-CSRF-Token');
+    await this.auth.changeOwnPassword(token ?? undefined, csrfToken, input);
   }
 
   private assertSameOrigin(request: Request): void {

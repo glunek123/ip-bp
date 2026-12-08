@@ -77,7 +77,7 @@ echo "== 8. prune =="
 # 仅在服务健康时清理；保留最近 KEEP_RELEASES 个发布与 KEEP_BACKUPS 份备份，
 # 永不删除 current 指向的目录。
 if [ "$HEALTH" = "200" ]; then
-  sudo -n bash -s -- "$APP_ROOT" "$KEEP_RELEASES" "$KEEP_BACKUPS" <<'PRUNE_EOF'
+  sudo -n bash -c '
 set -euo pipefail
 app_root="$1"
 keep="$2"
@@ -94,7 +94,7 @@ if cd /var/backups/ip-bp-uat 2>/dev/null; then
     rm -rf "$b" && echo "pruned backup $b"
   done
 fi
-PRUNE_EOF
+' _ "$APP_ROOT" "$KEEP_RELEASES" "$KEEP_BACKUPS"
 else
   echo "skip prune (health=$HEALTH)"
 fi

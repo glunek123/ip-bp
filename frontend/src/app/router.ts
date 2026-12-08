@@ -1,54 +1,24 @@
 import { createRouter, createWebHistory } from 'vue-router';
-import HealthPage from './HealthPage.vue';
-import CustomerListPage from '../modules/customers/CustomerListPage.vue';
-import CustomerNewPage from '../modules/customers/CustomerNewPage.vue';
-import CustomerDetailPage from '../modules/customers/CustomerDetailPage.vue';
-import CustomerDeletedDraftsPage from '../modules/customers/CustomerDeletedDraftsPage.vue';
-import CustomerEditPage from '../modules/customers/CustomerEditPage.vue';
-import RightsHolderDetailPage from '../modules/customers/RightsHolderDetailPage.vue';
-import LeadListPage from '../modules/leads/LeadListPage.vue';
-import LeadNewPage from '../modules/leads/LeadNewPage.vue';
-import LeadDetailPage from '../modules/leads/LeadDetailPage.vue';
-import LeadEditPage from '../modules/leads/LeadEditPage.vue';
-import NotaryMatterDetailPage from '../modules/leads/NotaryMatterDetailPage.vue';
-import NotaryMatterListPage from '../modules/leads/NotaryMatterListPage.vue';
-import NotaryOfficesPage from '../modules/leads/NotaryOfficesPage.vue';
-import LoginPage from '../modules/auth/LoginPage.vue';
-import PeopleAccessPage from '../modules/organization/PeopleAccessPage.vue';
-import ClientLeadListPage from '../modules/client/ClientLeadListPage.vue';
-import ClientLeadDetailPage from '../modules/client/ClientLeadDetailPage.vue';
-import ClientNotaryListPage from '../modules/client/ClientNotaryListPage.vue';
-import ClientNotaryDetailPage from '../modules/client/ClientNotaryDetailPage.vue';
-import ClientCaseListPage from '../modules/client/ClientCaseListPage.vue';
-import ClientCaseDetailPage from '../modules/client/ClientCaseDetailPage.vue';
-import NotaryPortalListPage from '../modules/notary/NotaryPortalListPage.vue';
-import NotaryPortalDetailPage from '../modules/notary/NotaryPortalDetailPage.vue';
-import CaseListPage from '../modules/cases/CaseListPage.vue';
-import CaseHandlingGroupsPage from '../modules/cases/CaseHandlingGroupsPage.vue';
-import CaseDetailPage from '../modules/cases/CaseDetailPage.vue';
-import CaseExternalEntryPage from '../modules/cases/CaseExternalEntryPage.vue';
-import LawyerAccountsPage from '../modules/organization/LawyerAccountsPage.vue';
-import LawyerLibraryPage from '../modules/organization/LawyerLibraryPage.vue';
-import DeletionAuditLogsPage from '../modules/settings/DeletionAuditLogsPage.vue';
-import AiSettingsPage from '../modules/settings/AiSettingsPage.vue';
-import LawyerCaseListPage from '../modules/cases/LawyerCaseListPage.vue';
-import LawyerCaseDetailPage from '../modules/cases/LawyerCaseDetailPage.vue';
-import CalendarPage from '../modules/calendar/CalendarPage.vue';
-import SettlementCenterPage from '../modules/settlements/SettlementCenterPage.vue';
-import EvidencePage from '../modules/evidence/EvidencePage.vue';
-import ReportsPage from '../modules/reports/ReportsPage.vue';
 import { useAuthStore } from '../stores/auth';
 import { pinia } from './pinia';
 
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/login', component: LoginPage, meta: { public: true } },
-    { path: '/health', component: HealthPage, meta: { public: true } },
+    {
+      path: '/login',
+      component: () => import('../modules/auth/LoginPage.vue'),
+      meta: { public: true },
+    },
+    {
+      path: '/health',
+      component: () => import('./HealthPage.vue'),
+      meta: { public: true },
+    },
     { path: '/', redirect: '/customers' },
     {
       path: '/reports',
-      component: ReportsPage,
+      component: () => import('../modules/reports/ReportsPage.vue'),
       meta: {
         audience: 'INTERNAL',
         section: '数据报表',
@@ -57,12 +27,12 @@ export const router = createRouter({
     },
     {
       path: '/evidence',
-      component: EvidencePage,
+      component: () => import('../modules/evidence/EvidencePage.vue'),
       meta: { audience: 'INTERNAL', section: '证物', breadcrumbs: ['证物'] },
     },
     {
       path: '/settlements',
-      component: SettlementCenterPage,
+      component: () => import('../modules/settlements/SettlementCenterPage.vue'),
       meta: {
         audience: 'INTERNAL',
         section: '结算中心',
@@ -71,27 +41,27 @@ export const router = createRouter({
     },
     {
       path: '/calendar',
-      component: CalendarPage,
+      component: () => import('../modules/calendar/CalendarPage.vue'),
       meta: { audience: 'INTERNAL', section: '日历', breadcrumbs: ['日历'] },
     },
     {
       path: '/lawyer/calendar',
-      component: CalendarPage,
+      component: () => import('../modules/calendar/CalendarPage.vue'),
       meta: { audience: 'LAWYER', section: '日历', breadcrumbs: ['日历'] },
     },
     {
       path: '/client/calendar',
-      component: CalendarPage,
+      component: () => import('../modules/calendar/CalendarPage.vue'),
       meta: { audience: 'CLIENT', section: '日历', breadcrumbs: ['日历'] },
     },
     {
       path: '/lawyer/cases',
-      component: LawyerCaseListPage,
+      component: () => import('../modules/cases/LawyerCaseListPage.vue'),
       meta: { audience: 'LAWYER', section: '案件', breadcrumbs: ['案件'] },
     },
     {
       path: '/lawyer/cases/:id',
-      component: LawyerCaseDetailPage,
+      component: () => import('../modules/cases/LawyerCaseDetailPage.vue'),
       meta: {
         audience: 'LAWYER',
         section: '案件',
@@ -100,12 +70,12 @@ export const router = createRouter({
     },
     {
       path: '/client/cases',
-      component: ClientCaseListPage,
+      component: () => import('../modules/client/ClientCaseListPage.vue'),
       meta: { audience: 'CLIENT', section: '案件', breadcrumbs: ['案件'] },
     },
     {
       path: '/client/cases/:id',
-      component: ClientCaseDetailPage,
+      component: () => import('../modules/client/ClientCaseDetailPage.vue'),
       meta: {
         audience: 'CLIENT',
         section: '案件',
@@ -114,7 +84,7 @@ export const router = createRouter({
     },
     {
       path: '/notary-portal/matters',
-      component: NotaryPortalListPage,
+      component: () => import('../modules/notary/NotaryPortalListPage.vue'),
       meta: {
         audience: 'NOTARY',
         section: '公证事项',
@@ -123,7 +93,7 @@ export const router = createRouter({
     },
     {
       path: '/notary-portal/matters/:id',
-      component: NotaryPortalDetailPage,
+      component: () => import('../modules/notary/NotaryPortalDetailPage.vue'),
       meta: {
         audience: 'NOTARY',
         section: '公证事项',
@@ -132,7 +102,7 @@ export const router = createRouter({
     },
     {
       path: '/cases/external-entry',
-      component: CaseExternalEntryPage,
+      component: () => import('../modules/cases/CaseExternalEntryPage.vue'),
       meta: {
         audience: 'INTERNAL',
         section: '案件',
@@ -141,12 +111,12 @@ export const router = createRouter({
     },
     {
       path: '/cases',
-      component: CaseListPage,
+      component: () => import('../modules/cases/CaseListPage.vue'),
       meta: { audience: 'INTERNAL', section: '案件', breadcrumbs: ['案件'] },
     },
     {
       path: '/case-handling-groups/:id?',
-      component: CaseHandlingGroupsPage,
+      component: () => import('../modules/cases/CaseHandlingGroupsPage.vue'),
       meta: {
         audience: 'INTERNAL',
         section: '案件',
@@ -155,7 +125,7 @@ export const router = createRouter({
     },
     {
       path: '/cases/:id',
-      component: CaseDetailPage,
+      component: () => import('../modules/cases/CaseDetailPage.vue'),
       props: true,
       meta: {
         audience: 'INTERNAL',
@@ -166,12 +136,12 @@ export const router = createRouter({
     },
     {
       path: '/customers',
-      component: CustomerListPage,
+      component: () => import('../modules/customers/CustomerListPage.vue'),
       meta: { audience: 'INTERNAL', section: '客户', breadcrumbs: ['客户'] },
     },
     {
       path: '/customers/new',
-      component: CustomerNewPage,
+      component: () => import('../modules/customers/CustomerNewPage.vue'),
       meta: {
         audience: 'INTERNAL',
         section: '客户',
@@ -180,7 +150,8 @@ export const router = createRouter({
     },
     {
       path: '/customers/deleted-drafts',
-      component: CustomerDeletedDraftsPage,
+      component: () =>
+        import('../modules/customers/CustomerDeletedDraftsPage.vue'),
       meta: {
         audience: 'INTERNAL',
         section: '客户',
@@ -189,7 +160,7 @@ export const router = createRouter({
     },
     {
       path: '/customers/:id/edit',
-      component: CustomerEditPage,
+      component: () => import('../modules/customers/CustomerEditPage.vue'),
       meta: {
         audience: 'INTERNAL',
         section: '客户',
@@ -198,7 +169,8 @@ export const router = createRouter({
     },
     {
       path: '/customers/:customerId/rights-holders/:rightsHolderId',
-      component: RightsHolderDetailPage,
+      component: () =>
+        import('../modules/customers/RightsHolderDetailPage.vue'),
       meta: {
         audience: 'INTERNAL',
         section: '客户',
@@ -207,7 +179,7 @@ export const router = createRouter({
     },
     {
       path: '/customers/:id',
-      component: CustomerDetailPage,
+      component: () => import('../modules/customers/CustomerDetailPage.vue'),
       meta: {
         audience: 'INTERNAL',
         section: '客户',
@@ -216,12 +188,12 @@ export const router = createRouter({
     },
     {
       path: '/leads',
-      component: LeadListPage,
+      component: () => import('../modules/leads/LeadListPage.vue'),
       meta: { audience: 'INTERNAL', section: '线索', breadcrumbs: ['线索'] },
     },
     {
       path: '/leads/new',
-      component: LeadNewPage,
+      component: () => import('../modules/leads/LeadNewPage.vue'),
       meta: {
         audience: 'INTERNAL',
         section: '线索',
@@ -230,7 +202,7 @@ export const router = createRouter({
     },
     {
       path: '/leads/:id/edit',
-      component: LeadEditPage,
+      component: () => import('../modules/leads/LeadEditPage.vue'),
       meta: {
         audience: 'INTERNAL',
         section: '线索',
@@ -239,7 +211,7 @@ export const router = createRouter({
     },
     {
       path: '/leads/:id',
-      component: LeadDetailPage,
+      component: () => import('../modules/leads/LeadDetailPage.vue'),
       meta: {
         audience: 'INTERNAL',
         section: '线索',
@@ -248,7 +220,7 @@ export const router = createRouter({
     },
     {
       path: '/notary-matters',
-      component: NotaryMatterListPage,
+      component: () => import('../modules/leads/NotaryMatterListPage.vue'),
       meta: {
         audience: 'INTERNAL',
         section: '公证阶段',
@@ -257,7 +229,7 @@ export const router = createRouter({
     },
     {
       path: '/notary-matters/:id',
-      component: NotaryMatterDetailPage,
+      component: () => import('../modules/leads/NotaryMatterDetailPage.vue'),
       meta: {
         audience: 'INTERNAL',
         section: '公证阶段',
@@ -266,7 +238,7 @@ export const router = createRouter({
     },
     {
       path: '/notary-offices',
-      component: NotaryOfficesPage,
+      component: () => import('../modules/leads/NotaryOfficesPage.vue'),
       meta: {
         audience: 'INTERNAL',
         section: '设置',
@@ -275,7 +247,7 @@ export const router = createRouter({
     },
     {
       path: '/settings/people-access',
-      component: PeopleAccessPage,
+      component: () => import('../modules/organization/PeopleAccessPage.vue'),
       meta: {
         audience: 'INTERNAL',
         section: '设置',
@@ -284,7 +256,7 @@ export const router = createRouter({
     },
     {
       path: '/settings/lawyer-profiles',
-      component: LawyerLibraryPage,
+      component: () => import('../modules/organization/LawyerLibraryPage.vue'),
       meta: {
         audience: 'INTERNAL',
         section: '设置',
@@ -293,7 +265,7 @@ export const router = createRouter({
     },
     {
       path: '/settings/lawyer-accounts',
-      component: LawyerAccountsPage,
+      component: () => import('../modules/organization/LawyerAccountsPage.vue'),
       meta: {
         audience: 'INTERNAL',
         section: '设置',
@@ -302,7 +274,8 @@ export const router = createRouter({
     },
     {
       path: '/settings/deletion-audit-logs',
-      component: DeletionAuditLogsPage,
+      component: () =>
+        import('../modules/settings/DeletionAuditLogsPage.vue'),
       meta: {
         audience: 'INTERNAL',
         section: '设置',
@@ -311,7 +284,7 @@ export const router = createRouter({
     },
     {
       path: '/settings/ai-model',
-      component: AiSettingsPage,
+      component: () => import('../modules/settings/AiSettingsPage.vue'),
       meta: {
         audience: 'INTERNAL',
         section: '设置',
@@ -319,8 +292,17 @@ export const router = createRouter({
       },
     },
     {
+      path: '/settings/password',
+      name: 'settings-password',
+      component: () => import('../modules/settings/ChangePasswordPage.vue'),
+      meta: {
+        section: '设置',
+        breadcrumbs: ['设置', '修改密码'],
+      },
+    },
+    {
       path: '/client/leads',
-      component: ClientLeadListPage,
+      component: () => import('../modules/client/ClientLeadListPage.vue'),
       meta: {
         audience: 'CLIENT',
         section: '待审核线索',
@@ -329,7 +311,7 @@ export const router = createRouter({
     },
     {
       path: '/client/leads/:id',
-      component: ClientLeadDetailPage,
+      component: () => import('../modules/client/ClientLeadDetailPage.vue'),
       meta: {
         audience: 'CLIENT',
         section: '待审核线索',
@@ -338,7 +320,7 @@ export const router = createRouter({
     },
     {
       path: '/client/notary-matters',
-      component: ClientNotaryListPage,
+      component: () => import('../modules/client/ClientNotaryListPage.vue'),
       meta: {
         audience: 'CLIENT',
         section: '公证审核',
@@ -347,7 +329,7 @@ export const router = createRouter({
     },
     {
       path: '/client/notary-matters/:id',
-      component: ClientNotaryDetailPage,
+      component: () => import('../modules/client/ClientNotaryDetailPage.vue'),
       meta: {
         audience: 'CLIENT',
         section: '公证审核',

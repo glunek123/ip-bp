@@ -1042,6 +1042,16 @@ async function logout(): Promise<void> {
         >
           <span>公证事项</span>
         </RouterLink>
+        <p class="app-nav__label app-nav__label--spaced">系统</p>
+        <RouterLink
+          class="app-nav__item"
+          :class="{ active: route.path === '/settings/password' }"
+          data-test="change-password-nav"
+          to="/settings/password"
+          @click="closeDrawer"
+        >
+          <span>修改密码</span>
+        </RouterLink>
       </nav>
       <nav v-else-if="isLawyer" class="app-nav" aria-label="律师导航">
         <p class="app-nav__label">律师工作台</p>
@@ -1125,6 +1135,16 @@ async function logout(): Promise<void> {
             >{{ calendarCount }}</span
           ></RouterLink
         >
+        <p class="app-nav__label app-nav__label--spaced">系统</p>
+        <RouterLink
+          class="app-nav__item"
+          :class="{ active: route.path === '/settings/password' }"
+          data-test="change-password-nav"
+          to="/settings/password"
+          @click="closeDrawer"
+        >
+          <span>修改密码</span>
+        </RouterLink>
       </nav>
       <nav v-else class="app-nav" aria-label="主要导航">
         <p class="app-nav__label">工作台</p>
@@ -1535,94 +1555,90 @@ async function logout(): Promise<void> {
           <span>客户管理</span>
         </RouterLink>
 
-        <template
-          v-if="
-            !isClient &&
-            (canViewPeople ||
-              canViewNotaryOffices ||
-              canManageLawyerAccounts ||
-              canViewLawyerLibrary ||
-              canViewDeletionLogs ||
-              canManageAiSettings)
+        <p class="app-nav__label app-nav__label--spaced">系统</p>
+        <button
+          class="app-nav__item app-nav__settings"
+          type="button"
+          data-test="settings-expand"
+          :class="{ active: isSettingsRoute }"
+          :aria-expanded="expandedGroup === 'settings'"
+          @click="
+            expandedGroup = expandedGroup === 'settings' ? null : 'settings'
           "
         >
-          <p class="app-nav__label app-nav__label--spaced">系统</p>
-          <button
-            class="app-nav__item app-nav__settings"
-            type="button"
-            data-test="settings-expand"
-            :class="{ active: isSettingsRoute }"
-            :aria-expanded="expandedGroup === 'settings'"
-            @click="
-              expandedGroup = expandedGroup === 'settings' ? null : 'settings'
-            "
+          <span>设置</span>
+          <span class="app-nav__chevron" aria-hidden="true">{{
+            expandedGroup === 'settings' ? '⌄' : '›'
+          }}</span>
+        </button>
+        <div v-if="expandedGroup === 'settings'" class="app-subnav">
+          <RouterLink
+            v-if="!isClient && canViewNotaryOffices"
+            class="app-subnav__item"
+            :class="{ active: route.path === '/notary-offices' }"
+            data-test="notary-offices-nav"
+            to="/notary-offices"
+            @click="closeDrawer"
           >
-            <span>设置</span>
-            <span class="app-nav__chevron" aria-hidden="true">{{
-              expandedGroup === 'settings' ? '⌄' : '›'
-            }}</span>
-          </button>
-          <div v-if="expandedGroup === 'settings'" class="app-subnav">
-            <RouterLink
-              v-if="canViewNotaryOffices"
-              class="app-subnav__item"
-              :class="{ active: route.path === '/notary-offices' }"
-              data-test="notary-offices-nav"
-              to="/notary-offices"
-              @click="closeDrawer"
-            >
-              <span>公证处</span>
-            </RouterLink>
-            <RouterLink
-              v-if="canViewPeople"
-              class="app-subnav__item"
-              :class="{ active: route.path === '/settings/people-access' }"
-              data-test="people-access-nav"
-              to="/settings/people-access"
-              @click="closeDrawer"
-            >
-              <span>人员与权限</span>
-            </RouterLink>
-            <RouterLink
-              v-if="canViewLawyerLibrary"
-              class="app-subnav__item"
-              :class="{ active: route.path === '/settings/lawyer-profiles' }"
-              data-test="lawyer-library-nav"
-              to="/settings/lawyer-profiles"
-              @click="closeDrawer"
-              ><span>律师库</span></RouterLink
-            >
-            <RouterLink
-              v-if="canManageLawyerAccounts"
-              class="app-subnav__item"
-              :class="{ active: route.path === '/settings/lawyer-accounts' }"
-              data-test="lawyer-accounts-nav"
-              to="/settings/lawyer-accounts"
-              @click="closeDrawer"
-              ><span>律师账号</span></RouterLink
-            >
-            <RouterLink
-              v-if="canViewDeletionLogs"
-              class="app-subnav__item"
-              :class="{
-                active: route.path === '/settings/deletion-audit-logs',
-              }"
-              data-test="deletion-audit-logs-nav"
-              to="/settings/deletion-audit-logs"
-              @click="closeDrawer"
-              ><span>删除日志</span></RouterLink
-            >
-            <RouterLink
-              v-if="canManageAiSettings"
-              class="app-subnav__item"
-              :class="{ active: route.path === '/settings/ai-model' }"
-              data-test="ai-settings-nav"
-              to="/settings/ai-model"
-              @click="closeDrawer"
-              ><span>大模型配置</span></RouterLink
-            >
-          </div>
-        </template>
+            <span>公证处</span>
+          </RouterLink>
+          <RouterLink
+            v-if="!isClient && canViewPeople"
+            class="app-subnav__item"
+            :class="{ active: route.path === '/settings/people-access' }"
+            data-test="people-access-nav"
+            to="/settings/people-access"
+            @click="closeDrawer"
+          >
+            <span>人员与权限</span>
+          </RouterLink>
+          <RouterLink
+            v-if="!isClient && canViewLawyerLibrary"
+            class="app-subnav__item"
+            :class="{ active: route.path === '/settings/lawyer-profiles' }"
+            data-test="lawyer-library-nav"
+            to="/settings/lawyer-profiles"
+            @click="closeDrawer"
+            ><span>律师库</span></RouterLink
+          >
+          <RouterLink
+            v-if="!isClient && canManageLawyerAccounts"
+            class="app-subnav__item"
+            :class="{ active: route.path === '/settings/lawyer-accounts' }"
+            data-test="lawyer-accounts-nav"
+            to="/settings/lawyer-accounts"
+            @click="closeDrawer"
+            ><span>律师账号</span></RouterLink
+          >
+          <RouterLink
+            v-if="!isClient && canViewDeletionLogs"
+            class="app-subnav__item"
+            :class="{
+              active: route.path === '/settings/deletion-audit-logs',
+            }"
+            data-test="deletion-audit-logs-nav"
+            to="/settings/deletion-audit-logs"
+            @click="closeDrawer"
+            ><span>删除日志</span></RouterLink
+          >
+          <RouterLink
+            v-if="!isClient && canManageAiSettings"
+            class="app-subnav__item"
+            :class="{ active: route.path === '/settings/ai-model' }"
+            data-test="ai-settings-nav"
+            to="/settings/ai-model"
+            @click="closeDrawer"
+            ><span>大模型配置</span></RouterLink
+          >
+          <RouterLink
+            class="app-subnav__item"
+            :class="{ active: route.path === '/settings/password' }"
+            data-test="change-password-nav"
+            to="/settings/password"
+            @click="closeDrawer"
+            ><span>修改密码</span></RouterLink
+          >
+        </div>
       </nav>
 
       <footer v-if="auth.session" class="app-user">

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   HttpException,
@@ -11,8 +12,13 @@ import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { DatabaseService } from '../database/database.service';
 import type { Prisma } from '../generated/prisma/client';
 import { createOpaqueToken, digestSource, digestToken } from './auth-token';
-import { LoginDto } from './auth.dto';
-import { normalizeUsername, verifyPassword } from './password';
+import { ChangeOwnPasswordDto, LoginDto } from './auth.dto';
+import {
+  hashPassword,
+  normalizeUsername,
+  validatePassword,
+  verifyPassword,
+} from './password';
 import {
   ResolvedSession,
   SessionAuthentication,
@@ -622,6 +628,79 @@ export class AuthService {
       data: { revokedAt: new Date() },
     });
     this.logger.log({ event: 'auth_logout_succeeded' });
+  }
+
+  async changeOwnPassword(
+    token: string | undefined,
+    csrfToken: string | undefined,
+    input: ChangeOwnPasswordDto,
+  ): Promise<void> {
+    if (token === undefined) this.unauthorized();
+    const resolved = await this.resolveSession(token);
+    if (resolved === null) this.unauthorized();
+    if (
+      csrfToken === undefined ||
+      !this.verifyCsrf(resolved.authentication, csrfToken)
+    ) {
+      throw new ForbiddenException({
+        code: 'CSRF_INVALID',
+        message: '请求校验已失效，请重新登录',
+      });
+    }
+    try {
+      validatePassword(input.newPassword);
+    } catch (error) {
+      if (error instanceof Error && error.message === 'PASSWORD_INVALID') {
+        throw new BadRequestException({
+          code: 'PASSWORD_INVALID',
+          message: '密码长度必须为12至128个字符',
+        });
+      }
+      throw error;
+    }
+    if (input.newPassword === input.currentPassword) {
+      throw new BadRequestException({
+        code: 'PASSWORD_UNCHANGED',
+        message: '新密码不能与当前密码相同',
+      });
+    }
+    const credential = await this.database.localCredential.findUnique({
+      where: { userId: resolved.actor.userId },
+      select: { passwordHash: true },
+    });
+    if (credential === null) {
+      throw new BadRequestException({
+        code: 'CREDENTIAL_NOT_FOUND',
+        message: '当前账号未配置本地登录密码',
+      });
+    }
+    const matched = await verifyPassword(
+      input.currentPassword,
+      credential.passwordHash,
+    );
+    if (!matched) {
+      throw new BadRequestException({
+        code: 'CURRENT_PASSWORD_INVALID',
+        message: '当前密码不正确',
+      });
+    }
+    const passwordHash = await hashPassword(input.newPassword);
+    const changedAt = new Date();
+    await this.database.$transaction(async (transaction) => {
+      await transaction.localCredential.update({
+        where: { userId: resolved.actor.userId },
+        data: { passwordHash, passwordChangedAt: changedAt },
+      });
+      await transaction.authSession.updateMany({
+        where: {
+          userId: resolved.actor.userId,
+          revokedAt: null,
+          id: { not: resolved.authentication.sessionId },
+        },
+        data: { revokedAt: changedAt },
+      });
+    });
+    this.logger.log({ event: 'auth_password_changed' });
   }
 
   private async blockedUntil(

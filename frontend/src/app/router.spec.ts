@@ -395,4 +395,21 @@ describe('authentication routing', () => {
     await router.push('/settings/lawyer-accounts');
     expect(router.currentRoute.value.path).toBe('/lawyer/cases');
   });
+
+  it('allows any signed-in principal to open the self-service password page', async () => {
+    await router.push('/settings/password');
+    expect(router.currentRoute.value.fullPath).toBe(
+      '/login?returnTo=/settings/password',
+    );
+    for (const principalType of [
+      'INTERNAL',
+      'CLIENT',
+      'LAWYER',
+      'NOTARY',
+    ] as const) {
+      auth.session = { principalType, user: { id: `${principalType}-1` } };
+      await router.push('/settings/password');
+      expect(router.currentRoute.value.path).toBe('/settings/password');
+    }
+  });
 });
