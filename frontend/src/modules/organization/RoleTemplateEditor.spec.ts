@@ -740,4 +740,32 @@ describe('RoleTemplateEditor', () => {
     expect(titles).toContain('律师管理');
     expect(titles).not.toContain('其他权限');
   });
+
+  it('matches dot-notation permission codes in addition to underscore codes and Chinese labels', async () => {
+    const wrapper = mount(RoleTemplateEditor, {
+      props: {
+        mode: 'edit',
+        role,
+        permissionCatalog: [
+          ...permissionCatalog,
+          {
+            action: 'CASE_ROUTINE_EDIT' as never,
+            label: '编辑案件常规资料',
+            scopes: ['SELF', 'TEAM', 'DEPARTMENT'],
+          },
+        ],
+      },
+    });
+    await flushPromises();
+
+    await wrapper
+      .get('[data-test="permission-search"]')
+      .setValue('case.routine.edit');
+    expect(wrapper.find('[data-test="grant-CASE_ROUTINE_EDIT"]').exists()).toBe(
+      true,
+    );
+    expect(wrapper.find('[data-test="grant-CUSTOMER_READ"]').exists()).toBe(
+      false,
+    );
+  });
 });

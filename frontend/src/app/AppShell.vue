@@ -36,11 +36,13 @@ import {
   notifyWorkflowChanged,
   workflowChangedEvent,
 } from './workflow-events';
+import GlobalSearchDialog from './GlobalSearchDialog.vue';
 
 const auth = useAuthStore();
 const route = useRoute();
 const router = useRouter();
 const drawerOpen = ref(false);
+const searchOpen = ref(false);
 const canViewPeople = ref(false);
 const canViewNotaryOffices = ref(false);
 const canManageLawyerAccounts = ref(false);
@@ -341,12 +343,25 @@ function closeRemindersOnOutsidePointer(event: globalThis.Event): void {
     return;
   remindersOpen.value = false;
 }
+function handleGlobalSearchShortcut(event: globalThis.KeyboardEvent): void {
+  if (auth.session?.principalType !== 'INTERNAL') return;
+  if (
+    (event.ctrlKey || event.metaKey) &&
+    !event.altKey &&
+    !event.shiftKey &&
+    event.key.toLowerCase() === 'k'
+  ) {
+    event.preventDefault();
+    searchOpen.value = true;
+  }
+}
 onMounted(() => {
   reminderTimer = globalThis.setInterval(onReminderResume, 60_000);
   scheduleBeijingNine();
   globalThis.window.addEventListener('focus', onReminderResume);
   globalThis.window.addEventListener('online', onReminderResume);
   globalThis.window.addEventListener(workflowChangedEvent, onReminderResume);
+  globalThis.window.addEventListener('keydown', handleGlobalSearchShortcut);
   globalThis.document.addEventListener(
     'visibilitychange',
     onReminderVisibility,
@@ -362,6 +377,7 @@ onBeforeUnmount(() => {
   globalThis.window.removeEventListener('focus', onReminderResume);
   globalThis.window.removeEventListener('online', onReminderResume);
   globalThis.window.removeEventListener(workflowChangedEvent, onReminderResume);
+  globalThis.window.removeEventListener('keydown', handleGlobalSearchShortcut);
   globalThis.document.removeEventListener(
     'visibilitychange',
     onReminderVisibility,
@@ -1711,92 +1727,103 @@ async function logout(): Promise<void> {
         <div id="module-list-search" class="app-list-search" />
         <div
           v-if="auth.session?.principalType === 'INTERNAL'"
-          class="app-reminders"
+          class="app-topbar__actions"
         >
           <button
             type="button"
-            class="app-reminders__toggle"
-            :aria-expanded="remindersOpen"
-            @click="
-              remindersOpen = !remindersOpen;
-              if (remindersOpen) refreshReminders();
-            "
+            class="app-search-trigger"
+            data-test="global-search-trigger"
+            @click="searchOpen = true"
           >
-            提醒
-            <span v-if="unreadReminderCount > 0">{{
-              unreadReminderCount
-            }}</span>
+            <span>快速搜索</span>
+            <kbd>Ctrl K</kbd>
           </button>
-          <section
-            v-if="remindersOpen"
-            class="app-reminders__panel"
-            aria-label="到期提醒"
-          >
-            <header>
-              <strong>到期提醒</strong>
-              <div class="app-reminders__header-actions">
-                <button type="button" @click="remindersOpen = false">
-                  关闭
-                </button>
+          <div class="app-reminders">
+            <button
+              type="button"
+              class="app-reminders__toggle"
+              :aria-expanded="remindersOpen"
+              @click="
+                remindersOpen = !remindersOpen;
+                if (remindersOpen) refreshReminders();
+              "
+            >
+              提醒
+              <span v-if="unreadReminderCount > 0">{{
+                unreadReminderCount
+              }}</span>
+            </button>
+            <section
+              v-if="remindersOpen"
+              class="app-reminders__panel"
+              aria-label="到期提醒"
+            >
+              <header>
+                <strong>到期提醒</strong>
+                <div class="app-reminders__header-actions">
+                  <button type="button" @click="remindersOpen = false">
+                    关闭
+                  </button>
+                  <button
+                    v-if="unreadReminderCount > 0"
+                    type="button"
+                    data-test="mark-all-reminders-read"
+                    :disabled="reminderBusy"
+                    @click="readAllReminders"
+                  >
+                    {{ reminderBusy ? '处理中…' : '一键已读所有' }}
+                  </button>
+                </div>
+              </header>
+              <p v-if="reminderError" role="alert">{{ reminderError }}</p>
+              <p v-if="dueReminders.length === 0">暂无到期事项</p>
+              <ul v-else>
+                <li v-for="item in visibleReminders" :key="reminderKey(item)">
+                  <span>{{ item.title }} · {{ item.dueAt.slice(0, 10) }}</span>
+                  <small v-if="item.note">{{ item.note }}</small>
+                  <button type="button" @click="viewReminder(item)">查看</button>
+                  <span v-if="item.readAt">已读</span>
+                  <button
+                    v-else
+                    type="button"
+                    :disabled="reminderBusy"
+                    @click="readReminder(item)"
+                  >
+                    标记已读
+                  </button>
+                  <button
+                    v-if="
+                      item.sourceType === 'FIRST_INSTANCE_JUDGMENT' ||
+                      item.sourceType === 'SECOND_INSTANCE_RESULT'
+                    "
+                    type="button"
+                    @click="openRefund(item)"
+                  >
+                    登记已申请
+                  </button>
+                </li>
+              </ul>
+              <p v-if="dueReminders.length > visibleReminders.length">
+                另有 {{ dueReminders.length - visibleReminders.length }} 条提醒
+              </p>
+              <div v-if="refundSource" class="app-reminders__refund">
+                <strong>登记真实申请</strong>
+                <label>申请日期 <input v-model="refundDate" type="date" /></label>
+                <label
+                  >备注 <input v-model="refundNote" maxlength="1000"
+                /></label>
+                <p v-if="refundError" role="alert">{{ refundError }}</p>
                 <button
-                  v-if="unreadReminderCount > 0"
                   type="button"
-                  data-test="mark-all-reminders-read"
                   :disabled="reminderBusy"
-                  @click="readAllReminders"
+                  @click="saveRefund"
                 >
-                  {{ reminderBusy ? '处理中…' : '一键已读所有' }}
+                  保存
                 </button>
+                <button type="button" @click="refundSource = null">取消</button>
               </div>
-            </header>
-            <p v-if="reminderError" role="alert">{{ reminderError }}</p>
-            <p v-if="dueReminders.length === 0">暂无到期事项</p>
-            <ul v-else>
-              <li v-for="item in visibleReminders" :key="reminderKey(item)">
-                <span>{{ item.title }} · {{ item.dueAt.slice(0, 10) }}</span>
-                <small v-if="item.note">{{ item.note }}</small>
-                <button type="button" @click="viewReminder(item)">查看</button>
-                <span v-if="item.readAt">已读</span>
-                <button
-                  v-else
-                  type="button"
-                  :disabled="reminderBusy"
-                  @click="readReminder(item)"
-                >
-                  标记已读
-                </button>
-                <button
-                  v-if="
-                    item.sourceType === 'FIRST_INSTANCE_JUDGMENT' ||
-                    item.sourceType === 'SECOND_INSTANCE_RESULT'
-                  "
-                  type="button"
-                  @click="openRefund(item)"
-                >
-                  登记已申请
-                </button>
-              </li>
-            </ul>
-            <p v-if="dueReminders.length > visibleReminders.length">
-              另有 {{ dueReminders.length - visibleReminders.length }} 条提醒
-            </p>
-            <div v-if="refundSource" class="app-reminders__refund">
-              <strong>登记真实申请</strong>
-              <label>申请日期 <input v-model="refundDate" type="date" /></label>
-              <label
-                >备注 <input v-model="refundNote" maxlength="1000"
-              /></label>
-              <p v-if="refundError" role="alert">{{ refundError }}</p>
-              <button
-                type="button"
-                :disabled="reminderBusy"
-                @click="saveRefund"
-              >
-                保存
-              </button>
-              <button type="button" @click="refundSource = null">取消</button>
-            </div>
-          </section>
+            </section>
+          </div>
         </div>
       </header>
       <main
@@ -1808,5 +1835,10 @@ async function logout(): Promise<void> {
         <slot />
       </main>
     </div>
+    <GlobalSearchDialog
+      v-if="auth.session?.principalType === 'INTERNAL'"
+      :open="searchOpen"
+      @close="searchOpen = false"
+    />
   </div>
 </template>

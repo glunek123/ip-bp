@@ -283,9 +283,38 @@
   backdrop-filter: blur(10px);
 }
 
+.app-topbar__actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.app-search-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--line, #dce3e8);
+  border-radius: 8px;
+  background: white;
+  padding: 6px 10px;
+  color: var(--color-ink-subtle);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.app-search-trigger kbd {
+  padding: 1px 5px;
+  border: 1px solid #d9dee7;
+  border-radius: 4px;
+  background: #f8fafc;
+  font-size: 11px;
+  font-family: inherit;
+}
+
 .app-reminders {
   position: relative;
-  margin-left: auto;
   flex: none;
 }
 .app-reminders__toggle {

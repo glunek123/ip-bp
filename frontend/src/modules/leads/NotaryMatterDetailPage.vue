@@ -184,7 +184,7 @@ const glance = computed(() => {
     {
       key: 'issued',
       label: '出证日期',
-      value: certificate?.issuedAt ?? legacy?.issueOn ?? null,
+      value: certificate?.certificateDate ?? legacy?.issueOn ?? null,
     },
     { key: 'fees', label: '已确认费用总额', value: confirmedTotal ?? null },
   ];
@@ -915,13 +915,15 @@ async function saveLegacyFields() {
       />
     </main>
     <main v-else>
-      <RouterLink class="back-link" :to="returnTo">← 返回公证阶段</RouterLink>
-      <RouterLink
-        v-if="matter"
-        class="back-link"
-        :to="`/leads/${matter.sourceLead.id}`"
-        >查看来源线索</RouterLink
-      >
+      <div class="notary-top-links">
+        <RouterLink class="back-link" :to="returnTo">← 返回公证阶段</RouterLink>
+        <RouterLink
+          v-if="matter"
+          class="back-link"
+          :to="`/leads/${matter.sourceLead.id}`"
+          >查看来源线索</RouterLink
+        >
+      </div>
       <section v-if="state === 'loading'" class="state-panel ledger-panel">
         <h1>正在读取取证批次</h1>
       </section>
@@ -2332,5 +2334,11 @@ section[id] {
   display: flex;
   gap: 8px;
   margin-top: 12px;
+}
+.notary-top-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
 }
 </style>

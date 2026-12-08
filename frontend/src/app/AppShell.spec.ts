@@ -851,6 +851,33 @@ describe('AppShell', () => {
     expect(
       clientShell.wrapper.find('[data-test="people-access-nav"]').exists(),
     ).toBe(false);
+    expect(
+      clientShell.wrapper.find('[data-test="global-search-trigger"]').exists(),
+    ).toBe(false);
+  });
+
+  it('opens the global quick search dialog from the topbar or Ctrl+K only for internal accounts', async () => {
+    const { wrapper } = await mountShell();
+    expect(wrapper.find('[data-test="global-search-dialog"]').exists()).toBe(
+      false,
+    );
+    await wrapper.get('[data-test="global-search-trigger"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-test="global-search-dialog"]').exists()).toBe(
+      true,
+    );
+    await wrapper.get('[data-test="global-search-close"]').trigger('click');
+    expect(wrapper.find('[data-test="global-search-dialog"]').exists()).toBe(
+      false,
+    );
+
+    globalThis.window.dispatchEvent(
+      new globalThis.KeyboardEvent('keydown', { key: 'k', ctrlKey: true }),
+    );
+    await flushPromises();
+    expect(wrapper.find('[data-test="global-search-dialog"]').exists()).toBe(
+      true,
+    );
   });
 
   it('offers one case stage directory under the selected personal or department view', async () => {

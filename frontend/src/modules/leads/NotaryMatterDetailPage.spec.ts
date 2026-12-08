@@ -1285,6 +1285,12 @@ describe('NotaryMatterDetailPage', () => {
       expect(
         wrapper.get('[data-test="notary-certificate-summary"]').text(),
       ).toContain('披露材料：披露.pdf');
+      expect(wrapper.get('[data-test="notary-glance"]').text()).toContain(
+        '2026-09-26',
+      );
+      expect(wrapper.get('[data-test="notary-glance"]').text()).not.toContain(
+        '2026-09-26T01:00:00.000Z',
+      );
       expect(wrapper.get('[data-test="notary-workflow"]').text()).not.toContain(
         '已流转诉讼',
       );

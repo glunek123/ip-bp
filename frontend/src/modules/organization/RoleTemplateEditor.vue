@@ -50,14 +50,18 @@ const groupLabels: Record<string, string> = {
 };
 const permissionGroups = computed(() => {
   const query = permissionQuery.value.trim().toLocaleLowerCase();
+  const normalizedQuery = query.replace(/[.\-\s]+/g, '_');
   const groups = new Map<
     string,
     { label: string; items: OrganizationPermissionCatalogItem[] }
   >();
   for (const item of props.permissionCatalog) {
+    const searchable =
+      `${item.label} ${item.action} ${item.action.replace(/_/g, '.')}`.toLocaleLowerCase();
     if (
       query &&
-      !`${item.label} ${item.action}`.toLocaleLowerCase().includes(query)
+      !searchable.includes(query) &&
+      !searchable.includes(normalizedQuery)
     )
       continue;
     const prefix = item.action.split('_')[0] ?? '';
