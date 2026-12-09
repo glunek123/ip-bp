@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BackIconLink from '../../components/BackIconLink.vue';
 import FieldValue from '../../components/FieldValue.vue';
 import {
   ElDropdown,
@@ -895,7 +896,7 @@ async function saveLegacyFields() {
 <template>
   <div ref="detailRoot" class="page-view notary-matter-detail-page">
     <main v-if="route.hash === '#saved-opening' && matter">
-      <RouterLink class="back-link" :to="returnTo">← 返回公证阶段</RouterLink>
+      <BackIconLink :to="returnTo" label="返回公证阶段" />
       <section
         class="demo-card demo-card--pad"
         data-test="saved-opening-photo-detail"
@@ -930,7 +931,7 @@ async function saveLegacyFields() {
     </main>
     <main v-else>
       <div class="notary-top-links">
-        <RouterLink class="back-link" :to="returnTo">← 返回公证阶段</RouterLink>
+        <BackIconLink :to="returnTo" label="返回公证阶段" />
         <RouterLink
           v-if="matter"
           class="back-link"

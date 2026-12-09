@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
+import BackIconLink from '../../components/BackIconLink.vue';
 import { ElButton } from 'element-plus/es/components/button/index.mjs';
 import { ApiError } from '../../api/http';
 import { uploadMaterialFile } from '../../api/materials';
@@ -205,9 +206,11 @@ onBeforeUnmount(() => request?.abort());
           <span class="pill">待推送</span>
           <h1>编辑线索</h1>
         </div>
-        <RouterLink class="back-link" :to="returnTo" data-test="edit-return">{{
-          returnsToList ? '返回线索列表' : '返回线索详情'
-        }}</RouterLink>
+        <BackIconLink
+          :to="returnTo"
+          :label="returnsToList ? '返回线索列表' : '返回线索详情'"
+          data-test="edit-return"
+        />
       </div>
       <section v-if="state === 'loading'" class="state-panel ledger-panel">
         <h1>正在读取线索</h1>

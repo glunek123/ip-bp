@@ -5,6 +5,7 @@ import {
 } from '../../api/lead-decisions';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
+import BackIconLink from '../../components/BackIconLink.vue';
 import { ElButton } from 'element-plus/es/components/button/index.mjs';
 import RequiredFieldMark from '../../app/RequiredFieldMark.vue';
 import { ApiError } from '../../api/http';
@@ -301,11 +302,10 @@ onBeforeUnmount(() => request?.abort());
 <template>
   <div class="page-view page-view--narrow">
     <main>
-      <RouterLink class="back-link" :to="returnTo"
-        >← 返回{{
-          returnTo.query.view === 'processed' ? '已处理线索' : '待审核线索'
-        }}</RouterLink
-      >
+      <BackIconLink
+        :to="returnTo"
+        :label="`返回${returnTo.query.view === 'processed' ? '已处理线索' : '待审核线索'}`"
+      />
       <p v-if="reviewSuccess" role="status" class="submit-success">
         {{ reviewSuccess }}
       </p>

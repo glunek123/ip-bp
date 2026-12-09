@@ -243,8 +243,8 @@ describe('CaseDetailsSections with the real A2 section shell', () => {
     expect(firstInstance.text()).toContain('2026-10-03');
     expect(firstInstance.text()).toContain('预缴费日期');
     expect(firstInstance.text()).toContain('2026-10-06');
-    // 日期字段旁不再出现「查看文件管理中的版本」跳转。
-    expect(firstInstance.text()).not.toContain('查看文件管理中的版本');
+    // 日期字段和文件字段旁都不再出现「查看文件管理中的版本」跳转。
+    expect(wrapper.text()).not.toContain('查看文件管理中的版本');
   });
 
   it('uses a readable current refund workspace when the legacy closure workspace is unavailable', async () => {

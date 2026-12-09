@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BackIconLink from '../../components/BackIconLink.vue';
 import FieldValue from '../../components/FieldValue.vue';
 import {
   ElDropdown,
@@ -1023,7 +1024,7 @@ async function confirmRemove(): Promise<void> {
 <template>
   <div class="page-view page-view--narrow lead-detail-page">
     <main>
-      <RouterLink class="back-link" :to="returnTo">← 返回线索列表</RouterLink>
+      <BackIconLink :to="returnTo" label="返回线索列表" />
       <p
         v-if="pendingPush?.leadId === String(route.params.id) && !workflowOpen"
         role="alert"

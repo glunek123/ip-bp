@@ -240,7 +240,7 @@ it('returns to the validated filtered lawyer list path from detail', async () =>
   expect(
     wrapper
       .findAll('a')
-      .find((link) => link.text().includes('返回本人案件'))
+      .find((link) => link.attributes('aria-label') === '返回本人案件')
       ?.attributes('href'),
   ).toBe('/lawyer/cases?stage=WAITING_HEARING&page=2');
   wrapper.unmount();

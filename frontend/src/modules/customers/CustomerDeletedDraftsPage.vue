@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import './customer-workspace.css';
 import { computed, onMounted, ref } from 'vue';
-import { RouterLink, useRoute } from 'vue-router';
+import { useRoute } from 'vue-router';
+import BackIconLink from '../../components/BackIconLink.vue';
 import { ElButton } from 'element-plus/es/components/button/index.mjs';
 import { ApiError } from '../../api/http';
 import {
@@ -199,7 +200,7 @@ onMounted(() => {
 <template>
   <div class="page-view customer-workspace">
     <main>
-      <RouterLink class="back-link" to="/customers">← 返回客户列表</RouterLink>
+      <BackIconLink to="/customers" label="返回客户列表" />
       <section class="ledger-panel" aria-live="polite">
         <p v-if="refreshNotice" role="alert">
           恢复请求已确认成功，列表刷新失败。请重新加载列表。

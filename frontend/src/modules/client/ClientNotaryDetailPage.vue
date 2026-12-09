@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { RouterLink, useRoute } from 'vue-router';
+import { useRoute } from 'vue-router';
+import BackIconLink from '../../components/BackIconLink.vue';
 import { ElButton } from 'element-plus/es/components/button/index.mjs';
 import { listReturnPath } from '../../app/list-row-navigation';
 import { notifyWorkflowChanged } from '../../app/workflow-events';
@@ -198,7 +199,7 @@ onBeforeUnmount(() => request?.abort());
 <template>
   <div class="page-view page-view--narrow">
     <main>
-      <RouterLink class="back-link" :to="returnTo">← 返回公证审核</RouterLink>
+      <BackIconLink :to="returnTo" label="返回公证审核" />
       <section v-if="state === 'loading'" class="state-panel ledger-panel">
         <h1>正在读取公证事项</h1>
       </section>

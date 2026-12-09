@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import './customer-workspace.css';
 import { onBeforeUnmount, ref, watch } from 'vue';
-import { RouterLink, useRoute } from 'vue-router';
+import { useRoute } from 'vue-router';
+import BackIconLink from '../../components/BackIconLink.vue';
 import { ElButton } from 'element-plus/es/components/button/index.mjs';
 import {
   getCustomerRightsHolder,
@@ -65,12 +66,10 @@ onBeforeUnmount(() => activeRequest?.abort());
 <template>
   <div class="page-view customer-workspace">
     <main>
-      <RouterLink
-        class="back-link"
+      <BackIconLink
         :to="`/customers/${String(route.params.customerId)}`"
-      >
-        ← 返回客户详情
-      </RouterLink>
+        label="返回客户详情"
+      />
       <section v-if="state === 'loading'" class="state-panel ledger-panel">
         <span class="state-index">读取中</span>
         <h1>正在读取权利主体</h1>

@@ -2,7 +2,8 @@
 import { CaseExecutionMailingPanel } from '../cases';
 
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import { RouterLink, useRoute } from 'vue-router';
+import { useRoute } from 'vue-router';
+import BackIconLink from '../../components/BackIconLink.vue';
 import { ElButton } from 'element-plus/es/components/button/index.mjs';
 import { getClientCase, type ClientCaseDetail } from '../../api/client-cases';
 import { ApiError } from '../../api/http';
@@ -65,9 +66,7 @@ onBeforeUnmount(() => request?.abort());
   <div class="page-view page-view--narrow">
     <main>
       <p>
-        <RouterLink class="back-link" to="/client/cases"
-          >← 返回案件列表</RouterLink
-        >
+        <BackIconLink to="/client/cases" label="返回案件列表" />
       </p>
       <section v-if="state === 'loading'" class="state-panel ledger-panel">
         <h1>正在读取案件</h1>

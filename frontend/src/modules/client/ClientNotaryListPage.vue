@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
+import BackIconLink from '../../components/BackIconLink.vue';
 import { ElButton } from 'element-plus/es/components/button/index.mjs';
 import { useRouter } from 'vue-router';
 import { isListRowClick, listReturnPath } from '../../app/list-row-navigation';
@@ -116,12 +117,11 @@ onBeforeUnmount(() => request?.abort());
 <template>
   <div class="page-view">
     <main>
-      <RouterLink
+      <BackIconLink
         v-if="sourceLeadId"
-        class="back-link"
         :to="`/client/leads/${sourceLeadId}`"
-        >← 返回来源线索</RouterLink
-      >
+        label="返回来源线索"
+      />
       <div class="page-head">
         <div>
           <h1 :class="{ 'sr-only': !sourceLeadId }">

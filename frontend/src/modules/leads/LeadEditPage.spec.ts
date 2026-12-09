@@ -133,9 +133,9 @@ describe('LeadEditPage', () => {
     expect(wrapper.get('[data-test="edit-return"]').attributes('href')).toBe(
       returnPath,
     );
-    expect(wrapper.get('[data-test="edit-return"]').text()).toBe(
-      '返回线索列表',
-    );
+    expect(
+      wrapper.get('[data-test="edit-return"]').attributes('aria-label'),
+    ).toBe('返回线索列表');
     await wrapper.get('[data-test="edit-cancel"]').trigger('click');
     await flushPromises();
     expect(router.currentRoute.value.fullPath).toBe(returnPath);
@@ -166,9 +166,9 @@ describe('LeadEditPage', () => {
       expect(wrapper.get('[data-test="edit-return"]').attributes('href')).toBe(
         '/leads/l',
       );
-      expect(wrapper.get('[data-test="edit-return"]').text()).toBe(
-        '返回线索详情',
-      );
+      expect(
+        wrapper.get('[data-test="edit-return"]').attributes('aria-label'),
+      ).toBe('返回线索详情');
       await wrapper.get('[data-test="edit-cancel"]').trigger('click');
       await flushPromises();
       expect(router.currentRoute.value.fullPath).toBe('/leads/l');

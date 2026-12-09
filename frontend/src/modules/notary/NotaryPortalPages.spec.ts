@@ -100,7 +100,7 @@ describe('notary portal pages', () => {
     expect(
       wrapper
         .findAll('a')
-        .find((link) => link.text().includes('返回公证事项'))
+        .find((link) => link.attributes('aria-label') === '返回公证事项')
         ?.attributes('href'),
     ).toBe('/notary-portal/matters?stage=ARCHIVED&page=2');
   });

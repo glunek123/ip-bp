@@ -2,6 +2,7 @@
 import './customer-workspace.css';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
+import BackIconLink from '../../components/BackIconLink.vue';
 import { ElButton } from 'element-plus/es/components/button/index.mjs';
 import {
   findCustomerDuplicates,
@@ -330,13 +331,11 @@ onBeforeUnmount(() => activeRequest?.abort());
     :class="{ 'customer-form-page--embedded': embedded }"
   >
     <main>
-      <RouterLink
+      <BackIconLink
         v-if="!embedded"
-        class="back-link"
         :to="`/customers/${String(route.params.id)}`"
-      >
-        ← 返回客户详情
-      </RouterLink>
+        label="返回客户详情"
+      />
       <section v-if="state === 'loading'" class="state-panel ledger-panel">
         <span class="state-index">读取中</span>
         <h1>正在读取客户资料</h1>

@@ -75,7 +75,6 @@ const emit = defineEmits<{
   edit: [sectionKey: SectionKey];
   'view-timeline': [];
   'supplement-changed': [];
-  'open-files': [];
   'update-field': [label: string, value: string | string[]];
 }>();
 const sections = computed(() =>
@@ -293,14 +292,6 @@ const fileDownloads = new Set<AbortController>();
 function cancelFileDownloads(): void {
   for (const controller of fileDownloads) controller.abort();
   fileDownloads.clear();
-}
-function isFileField(sectionKey: SectionKey, label: string): boolean {
-  // 「律师交起诉状日」是日期字段，被「起诉状」字样误判成文件字段。
-  if (sectionKey === 'case-info' && label === '律师交起诉状日') return false;
-  return (
-    label === '公证书' ||
-    /文件|文书|截图|照片|起诉状|通知书|判决书/u.test(label)
-  );
 }
 const defendantNames = [
   '被告一',
@@ -680,20 +671,6 @@ function edit(key: SectionKey): void {
                   "
                 >
                   下载 {{ file.filename }} 版本
-                </button>
-                <button
-                  v-if="
-                    isFileField(section.key, field.label) &&
-                    !field.fileVersions?.length &&
-                    !['未登记', '未记录'].includes(field.value) &&
-                    !field.value.includes('暂不可读取') &&
-                    !field.value.includes('暂不可核验')
-                  "
-                  type="button"
-                  class="case-workspace-section__view"
-                  @click="emit('open-files')"
-                >
-                  查看文件管理中的版本
                 </button>
               </dd>
             </div>

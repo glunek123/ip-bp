@@ -2,6 +2,7 @@
 import './customer-workspace.css';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
+import BackIconLink from '../../components/BackIconLink.vue';
 import { ElButton } from 'element-plus/es/components/button/index.mjs';
 import { ApiError } from '../../api/http';
 import {
@@ -246,9 +247,7 @@ async function submit(): Promise<void> {
     :class="{ 'customer-form-page--embedded': embedded }"
   >
     <main>
-      <RouterLink v-if="!embedded" class="back-link" to="/customers"
-        >← 返回客户列表</RouterLink
-      >
+      <BackIconLink v-if="!embedded" to="/customers" label="返回客户列表" />
       <div v-if="!embedded" class="section-heading section-heading--form">
         <div>
           <p class="section-kicker">客户管理</p>

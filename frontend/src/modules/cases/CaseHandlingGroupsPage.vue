@@ -128,6 +128,7 @@ export async function runCaseHandlingGroupAttempt(
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
+import BackIconLink from '../../components/BackIconLink.vue';
 import { ElButton } from 'element-plus/es/components/button/index.mjs';
 import { ApiError } from '../../api/http';
 import { useAuthStore } from '../../stores/auth';
@@ -709,9 +710,11 @@ onBeforeUnmount(() => {
           <p>按当前权限集中查看同一客户的源案，原案归属与历史保留。</p>
         </div>
         <div class="group-page-actions">
-          <RouterLink :to="returnTo" data-test="group-return-to-cases"
-            >返回案件列表</RouterLink
-          ><ElButton
+          <BackIconLink
+            :to="returnTo"
+            label="返回案件列表"
+            data-test="group-return-to-cases"
+          /><ElButton
             v-if="canCreate"
             data-test="open-create-group"
             :disabled="!!pending || entries === null || recoveryBusy"

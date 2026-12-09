@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BackIconLink from '../../components/BackIconLink.vue';
 import CaseExecutionMailingPanel from './CaseExecutionMailingPanel.vue';
 import CaseExecutionFilingPanel from './CaseExecutionFilingPanel.vue';
 import CaseExecutionFilingFollowupPanel from './CaseExecutionFilingFollowupPanel.vue';
@@ -34,7 +35,6 @@ import {
   watch,
 } from 'vue';
 import {
-  RouterLink,
   useRoute,
   useRouter,
   onBeforeRouteLeave,
@@ -3446,7 +3446,7 @@ onBeforeUnmount(() => {
       v-if="!accessVerified || state !== 'ready' || !item"
       class="state-panel ledger-panel"
     >
-      <p><RouterLink :to="backTo">返回案件列表</RouterLink></p>
+      <p><BackIconLink :to="backTo" label="返回案件列表" /></p>
       <h1 v-if="state === 'loading'">正在读取案件</h1>
       <h1 v-else-if="state === 'missing'">案件不存在或已不可访问</h1>
       <template v-else>
@@ -3465,8 +3465,8 @@ onBeforeUnmount(() => {
       @update:active-tab="selectTab"
     >
       <template #back
-        ><RouterLink :to="backTo">返回案件列表</RouterLink></template
-      >
+        ><BackIconLink :to="backTo" label="返回案件列表"
+      /></template>
       <template #actions>
         <div class="detail-actions">
           <span class="pill">{{ stageLabel(item.stage) }}</span>
@@ -3829,7 +3829,6 @@ onBeforeUnmount(() => {
           @edit="editSection"
           @view-timeline="viewTimeline"
           @supplement-changed="detailSourcesRevision += 1"
-          @open-files="selectTab('files')"
         >
           <template #glance>
             <div class="case-workspace-glance" data-test="workspace-glance">

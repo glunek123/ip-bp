@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
+import BackIconLink from '../../components/BackIconLink.vue';
 import { ElButton } from 'element-plus/es/components/button/index.mjs';
 import { ApiError } from '../../api/http';
 import {
@@ -134,7 +135,7 @@ onBeforeUnmount(() => request?.abort());
           <h1>新建线索</h1>
           <p>保存后可在详情页继续办理。</p>
         </div>
-        <RouterLink class="back-link" to="/leads">返回线索列表</RouterLink>
+        <BackIconLink to="/leads" label="返回线索列表" />
       </div>
       <section v-if="state === 'loading'" class="state-panel ledger-panel">
         <h1>正在准备线索表单</h1>

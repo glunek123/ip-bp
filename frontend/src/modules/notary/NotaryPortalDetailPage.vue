@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import { RouterLink, useRoute } from 'vue-router';
+import { useRoute } from 'vue-router';
+import BackIconLink from '../../components/BackIconLink.vue';
 import { ElButton } from 'element-plus/es/components/button/index.mjs';
 import { ApiError } from '../../api/http';
 import { downloadMaterialVersion } from '../../api/materials';
@@ -148,7 +149,7 @@ function formatTime(value: string): string {
 <template>
   <div class="page-view page-view--narrow">
     <main>
-      <p><RouterLink :to="returnTo">返回公证事项</RouterLink></p>
+      <p><BackIconLink :to="returnTo" label="返回公证事项" /></p>
       <section v-if="state === 'loading'" class="state-panel ledger-panel">
         <h1>正在读取事项</h1>
       </section>

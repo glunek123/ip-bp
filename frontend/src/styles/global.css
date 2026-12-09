@@ -283,6 +283,22 @@ input[type='time']:not(:disabled):not([readonly]) {
 .form-actions a:hover {
   color: var(--color-primary);
 }
+.back-icon-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  vertical-align: middle;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+.back-icon-link:hover {
+  background: var(--color-surface-2);
+  color: var(--color-ink);
+}
 .form-panel {
   padding: 34px;
 }
