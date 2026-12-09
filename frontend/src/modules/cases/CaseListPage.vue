@@ -699,7 +699,6 @@ function applyQuery() {
       },
     })
     .catch(() => {});
-  filtersOpen.value = false;
 }
 function clearQuery() {
   queryDraft.value = emptyQueryDraft();
@@ -1020,7 +1019,7 @@ type CaseListTableColumn =
   CaseListColumn | 'selection' | 'owner' | 'rowActions';
 const tableColumns = computed<CaseListTableColumn[]>(() => [
   'selection',
-  'rowActions',
+  ...(stage.value === 'ARCHIVED' ? [] : ['rowActions' as const]),
   'businessNo',
   ...(ownerVisible.value ? ['owner' as const] : []),
   ...visibleColumns.value.filter((column) => column !== 'businessNo'),
@@ -1121,11 +1120,8 @@ function columnClass(column: CaseListTableColumn) {
   if (column === 'selection') return 'case-list-col--selection';
   if (column === 'owner') return 'case-list-col--owner';
   if (column === 'rowActions') return 'case-list-col--actions';
-  if (
-    column === 'businessNo' ||
-    column === 'shopExternalId' ||
-    column === 'courtCaseNo'
-  )
+  if (column === 'businessNo') return 'case-list-col--business-no';
+  if (column === 'shopExternalId' || column === 'courtCaseNo')
     return 'case-list-col--identity';
   if (column === 'stage') return 'case-list-col--stage';
   if (column === 'platform') return 'case-list-col--platform';
@@ -1158,19 +1154,16 @@ function isAmountColumn(
 }
 const minimumTableWidth = computed(() =>
   tableColumns.value.reduce((width, column) => {
-    if (column === 'selection') return width + 48;
-    if (column === 'owner') return width + 120;
-    if (column === 'rowActions') return width + 200;
-    if (
-      column === 'businessNo' ||
-      column === 'shopExternalId' ||
-      column === 'courtCaseNo'
-    )
-      return width + 170;
-    if (column === 'stage') return width + 140;
-    if (column === 'platform') return width + 100;
-    if (column.endsWith('Amount')) return width + 160;
-    return width + 160;
+    if (column === 'selection') return width + 36;
+    if (column === 'owner') return width + 88;
+    if (column === 'rowActions') return width + 108;
+    if (column === 'businessNo') return width + 116;
+    if (column === 'shopExternalId' || column === 'courtCaseNo')
+      return width + 148;
+    if (column === 'stage') return width + 98;
+    if (column === 'platform') return width + 76;
+    if (column.endsWith('Amount')) return width + 124;
+    return width + 136;
   }, 0),
 );
 type DisplayAmount =
@@ -2008,11 +2001,10 @@ onBeforeUnmount(() => {
       </section>
       <section
         v-if="filtersOpen"
-        class="case-list-filters state-panel"
+        class="case-list-filters demo-card"
         aria-label="案件列表筛选"
         data-test="case-list-filters"
       >
-        <h2>筛选案件</h2>
         <div class="case-list-filters__grid">
           <label
             >客户<input
@@ -2058,21 +2050,26 @@ onBeforeUnmount(() => {
         </div>
         <div class="operation-bar">
           <ElButton
+            size="small"
             type="primary"
             data-test="apply-case-filters"
             @click="applyQuery"
             >应用筛选</ElButton
           >
-          <ElButton data-test="case-query-clear" @click="clearQuery"
+          <ElButton
+            size="small"
+            data-test="case-query-clear"
+            @click="clearQuery"
             >清除筛选</ElButton
           >
           <ElButton
+            size="small"
             :loading="state === 'loading'"
             data-test="refresh-case-list-in-filters"
             @click="load"
             >刷新</ElButton
           >
-          <ElButton @click="filtersOpen = false">关闭</ElButton>
+          <ElButton size="small" @click="filtersOpen = false">关闭</ElButton>
         </div>
       </section>
       <section v-if="state === 'loading'" class="state-panel ledger-panel">
@@ -2542,21 +2539,23 @@ onBeforeUnmount(() => {
   box-shadow: var(--el-box-shadow-light);
 }
 .case-list-filters {
-  max-width: 880px;
+  max-width: none;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  text-align: left;
 }
 .case-list-filters__grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px 12px;
-  margin: var(--s-2) 0;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 8px;
 }
 .case-list-filters__grid label {
-  display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
-  align-items: center;
-  gap: var(--s-2);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
   color: var(--color-ink-muted);
-  font-size: 13px;
+  font-size: 12px;
 }
 .case-list-filters__grid input {
   min-width: 0;
@@ -2566,10 +2565,15 @@ onBeforeUnmount(() => {
 .case-list-filters .operation-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
   justify-content: flex-end;
 }
-@media (max-width: 900px) {
+@media (max-width: 1200px) {
+  .case-list-filters__grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 720px) {
   .case-list-filters__grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -2582,16 +2586,19 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 .case-list-col--selection {
-  width: 48px;
+  width: 36px;
+}
+.case-list-col--business-no {
+  width: 116px;
 }
 .case-list-col--identity {
-  width: 170px;
+  width: 148px;
 }
 .case-list-col--owner {
-  width: 120px;
+  width: 88px;
 }
 .case-list-col--actions {
-  width: 200px;
+  width: 108px;
 }
 .case-list-col--origin {
   width: 190px;
@@ -2611,8 +2618,8 @@ onBeforeUnmount(() => {
   margin-left: 0;
 }
 .case-list-actions :deep(.case-list-progress) {
-  min-width: 80px;
-  height: 32px;
+  min-width: 72px;
+  height: 28px;
   padding: 0 8px;
 }
 
@@ -2622,23 +2629,23 @@ onBeforeUnmount(() => {
 }
 .case-list-table :is(th, td) {
   height: auto;
-  padding: 7px 8px;
+  padding: 6px 6px;
 }
 
 .case-list-col--stage {
-  width: 140px;
+  width: 98px;
 }
 
 .case-list-col--name {
-  width: 160px;
+  width: 136px;
 }
 
 .case-list-col--platform {
-  width: 100px;
+  width: 76px;
 }
 
 .case-list-col--amount {
-  width: 160px;
+  width: 124px;
 }
 
 .case-list-name summary {

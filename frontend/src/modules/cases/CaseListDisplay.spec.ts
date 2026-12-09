@@ -546,7 +546,6 @@ describe('authorized internal case list display', () => {
       .attributes('href');
     expect(detailHref).toContain('customerName=%E5%AE%A2%E6%88%B7%E7%94%B2');
     expect(detailHref).toContain('lawyerName=%E5%BE%8B%E5%B8%88%E7%94%B2');
-    await wrapper.get('[data-test="open-case-filters"]').trigger('click');
     await wrapper.get('[data-test="case-query-clear"]').trigger('click');
     await flushPromises();
     expect(router.currentRoute.value.query).toEqual({
@@ -948,7 +947,7 @@ describe('authorized internal case list display', () => {
     const url = new URL(String(caseRequest?.[0]), 'http://localhost');
     expect(url.searchParams.get('stage')).toBe('ARCHIVED');
     expect(url.searchParams.get('view')).toBe('department');
-    expect(wrapper.findAll('thead th')).toHaveLength(18);
+    expect(wrapper.findAll('thead th')).toHaveLength(17);
     expect(wrapper.get('tbody').text()).toContain('已归档');
     expect(wrapper.get('tbody').text()).not.toContain(sourceIds.closure);
     expect(wrapper.get('tbody').text()).toContain('0.00');
@@ -2330,5 +2329,25 @@ describe('authorized internal case list display', () => {
     expect(
       wrapper.find('[data-test="export-current-case-list"]').exists(),
     ).toBe(false);
+  });
+
+  it('keeps the filter panel open after clicking 应用筛选', async () => {
+    const { wrapper } = await mountList();
+    await wrapper.get('[data-test="open-case-filters"]').trigger('click');
+    expect(wrapper.find('[data-test="case-list-filters"]').exists()).toBe(true);
+    await wrapper.get('[data-test="filter-defendantName"]').setValue('杨健');
+    await wrapper.get('[data-test="apply-case-filters"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-test="case-list-filters"]').exists()).toBe(true);
+  });
+
+  it('hides the 操作 column on the ARCHIVED stage list', async () => {
+    api.listCases.mockResolvedValue(
+      result([{ ...summary(), stage: 'ARCHIVED' }]),
+    );
+    const { wrapper } = await mountList('/cases?stage=ARCHIVED');
+    expect(wrapper.find('th[data-column="rowActions"]').exists()).toBe(false);
+    expect(wrapper.find('td[data-column="rowActions"]').exists()).toBe(false);
+    expect(wrapper.find('th[data-column="businessNo"]').exists()).toBe(true);
   });
 });
