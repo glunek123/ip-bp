@@ -2295,8 +2295,6 @@ describe('case pages', () => {
 
     expect(wrapper.text()).toContain('CA-case-b');
     expect(wrapper.find('[role="alert"]').exists()).toBe(false);
-    expect(api.getLitigationRefundWorkspace).toHaveBeenCalledWith('case-a');
-    expect(api.getLitigationRefundWorkspace).toHaveBeenCalledWith('case-b');
   });
 });
 

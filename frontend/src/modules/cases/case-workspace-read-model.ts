@@ -820,23 +820,6 @@ export function buildCaseWorkspaceGlance(item: CaseDetail): WorkspaceGlance[] {
   const claim = item.judgment?.current?.judgmentAmount ?? null;
   const closed = item.closure?.current?.closeAmt ?? null;
   return [
-    {
-      key: 'parties',
-      label: '客户／权利主体',
-      value: `${item.customer.name}／${item.rightsHolder.name}`,
-    },
-    {
-      key: 'defendant',
-      label: '第一被告／来源线索',
-      value: `${item.defendants[0]?.name ?? '未登记'}／${
-        item.sourceLead?.businessNo ?? '未登记'
-      }`,
-    },
-    {
-      key: 'court',
-      label: '法院／案号',
-      value: `${item.courtName ?? '未登记'}／${item.courtCaseNo ?? '未登记'}`,
-    },
     { key: 'claim', label: '标的额（万元）', value: claimAmountText(item) },
     {
       key: 'handler',
@@ -2040,114 +2023,126 @@ export function buildCaseWorkspaceSections(
     null;
   const prepayment = supplement('COURT_PREPAYMENT_NOTICE', currentRoundId);
   const disclosure = supplement('COURT_DISCLOSURE', currentRoundId);
-  setSummary('first-instance', [
-    field(
-      '办案律师',
-      item.lawyers.map((value) => value.fullName).join('、') || null,
-    ),
-    date('诉状提交日', item.legacyFacts?.pleadingsConfirmOn ?? null),
-    date('诉状确认日', item.legacyFacts?.pleadingsApproveOn ?? null),
-    field(
-      '立案法院',
-      currentAcceptance
-        ? (currentAcceptance.court?.name ?? null)
-        : (item.filingSubmission?.court.name ?? null),
-      currentAcceptance
-        ? '正式受理记录中的法院'
-        : '提交立案记录中的法院，正式受理法院尚未登记',
-    ),
-    field('立案截图', filenames(item.filingSubmission?.screenshotFiles ?? [])),
-    field(
-      '诉调号／立案编号',
-      item.filingSubmission?.mediationNo ?? null,
-      '仅取提交立案的诉调号；正式法院案号另列',
-    ),
-    ...(item.legacyFacts?.mediationNo && !item.filingSubmission?.mediationNo
-      ? [field('历史诉调号', item.legacyFacts.mediationNo)]
-      : []),
-    date('提交立案日期', item.filingSubmission?.submittedAt ?? null),
-    date('正式立案日期', currentAcceptance?.acceptedAt ?? null),
-    date('开庭日期', currentHearing?.hearingAt ?? null),
-    ...(item.legacyFacts?.hearingOn && !currentHearing?.hearingAt
-      ? [date('历史开庭日期', item.legacyFacts.hearingOn)]
-      : []),
-    field('开庭地点', currentHearing?.hearingPlace ?? null),
-    field(
-      '送达文书',
-      filenames([
-        ...item.acceptanceMaterials.SERVICE_DOCUMENT.frozen,
-        ...item.acceptanceMaterials.SERVICE_DOCUMENT.later,
-      ]),
-    ),
-    field(
-      '案号',
-      currentAcceptance ? currentAcceptance.courtCaseNo : item.courtCaseNo,
-    ),
-    field(
-      '立案受理通知书',
-      filenames([
-        ...item.acceptanceMaterials.ACCEPTANCE_NOTICE.frozen,
-        ...item.acceptanceMaterials.ACCEPTANCE_NOTICE.later,
-      ]),
-    ),
-    date('预交费日期', item.legacyFacts?.prepayOn ?? null),
-    field(
-      '预缴诉讼费',
-      supplementValue(
-        prepayment?.amount
-          ? `${prepayment.amount} 元（通知金额，非实缴）`
-          : null,
-        supplementHeads('COURT_PREPAYMENT_NOTICE', currentRoundId).length,
+  setSummary(
+    'first-instance',
+    [
+      field(
+        '办案律师',
+        item.lawyers.map((value) => value.fullName).join('、') || null,
       ),
-    ),
-    field('承办法官', currentHearing?.judgeName ?? item.judgeName ?? null),
-    item.filingSubmission?.claimAmount != null
-      ? money(
-          '标的额（万元）',
-          'KNOWN',
-          item.filingSubmission.claimAmount,
-          '万元',
-        )
-      : item.complaintConfirmation
+      date('诉状提交日', item.legacyFacts?.pleadingsConfirmOn ?? null),
+      date('诉状确认日', item.legacyFacts?.pleadingsApproveOn ?? null),
+      item.filingSubmission?.claimAmount != null
         ? money(
-            '标的额（万元，已确认诉请）',
-            item.complaintConfirmation.amountState,
-            item.complaintConfirmation.amount,
+            '标的额（万元）',
+            'KNOWN',
+            item.filingSubmission.claimAmount,
             '万元',
           )
-        : item.complaint
+        : item.complaintConfirmation
           ? money(
-              '标的额（万元，原诉请，未确认）',
-              item.complaint.amountState,
-              item.complaint.amount,
+              '标的额（万元，已确认诉请）',
+              item.complaintConfirmation.amountState,
+              item.complaintConfirmation.amount,
               '万元',
             )
-          : field('标的额（万元）', null),
-    field(
-      '披露数据',
-      supplementValue(
-        disclosure?.text,
-        supplementHeads('COURT_DISCLOSURE', currentRoundId).length,
+          : item.complaint
+            ? money(
+                '标的额（万元，原诉请，未确认）',
+                item.complaint.amountState,
+                item.complaint.amount,
+                '万元',
+              )
+            : field('标的额（万元）', null),
+      field(
+        '起诉状',
+        item.complaintConfirmation?.complaintFile?.originalFilename ??
+          filenames(item.complaint?.complaintFiles ?? []),
       ),
-    ),
-    field(
-      '披露数据附件',
-      supplementValue(supplementChainFiles('COURT_DISCLOSURE', currentRoundId)),
-    ),
-    field(
-      '调档文件',
-      supplementValue(supplementFiles('RECORD_RETRIEVAL_DOCUMENT', null)),
-    ),
-    field(
-      '保全文书',
-      supplementValue(supplementFiles('PRESERVATION_DOCUMENT', null)),
-    ),
-    field(
-      '起诉状',
-      item.complaintConfirmation?.complaintFile?.originalFilename ??
-        filenames(item.complaint?.complaintFiles ?? []),
-    ),
-  ]);
+      date('提交立案日期', item.filingSubmission?.submittedAt ?? null),
+      field(
+        '立案法院',
+        currentAcceptance
+          ? (currentAcceptance.court?.name ?? null)
+          : (item.filingSubmission?.court.name ?? null),
+        currentAcceptance
+          ? '正式受理记录中的法院'
+          : '提交立案记录中的法院，正式受理法院尚未登记',
+      ),
+      field(
+        '立案截图',
+        filenames(item.filingSubmission?.screenshotFiles ?? []),
+      ),
+      field(
+        '诉调号／立案编号',
+        item.filingSubmission?.mediationNo ?? null,
+        '仅取提交立案的诉调号；正式法院案号另列',
+      ),
+      ...(item.legacyFacts?.mediationNo && !item.filingSubmission?.mediationNo
+        ? [field('历史诉调号', item.legacyFacts.mediationNo)]
+        : []),
+      date('正式立案日期', currentAcceptance?.acceptedAt ?? null),
+      field(
+        '案号',
+        currentAcceptance ? currentAcceptance.courtCaseNo : item.courtCaseNo,
+      ),
+      field(
+        '立案受理通知书',
+        filenames([
+          ...item.acceptanceMaterials.ACCEPTANCE_NOTICE.frozen,
+          ...item.acceptanceMaterials.ACCEPTANCE_NOTICE.later,
+        ]),
+      ),
+      date('预缴费日期', item.legacyFacts?.prepayOn ?? null),
+      field(
+        '预缴诉讼费',
+        supplementValue(
+          prepayment?.amount
+            ? `${prepayment.amount} 元（通知金额，非实缴）`
+            : null,
+          supplementHeads('COURT_PREPAYMENT_NOTICE', currentRoundId).length,
+        ),
+      ),
+      date('开庭日期', currentHearing?.hearingAt ?? null),
+      ...(item.legacyFacts?.hearingOn && !currentHearing?.hearingAt
+        ? [date('历史开庭日期', item.legacyFacts.hearingOn)]
+        : []),
+      field('开庭地点', currentHearing?.hearingPlace ?? null),
+      field(
+        '送达文书',
+        filenames([
+          ...item.acceptanceMaterials.SERVICE_DOCUMENT.frozen,
+          ...item.acceptanceMaterials.SERVICE_DOCUMENT.later,
+        ]),
+      ),
+      field('承办法官', currentHearing?.judgeName ?? item.judgeName ?? null),
+      field(
+        '披露数据',
+        supplementValue(
+          disclosure?.text,
+          supplementHeads('COURT_DISCLOSURE', currentRoundId).length,
+        ),
+      ),
+      field(
+        '披露数据附件',
+        supplementValue(
+          supplementChainFiles('COURT_DISCLOSURE', currentRoundId),
+        ),
+      ),
+      field(
+        '调档文件',
+        supplementValue(supplementFiles('RECORD_RETRIEVAL_DOCUMENT', null)),
+      ),
+      field(
+        '保全文书',
+        supplementValue(supplementFiles('PRESERVATION_DOCUMENT', null)),
+      ),
+    ].map((entry) => {
+      const next = { ...entry };
+      delete next.wide;
+      return next;
+    }),
+  );
   const secondProgress = item.secondInstance.currentProgress;
   setSummary('second-instance', [
     field(

@@ -319,30 +319,24 @@ it('drops the execution followup block when the case has nothing to follow up', 
   ).toBe(false);
 });
 
-it('keeps the refund entry in the more menu with a usable refund panel', async () => {
-  // 有可登记来源时退费面板照常展示，入口同时收进「更多操作」。
-  const refundPanel = wrapper!.find('[data-test="case-litigation-refunds"]');
-  expect(refundPanel.exists()).toBe(true);
-  expect(refundPanel.isVisible()).toBe(true);
-  await openMoreActions(wrapper!);
-  const entry = wrapper!.find('[data-test="case-refund-entry"]');
-  expect(entry.exists()).toBe(true);
-  expect(entry.text()).toBe('诉讼退费');
-  // 初次读取仍然发生（保留来源与原请求恢复）。
-  expect(refundWorkspaceRead).toHaveBeenCalledWith('case-1');
-  expect(
-    wrapper!.getComponent(CaseDetailsSections).props('refundWorkspace'),
-  ).toMatchObject({
-    caseId: 'case-1',
-    inventoryVersionId: null,
-  });
-
-  // 从「更多操作」展开后显示退费登记入口。
-  await entry.trigger('click');
-  await flushPromises();
+it('omits the litigation refund card and shows defendant in subtitle with 3 glance fields', async () => {
   expect(wrapper!.find('[data-test="case-litigation-refunds"]').exists()).toBe(
-    true,
+    false,
   );
+  await openMoreActions(wrapper!);
+  expect(wrapper!.find('[data-test="case-refund-entry"]').exists()).toBe(false);
+  expect(refundWorkspaceRead).not.toHaveBeenCalled();
+
+  const glanceLabels = wrapper!
+    .get('[data-test="workspace-glance"]')
+    .findAll('.case-workspace-glance__label')
+    .map((el) => el.text());
+  expect(glanceLabels).toEqual([
+    '标的额（万元）',
+    '承办法官／承办律师',
+    '判赔／结案金额',
+  ]);
+  expect(wrapper!.get('.case-workspace-subtitle').text()).toContain('客户甲');
 });
 
 it('keeps the supplement recovery actor stable while the authorization context advances', async () => {

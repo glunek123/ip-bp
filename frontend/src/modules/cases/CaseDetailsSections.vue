@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onDeactivated, ref, watch } from 'vue';
-import type { CaseDetail } from '../../api/cases';
+import type { CaseDetail, CaseStage } from '../../api/cases';
 import type { LeadDetail } from '../../api/leads';
 import type { CaseRoutineProfile } from '../../api/case-routine';
 import type { CaseClosureWorkspace } from '../../api/case-closure-workspace';
@@ -99,7 +99,83 @@ const sections = computed(() =>
     props.refundWorkspace,
   ),
 );
-/** 快速定位：胶囊计数、展开收起、只看已填、页内搜索。 */
+const stageOrderMap: Record<CaseStage, number> = {
+  PENDING_MATCH: 0,
+  WAITING_COMPLAINT: 1,
+  WAITING_COMPLAINT_CONFIRMATION: 2,
+  WAITING_COMPLAINT_STAMP: 3,
+  WAITING_FILING: 4,
+  WAITING_FORMAL_ACCEPTANCE: 5,
+  WAITING_HEARING: 6,
+  WAITING_JUDGMENT: 7,
+  SECOND_INSTANCE: 8,
+  WAITING_EXECUTION_DOCUMENTS: 9,
+  WAITING_EXECUTION_CONFIRMATION: 10,
+  WAITING_EXECUTION_STAMP: 11,
+  WAITING_EXECUTION_FILING: 12,
+  EXECUTING: 13,
+  WAITING_ARCHIVE: 14,
+  ARCHIVED: 15,
+};
+
+function isSectionVisible(section: WorkspaceSection): boolean {
+  const item = props.item;
+  const order = stageOrderMap[item.stage];
+  const editing = props.editingSection === section.key;
+  switch (section.key) {
+    case 'case-info':
+    case 'lead-info':
+    case 'timeline':
+      return true;
+    case 'first-instance':
+      return (
+        order >= 1 ||
+        editing ||
+        Boolean(
+          item.complaint ||
+          item.complaintConfirmation ||
+          item.filingSubmission ||
+          item.acceptance ||
+          item.hearing.currentArrangement ||
+          item.courtCaseNo ||
+          item.judgeName,
+        )
+      );
+    case 'judgment':
+      return order >= 7 || editing || Boolean(item.judgment?.current);
+    case 'second-instance':
+      return (
+        item.stage === 'SECOND_INSTANCE' ||
+        editing ||
+        Boolean(
+          item.secondInstance.currentProgress ||
+          item.secondInstance.currentResult,
+        )
+      );
+    case 'execution':
+      return (
+        (order >= 9 && order <= 13) ||
+        editing ||
+        Boolean(
+          item.executionSubmission.current ||
+          item.executionConfirmation ||
+          item.executionMailing ||
+          item.executionFiling ||
+          item.executionFinish,
+        )
+      );
+    case 'closure-info':
+      return (
+        order >= 14 || editing || Boolean(item.closure?.current || item.archive)
+      );
+  }
+}
+
+const visibleSections = computed(() =>
+  sections.value.filter((section) => isSectionVisible(section)),
+);
+
+/** 快速定位：展开收起、只看已填、页内搜索。 */
 const locatorKeyword = ref('');
 const ONLY_FILLED_KEY = 'dev_cor.case.onlyFilled';
 /** 「仅看已填」记住上次选择：勾过一次后下次进页面仍是勾选状态。 */
@@ -119,23 +195,6 @@ watch(onlyFilled, (value) => {
   }
 });
 const expandedOverride = ref<Partial<Record<SectionKey, boolean>>>({});
-const highlighted = ref<SectionKey | null>(null);
-const sectionRefs = new Map<
-  SectionKey,
-  { scrollIntoView: (options: unknown) => void }
->();
-
-function registerSection(key: SectionKey, element: unknown): void {
-  const node = (element as { $el?: unknown } | null)?.$el ?? null;
-  const scrollable = node as {
-    scrollIntoView?: (options: unknown) => void;
-  } | null;
-  if (scrollable && typeof scrollable.scrollIntoView === 'function')
-    sectionRefs.set(key, {
-      scrollIntoView: (options: unknown) =>
-        scrollable.scrollIntoView?.(options),
-    });
-}
 
 function onSupplementCommand(kind: string): void {
   supplementKind.value = kind as CaseSupplementKind;
@@ -161,25 +220,15 @@ function isSectionExpanded(key: SectionKey): boolean | undefined {
   return expandedOverride.value[key];
 }
 
-function focusSection(key: SectionKey): void {
-  expandedOverride.value = { ...expandedOverride.value, [key]: true };
-  highlighted.value = key;
-  const target = sectionRefs.get(key);
-  if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  globalThis.setTimeout(() => {
-    if (highlighted.value === key) highlighted.value = null;
-  }, 1000);
-}
-
 function expandAll(): void {
   const next: Partial<Record<SectionKey, boolean>> = {};
-  for (const section of sections.value) next[section.key] = true;
+  for (const section of visibleSections.value) next[section.key] = true;
   expandedOverride.value = next;
 }
 
 function collapseAll(): void {
   const next: Partial<Record<SectionKey, boolean>> = {};
-  for (const section of sections.value) next[section.key] = false;
+  for (const section of visibleSections.value) next[section.key] = false;
   expandedOverride.value = next;
 }
 
@@ -187,7 +236,7 @@ const searchMatches = computed(() => {
   const keyword = locatorKeyword.value.trim().toLowerCase();
   if (keyword.length === 0) return null;
   const matched = new Set<SectionKey>();
-  for (const section of sections.value) {
+  for (const section of visibleSections.value) {
     const fields = [
       ...section.summary,
       ...section.groups.flatMap((group) => group.fields),
@@ -409,65 +458,47 @@ function edit(key: SectionKey): void {
 
 <template>
   <div class="case-workspace-details">
-    <div class="case-workspace-locator" data-test="workspace-locator">
-      <div class="case-workspace-locator__pills">
-        <button
-          v-for="section in sections"
-          :key="`pill-${section.key}`"
-          type="button"
-          class="case-workspace-locator__pill"
-          :class="{
-            'case-workspace-locator__pill--empty':
-              sectionFilledCount(section) === 0,
-            'case-workspace-locator__pill--active': highlighted === section.key,
-          }"
-          :data-test="`locator-pill-${section.key}`"
-          @click="focusSection(section.key)"
-        >
-          {{ section.title }}
-          <span class="case-workspace-locator__count">
-            {{ sectionFilledCount(section) }}
-          </span>
-        </button>
-      </div>
-      <div class="case-workspace-locator__actions">
-        <button
-          type="button"
-          class="case-workspace-locator__action"
-          data-test="locator-expand-all"
-          @click="expandAll"
-        >
-          全部展开
-        </button>
-        <button
-          type="button"
-          class="case-workspace-locator__action"
-          data-test="locator-collapse-all"
-          @click="collapseAll"
-        >
-          全部收起
-        </button>
-        <label class="case-workspace-locator__toggle">
+    <div class="case-workspace-topbar">
+      <slot name="glance" />
+      <div class="case-workspace-locator" data-test="workspace-locator">
+        <div class="case-workspace-locator__actions">
+          <button
+            type="button"
+            class="case-workspace-locator__action"
+            data-test="locator-expand-all"
+            @click="expandAll"
+          >
+            全部展开
+          </button>
+          <button
+            type="button"
+            class="case-workspace-locator__action"
+            data-test="locator-collapse-all"
+            @click="collapseAll"
+          >
+            全部收起
+          </button>
+          <label class="case-workspace-locator__toggle">
+            <input
+              v-model="onlyFilled"
+              type="checkbox"
+              data-test="locator-only-filled"
+            />
+            仅看已填
+          </label>
           <input
-            v-model="onlyFilled"
-            type="checkbox"
-            data-test="locator-only-filled"
+            v-model="locatorKeyword"
+            class="text-input case-workspace-locator__search"
+            type="search"
+            placeholder="搜索字段或值"
+            data-test="locator-search"
           />
-          仅看已填
-        </label>
-        <input
-          v-model="locatorKeyword"
-          class="text-input case-workspace-locator__search"
-          type="search"
-          placeholder="搜索字段或值"
-          data-test="locator-search"
-        />
+        </div>
       </div>
     </div>
     <CaseWorkspaceSection
-      v-for="section in sections"
+      v-for="section in visibleSections"
       :key="section.key"
-      :ref="(element) => registerSection(section.key, element)"
       :section-key="section.key"
       :title="section.title"
       :context-key="contextKey"
@@ -478,7 +509,7 @@ function edit(key: SectionKey): void {
       :default-expanded="section.key === 'case-info'"
       :editing="editingSection === section.key"
       :expanded="isSectionExpanded(section.key)"
-      :highlight="highlighted === section.key"
+      :highlight="false"
       :filled-count="sectionFilledCount(section)"
       :total-count="sectionTotalCount(section)"
       @edit="edit"

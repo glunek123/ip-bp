@@ -213,11 +213,11 @@ afterEach(() => {
   supplementApi.request.mockReset();
   localStorage.clear();
 });
-function mountSections() {
+function mountSections(overrides: Partial<CaseDetail> = {}) {
   const wrapper = mount(CaseDetailsSections, {
     attachTo: document.body,
     props: {
-      item: caseFixture(),
+      item: { ...caseFixture(), ...overrides } as CaseDetail,
       lead: null,
       leadState: 'idle',
       actions: actions(),
@@ -231,7 +231,7 @@ function mountSections() {
 
 describe('CaseDetailsSections with the real A2 section shell', () => {
   it('moves litigation date fields to first-instance without a file jump entry and hides retired case-info fields', async () => {
-    const wrapper = mountSections();
+    const wrapper = mountSections({ stage: 'WAITING_HEARING' });
     const caseInfo = wrapper.get('[data-section="case-info"]');
     expect(caseInfo.text()).not.toContain('律师交起诉状日');
     expect(caseInfo.text()).not.toContain('立案提交日');
@@ -241,14 +241,14 @@ describe('CaseDetailsSections with the real A2 section shell', () => {
     expect(firstInstance.text()).toContain('2026-10-04');
     expect(firstInstance.text()).toContain('诉状确认日');
     expect(firstInstance.text()).toContain('2026-10-03');
-    expect(firstInstance.text()).toContain('预交费日期');
+    expect(firstInstance.text()).toContain('预缴费日期');
     expect(firstInstance.text()).toContain('2026-10-06');
     // 日期字段旁不再出现「查看文件管理中的版本」跳转。
     expect(firstInstance.text()).not.toContain('查看文件管理中的版本');
   });
 
   it('uses a readable current refund workspace when the legacy closure workspace is unavailable', async () => {
-    const wrapper = mountSections();
+    const wrapper = mountSections({ stage: 'WAITING_JUDGMENT' });
     const refundWorkspace: RefundWorkspace = {
       caseId: 'case-1',
       inventoryVersionId: 'inventory-1',
@@ -436,7 +436,30 @@ describe('CaseDetailsSections with the real A2 section shell', () => {
     ).toBe('true');
   });
   it('renders eight sections in order, expanded, with readable labels, values and helpers', () => {
-    const wrapper = mountSections();
+    const wrapper = mountSections({
+      stage: 'SECOND_INSTANCE',
+      executionConfirmation: {
+        id: 'ec-1',
+        confirmedAt: '2026-10-15T00:00:00Z',
+        confirmedByUserId: 'user-1',
+        files: [],
+      } as unknown as CaseDetail['executionConfirmation'],
+      closure: {
+        current: {
+          id: 'cl-1',
+          kind: 'REGISTER',
+          closeAmt: '0.00',
+          closeAmountState: 'KNOWN',
+          closeAt: '2026-10-20',
+          recordedAt: '2026-10-20T00:00:00Z',
+          note: null,
+          correctionReason: null,
+          recordedByUserId: 'user-1',
+          files: [],
+        },
+        history: [],
+      } as unknown as CaseDetail['closure'],
+    });
     expect(
       wrapper
         .findAll('.case-workspace-section')
@@ -708,7 +731,7 @@ describe('CaseDetailsSections with the real A2 section shell', () => {
       },
     } as CaseClosureWorkspace;
     downloadVersion.mockReturnValue(new Promise<void>(() => {}));
-    const wrapper = mountSections();
+    const wrapper = mountSections({ stage: 'ARCHIVED' });
     await wrapper.setProps({ closureWorkspace, closureReadState: 'ready' });
     const table = wrapper.get('[data-test="workspace-effective-payments"]');
     expect(table.findAll('th').map((cell) => cell.text())).toEqual([
@@ -790,7 +813,7 @@ describe('CaseDetailsSections defendant inline edit keys', () => {
     const wrapper = mount(CaseDetailsSections, {
       attachTo: document.body,
       props: {
-        item: caseFixture(),
+        item: { ...caseFixture(), stage: 'WAITING_HEARING' },
         lead: null,
         leadState: 'idle',
         actions: acts,
@@ -819,5 +842,52 @@ describe('CaseDetailsSections defendant inline edit keys', () => {
     );
     await firstInstance.get('.case-workspace-section__edit').trigger('click');
     expect(wrapper.emitted('edit')?.[0]).toEqual(['first-instance']);
+  });
+
+  it('shows stage cards progressively, omits locator pills, and orders first-instance fields 4-per-row', async () => {
+    const complaintWrapper = mountSections({ stage: 'WAITING_COMPLAINT' });
+    expect(complaintWrapper.find('[data-test^="locator-pill-"]').exists()).toBe(
+      false,
+    );
+    expect(
+      complaintWrapper
+        .findAll('.case-workspace-section')
+        .map((s) => s.attributes('data-section')),
+    ).toEqual(['case-info', 'lead-info', 'first-instance', 'timeline']);
+
+    const labels = complaintWrapper
+      .get('[data-section="first-instance"]')
+      .findAll('.case-workspace-field__label')
+      .map((el) => el.text());
+    expect(labels.slice(0, 7)).toEqual([
+      '办案律师',
+      '诉状提交日',
+      '诉状确认日',
+      '标的额（万元）',
+      '起诉状',
+      '提交立案日期',
+      '立案法院',
+    ]);
+    const prepaymentIdx = labels.indexOf('预缴诉讼费');
+    expect(labels.slice(prepaymentIdx, prepaymentIdx + 4)).toEqual([
+      '预缴诉讼费',
+      '开庭日期',
+      '开庭地点',
+      '送达文书',
+    ]);
+
+    const execWrapper = mountSections({ stage: 'EXECUTING' });
+    expect(
+      execWrapper
+        .findAll('.case-workspace-section')
+        .map((s) => s.attributes('data-section')),
+    ).toEqual([
+      'case-info',
+      'lead-info',
+      'first-instance',
+      'judgment',
+      'execution',
+      'timeline',
+    ]);
   });
 });

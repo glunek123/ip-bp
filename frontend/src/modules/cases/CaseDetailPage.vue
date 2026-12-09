@@ -24,7 +24,6 @@ import CasePreservationDialog from './CasePreservationDialog.vue';
 
 import {
   computed,
-  nextTick,
   onActivated,
   onBeforeUnmount,
   onDeactivated,
@@ -76,7 +75,6 @@ import {
   type LegacyAttachmentItem,
 } from '../../api/legacy-attachments';
 import type { LeadProductInput } from '../../api/leads';
-import CaseLitigationRefundPanel from './CaseLitigationRefundPanel.vue';
 import { listCaseFileCatalog, exportCaseFiles } from '../../api/case-files';
 import {
   getCaseClosureWorkspace,
@@ -88,7 +86,6 @@ import {
 } from '../../api/case-supplements';
 import { getEvidenceSourceGroup, type EvidenceGroup } from '../../api/evidence';
 import { getCaseSettlement, type CaseSettlement } from '../../api/settlements';
-import type { RefundWorkspace } from '../../api/litigation-refunds';
 import CaseWorkspaceFees from './CaseWorkspaceFees.vue';
 import { CaseFinancePanel } from '../settlements';
 import type { CaseActualSummary } from '../settlements';
@@ -252,7 +249,6 @@ const lead = ref<LeadDetail | null>(null);
 const leadState = ref<LeadState>('idle');
 const closureWorkspace = ref<CaseClosureWorkspace | null>(null);
 const supplementWorkspace = ref<CaseSupplementWorkspace | null>(null);
-const refundWorkspace = ref<RefundWorkspace | null>(null);
 const evidenceGroup = ref<EvidenceGroup | null>(null);
 const settlementWorkspace = ref<CaseSettlement | null>(null);
 const leadMaterials = ref<OwnerMaterial[] | null>(null);
@@ -274,8 +270,6 @@ let routineReadGeneration = 0;
 // 承办律师指派能力：只在可补指派的案件上向服务端确认，未授权时不渲染入口。
 // 待匹配阶段由「匹配律师」表单承担（那里同时落结算约定），不另开指派入口。
 const lawyerAssignable = ref<{ caseVersion: number } | null>(null);
-/** 诉讼退费：有来源、历史或可登记时才占版面，否则由「更多操作」按需展开。 */
-const refundExpanded = ref(false);
 /** 执行申请后续资料：有可办动作、历史或待恢复请求时才占版面。 */
 const executionFollowupHasContent = computed(() => {
   const followups = item.value?.executionFilingFollowups;
@@ -285,15 +279,6 @@ const executionFollowupHasContent = computed(() => {
     followups.canSubmitSupplement === true ||
     followups.feedbacks.length > 0 ||
     followups.supplements.length > 0
-  );
-});
-const refundHasContent = computed(() => {
-  const workspace = refundWorkspace.value;
-  if (!workspace) return false;
-  return (
-    workspace.canRecord === true ||
-    workspace.sources.length > 0 ||
-    workspace.items.length > 0
   );
 });
 let lawyerAssignGeneration = 0;
@@ -866,6 +851,22 @@ const sectionEdits = ref<CaseSectionEditRecord[]>([]);
 const glance = computed(() =>
   item.value ? buildCaseWorkspaceGlance(item.value) : [],
 );
+const workspaceSubtitle = computed(() => {
+  const current = item.value;
+  if (!current) return '';
+  const court =
+    [current.courtName, current.courtCaseNo].filter(Boolean).join(' ') ||
+    '法院未登记';
+  const judge = current.judgeName ? ` · 法官 ${current.judgeName}` : '';
+  const defendantNames = current.defendants
+    .map((entry) => entry.name)
+    .filter(Boolean)
+    .join('、');
+  const party = defendantNames
+    ? `${current.customer.name} 诉 ${defendantNames}`
+    : current.customer.name;
+  return `${court}${judge} · ${party} · ${stageLabel(current.stage)}`;
+});
 const timelineEvents = computed(() =>
   item.value
     ? buildCaseWorkspaceEvents(
@@ -894,15 +895,6 @@ async function onWorkspaceCommand(command: string): Promise<void> {
       path: '/evidence',
       query: { entrySourceKind: 'CASE', entrySourceId: item.value?.id },
     });
-    return;
-  }
-  if (command === 'litigation-refund') {
-    refundExpanded.value = true;
-    await nextTick();
-    const panel = globalThis.document?.querySelector(
-      '[data-test="case-litigation-refunds"]',
-    ) as { scrollIntoView?: (options: unknown) => void } | null;
-    panel?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
     return;
   }
   if (command.startsWith('recover:')) {
@@ -2769,7 +2761,6 @@ function clearContext(): void {
   leadState.value = 'idle';
   closureWorkspace.value = null;
   supplementWorkspace.value = null;
-  refundWorkspace.value = null;
   evidenceGroup.value = null;
   settlementWorkspace.value = null;
   leadMaterials.value = null;
@@ -3468,7 +3459,7 @@ onBeforeUnmount(() => {
       v-if="item"
       v-show="accessVerified && state === 'ready'"
       :business-no="item.businessNo"
-      :subtitle="`${[item.courtName, item.courtCaseNo].filter(Boolean).join(' ') || '法院未登记'}${item.judgeName ? ' · 法官 ' + item.judgeName : ''} · ${item.customer.name} · ${stageLabel(item.stage)}`"
+      :subtitle="workspaceSubtitle"
       :active-tab="activeTab"
       :context-key="workspaceContext"
       @update:active-tab="selectTab"
@@ -3545,14 +3536,8 @@ onBeforeUnmount(() => {
                   </ElDropdownItem>
                 </template>
                 <ElDropdownItem
-                  command="litigation-refund"
-                  divided
-                  data-test="case-refund-entry"
-                >
-                  诉讼退费
-                </ElDropdownItem>
-                <ElDropdownItem
                   command="evidence"
+                  divided
                   data-test="open-case-evidence-entry"
                 >
                   登记或编辑证物
@@ -3646,21 +3631,6 @@ onBeforeUnmount(() => {
         </div>
       </template>
       <template #details>
-        <div class="case-workspace-glance" data-test="workspace-glance">
-          <div
-            v-for="entry in glance"
-            :key="entry.key"
-            class="case-workspace-glance__cell"
-          >
-            <span class="case-workspace-glance__label">{{ entry.label }}</span>
-            <span
-              class="case-workspace-glance__value"
-              :class="{ 'field-value--empty': isEmptyDisplay(entry.value) }"
-            >
-              {{ displayValue(entry.value) }}
-            </span>
-          </div>
-        </div>
         <CaseConsolidationTrace
           v-if="accessVerified && state === 'ready'"
           :case-id="item.id"
@@ -3839,7 +3809,6 @@ onBeforeUnmount(() => {
           :routine="routine"
           :closure-workspace="closureWorkspace"
           :supplement-workspace="supplementWorkspace"
-          :refund-workspace="refundWorkspace"
           :evidence-group="evidenceGroup"
           :settlement-workspace="settlementWorkspace"
           :lead-materials="leadMaterials"
@@ -3862,6 +3831,25 @@ onBeforeUnmount(() => {
           @supplement-changed="detailSourcesRevision += 1"
           @open-files="selectTab('files')"
         >
+          <template #glance>
+            <div class="case-workspace-glance" data-test="workspace-glance">
+              <div
+                v-for="entry in glance"
+                :key="entry.key"
+                class="case-workspace-glance__cell"
+              >
+                <span class="case-workspace-glance__label">{{
+                  entry.label
+                }}</span>
+                <span
+                  class="case-workspace-glance__value"
+                  :class="{ 'field-value--empty': isEmptyDisplay(entry.value) }"
+                >
+                  {{ displayValue(entry.value) }}
+                </span>
+              </div>
+            </div>
+          </template>
           <template #tools-case-info>
             <button
               v-if="item.stage === 'ARCHIVED'"
@@ -4576,15 +4564,6 @@ onBeforeUnmount(() => {
           :item="item"
           :actor-key="identity"
           @refresh="load"
-        />
-        <CaseLitigationRefundPanel
-          v-if="accessVerified && state === 'ready'"
-          v-show="refundHasContent || refundExpanded"
-          :actor-key="secondInstanceActorKey"
-          :case-id="item.id"
-          :refresh-key="`${item.version}:${identity}:${detailSourcesRevision}`"
-          @refresh="detailSourcesRevision += 1"
-          @workspace-loaded="refundWorkspace = $event"
         />
       </template>
       <template #files>
