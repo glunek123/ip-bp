@@ -13,6 +13,7 @@ const props = defineProps<{
   actorKey?: string;
   actorUserId?: string;
   actualEnabled?: boolean;
+  summaryOnly?: boolean;
 }>();
 const emit = defineEmits<{ 'actual-summary': [summary: CaseActualSummary] }>();
 const actualOpen = ref(false);
@@ -232,7 +233,11 @@ function displayAmount(row: AmountRow): string {
 </script>
 
 <template>
-  <section class="case-workspace-fees" aria-label="费用管理">
+  <section
+    v-if="!summaryOnly"
+    class="case-workspace-fees"
+    aria-label="费用管理"
+  >
     <details class="case-workspace-fees__history">
       <summary>金额来源与历史</summary>
       <h2>来源费用</h2>

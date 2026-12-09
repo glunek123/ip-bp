@@ -60,7 +60,7 @@ const props = defineProps<{
   editFields?: Record<
     string,
     {
-      kind: 'text' | 'textarea' | 'select' | 'multi';
+      kind: 'text' | 'textarea' | 'select' | 'multi' | 'date';
       value: string | string[];
       options?: Array<{ value: string; label: string }>;
     }
@@ -148,7 +148,13 @@ function isSectionVisible(section: WorkspaceSection): boolean {
         editing ||
         Boolean(
           item.secondInstance.currentProgress ||
-          item.secondInstance.currentResult,
+          item.secondInstance.currentResult ||
+          item.recordEdits?.secondInstanceAcceptances?.some(
+            (entry) =>
+              entry.acceptanceRevision > 0 ||
+              entry.acceptedAt !== null ||
+              entry.courtCaseNo !== null,
+          ),
         )
       );
     case 'execution':
@@ -329,14 +335,6 @@ function summaryGroups(
         field.label.startsWith('二审／'),
       ),
     },
-    {
-      title: '历史审级与退费归属',
-      fields: section.summary.filter(
-        (field) =>
-          !field.label.startsWith('一审／') &&
-          !field.label.startsWith('二审／'),
-      ),
-    },
   ];
 }
 async function downloadSummaryFile(
@@ -415,8 +413,6 @@ function hiddenWhileEditing(key: SectionKey, label: string): boolean {
 }
 const supplementsBySection: Partial<Record<SectionKey, CaseSupplementKind[]>> =
   {
-    execution: ['EXECUTION_FORMAL_ACCEPTANCE'],
-    judgment: ['REFUND_SOURCE_LINK'],
     timeline: ['MANUAL_ANNOTATION'],
   };
 const supplementLabels: Record<CaseSupplementKind, string> = {
@@ -629,6 +625,24 @@ function edit(key: SectionKey): void {
                       {{ option.label }}
                     </label>
                   </span>
+                  <input
+                    v-else-if="
+                      editField(field.label, group.id)!.kind === 'date'
+                    "
+                    type="date"
+                    class="text-input"
+                    :data-test="`edit-field-${field.label}`"
+                    :value="
+                      String(editField(field.label, group.id)!.value ?? '')
+                    "
+                    @input="
+                      emit(
+                        'update-field',
+                        fieldEditKey(field.label, group.id),
+                        inputValue($event),
+                      )
+                    "
+                  />
                   <input
                     v-else
                     class="text-input"

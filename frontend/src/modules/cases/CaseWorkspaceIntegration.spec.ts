@@ -1372,11 +1372,9 @@ describe('UI002 real case workspace host', () => {
       .trigger('click');
     const panel = wrapper.getComponent(CaseSectionRecordCorrectionPanel);
     await panel.get('[data-test="section-record-target"]').setValue(uid(55));
-    expect(
-      wrapper
-        .get('[data-section="second-instance"] .case-workspace-section__edit')
-        .attributes('disabled'),
-    ).toBeDefined();
+    expect(wrapper.find('[data-section="second-instance"]').exists()).toBe(
+      false,
+    );
     expect(
       panel.get('[data-test="section-record-date"]').element,
     ).toHaveProperty('value', '2026-10-08');
@@ -1597,20 +1595,22 @@ describe('UI002 real case workspace host', () => {
     item.canRegisterAcceptance = true;
     item.canMailExecution = true;
     const { wrapper } = await render(item);
-    for (const section of [
-      'case-info',
-      'first-instance',
-      'second-instance',
-      'judgment',
-      'execution',
-      'closure-info',
-      'timeline',
-    ]) {
+    for (const section of ['case-info', 'first-instance', 'timeline']) {
       expect(
         wrapper
           .get(`[data-section="${section}"] .case-workspace-section__edit`)
           .attributes('disabled'),
       ).toBeDefined();
+    }
+    for (const hiddenSection of [
+      'second-instance',
+      'judgment',
+      'execution',
+      'closure-info',
+    ]) {
+      expect(wrapper.find(`[data-section="${hiddenSection}"]`).exists()).toBe(
+        false,
+      );
     }
     await wrapper
       .get('[data-test="workspace-primary-action"]')
@@ -1641,11 +1641,9 @@ describe('UI002 real case workspace host', () => {
       ],
     };
     const { wrapper } = await render(item);
-    expect(
-      wrapper
-        .get('[data-section="second-instance"] .case-workspace-section__edit')
-        .attributes('disabled'),
-    ).toBeDefined();
+    expect(wrapper.find('[data-section="second-instance"]').exists()).toBe(
+      false,
+    );
     await wrapper
       .get('[data-test="workspace-record-registration"]')
       .trigger('click');

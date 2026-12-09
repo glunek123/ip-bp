@@ -390,4 +390,159 @@ describe('CaseSectionInlineEditService', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(tx.case.update).not.toHaveBeenCalled();
   });
+
+  describe('updateStage', () => {
+    it('updates stage and writes an audit event', async () => {
+      const { db, tx, service } = createService();
+      allowCase(db);
+      tx.case.findUnique.mockResolvedValueOnce({
+        stage: 'WAITING_COMPLAINT',
+        version: 2,
+        archive: null,
+        earlyArchive: null,
+        closure: null,
+        earlyClosure: null,
+        executionFinish: null,
+      });
+      tx.case.update.mockResolvedValueOnce({
+        stage: 'WAITING_FILING',
+        version: 3,
+      });
+
+      const result = await service.updateStage(actor, 'case-1', {
+        stage: 'WAITING_FILING',
+      });
+
+      expect(result).toEqual({
+        id: 'case-1',
+        stage: 'WAITING_FILING',
+        version: 3,
+        auditEventId: 'audit-1',
+      });
+      expect(tx.case.update).toHaveBeenCalledWith({
+        where: { id: 'case-1' },
+        data: { stage: 'WAITING_FILING', version: { increment: 1 } },
+        select: { stage: true, version: true },
+      });
+      expect(tx.auditEvent.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          action: 'case.section.edited',
+          resourceType: 'CASE',
+          resourceId: 'case-1',
+          details: {
+            section: 'case-info',
+            sectionLabel: '案件信息',
+            reason: '运营卡片更正案件进展',
+            changes: [
+              {
+                key: 'stage',
+                label: '案件进展',
+                before: '待写诉状',
+                after: '待提交立案',
+              },
+            ],
+          },
+        }),
+        select: { id: true },
+      });
+    });
+
+    it('returns a no-op when stage is unchanged', async () => {
+      const { db, tx, service } = createService();
+      allowCase(db);
+      tx.case.findUnique.mockResolvedValueOnce({
+        stage: 'WAITING_COMPLAINT',
+        version: 2,
+        archive: null,
+        earlyArchive: null,
+        closure: null,
+        earlyClosure: null,
+        executionFinish: null,
+      });
+
+      const result = await service.updateStage(actor, 'case-1', {
+        stage: 'WAITING_COMPLAINT',
+      });
+
+      expect(result).toEqual({
+        id: 'case-1',
+        stage: 'WAITING_COMPLAINT',
+        version: 2,
+        auditEventId: null,
+      });
+      expect(tx.case.update).not.toHaveBeenCalled();
+      expect(tx.auditEvent.create).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      {
+        label: 'WAITING_ARCHIVE stage',
+        row: {
+          stage: 'WAITING_ARCHIVE',
+          version: 5,
+          archive: null,
+          earlyArchive: null,
+          closure: null,
+          earlyClosure: null,
+          executionFinish: null,
+        },
+      },
+      {
+        label: 'ARCHIVED stage',
+        row: {
+          stage: 'ARCHIVED',
+          version: 6,
+          archive: { id: 'arc-1' },
+          earlyArchive: null,
+          closure: null,
+          earlyClosure: null,
+          executionFinish: null,
+        },
+      },
+      {
+        label: 'existing closure record',
+        row: {
+          stage: 'EXECUTING',
+          version: 4,
+          archive: null,
+          earlyArchive: null,
+          closure: { id: 'clo-1' },
+          earlyClosure: null,
+          executionFinish: null,
+        },
+      },
+      {
+        label: 'existing executionFinish record',
+        row: {
+          stage: 'EXECUTING',
+          version: 4,
+          archive: null,
+          earlyArchive: null,
+          closure: null,
+          earlyClosure: null,
+          executionFinish: { id: 'fin-1' },
+        },
+      },
+    ])('rejects editing stage for $label', async ({ row }) => {
+      const { db, tx, service } = createService();
+      allowCase(db);
+      tx.case.findUnique.mockResolvedValueOnce(row);
+
+      await expect(
+        service.updateStage(actor, 'case-1', { stage: 'WAITING_HEARING' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(tx.case.update).not.toHaveBeenCalled();
+    });
+
+    it('rejects external actors', async () => {
+      const { service } = createService();
+      await expect(
+        service.updateStage(
+          { ...actor, clientCustomerId: 'cust-1' },
+          'case-1',
+          { stage: 'WAITING_HEARING' },
+        ),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+  });
 });

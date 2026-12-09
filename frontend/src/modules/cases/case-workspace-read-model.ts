@@ -2144,30 +2144,41 @@ export function buildCaseWorkspaceSections(
     }),
   );
   const secondProgress = item.secondInstance.currentProgress;
-  setSummary('second-instance', [
-    field(
-      '二审进展',
-      item.stage === 'SECOND_INSTANCE'
-        ? '二审办理阶段'
-        : secondProgress
-          ? '有二审办理记录'
+  setSummary(
+    'second-instance',
+    [
+      field(
+        '二审进展',
+        item.stage === 'SECOND_INSTANCE'
+          ? '二审办理阶段'
+          : secondProgress
+            ? '有二审办理记录'
+            : null,
+      ),
+      field('二审办理', secondProgress ? '已登记办理记录' : null),
+      field('二审文书', filenames(secondProgress?.documentFiles ?? [])),
+      date('二审开庭日期', secondProgress?.hearingAt ?? null),
+      field('二审开庭地点', secondProgress?.hearingPlace ?? null),
+      field('二审送达文书', filenames(secondProgress?.serviceFiles ?? [])),
+      field('二审法官', secondProgress?.judgeName ?? null),
+      field(
+        '二审裁判结果',
+        item.secondInstance.currentResult
+          ? (
+              {
+                REMAND: '发回重审',
+                CHANGE: '改判',
+                AFFIRM: '维持原判',
+              } as const
+            )[item.secondInstance.currentResult.result]
           : null,
-    ),
-    field('二审办理', secondProgress ? '已登记办理记录' : null),
-    field(
-      '二审裁判结果',
-      item.secondInstance.currentResult
-        ? ({ REMAND: '发回重审', CHANGE: '改判', AFFIRM: '维持原判' } as const)[
-            item.secondInstance.currentResult.result
-          ]
-        : null,
-    ),
-    field('二审文书', filenames(secondProgress?.documentFiles ?? [])),
-    date('二审开庭日期', secondProgress?.hearingAt ?? null),
-    field('二审开庭地点', secondProgress?.hearingPlace ?? null),
-    field('二审送达文书', filenames(secondProgress?.serviceFiles ?? [])),
-    field('二审法官', secondProgress?.judgeName ?? null),
-  ]);
+      ),
+    ].map((entry) => {
+      const next = { ...entry };
+      delete next.wide;
+      return next;
+    }),
+  );
   const firstJudgment = item.judgment.current;
   const secondJudgment = item.secondInstance.currentResult;
   const judgmentFactsById = new Map(
@@ -2327,21 +2338,9 @@ export function buildCaseWorkspaceSections(
         return `${refundPartyLabels[entry.party]}／${refundStatusLabels[entry.status]}／${entry.amount === null ? '金额待定' : `${entry.amount} 元`}／${entry.description}${sourceText}`;
       })
       .join('；') || '未关联';
-  const attributedRefundIds = new Set(
-    [...firstRefunds, ...secondRefunds].map((entry) => entry.itemId),
-  );
-  const unattributedRefunds = refundItems.filter(
-    (entry) => !attributedRefundIds.has(entry.itemId),
-  );
   const refundDataReady =
     hasCurrentRefundProjection ||
     Boolean(closureWorkspace && supplementWorkspace);
-  const projectedSourceRows = [...currentRefundRows.values()].filter(
-    (row) => row.source !== null,
-  );
-  const invalidProjectedSourceCount = projectedSourceRows.filter(
-    (row) => row.source?.valid === false,
-  ).length;
   setSummary('judgment', [
     date('一审／收到判决日期', firstJudgment?.judgmentReceivedAt ?? null),
     firstJudgment
@@ -2448,32 +2447,6 @@ export function buildCaseWorkspaceSections(
       '二审／退费清单明细',
       refundDataReady ? refundDetails(secondRefunds) : '退费来源暂不可读取',
     ),
-    field(
-      '诉讼退费来源',
-      hasCurrentRefundProjection
-        ? projectedSourceRows.length
-          ? `${projectedSourceRows.length} 条服务端来源关联${invalidProjectedSourceCount ? `；${invalidProjectedSourceCount} 条来源已失效` : ''}`
-          : '当前没有来源关联'
-        : !supplementWorkspace
-          ? '退费归属来源暂不可读取'
-          : refundLinks.length
-            ? `${refundLinks.length} 条精确来源关联`
-            : closureWorkspace
-              ? '未关联判决来源'
-              : '退费来源暂不可读取',
-    ),
-    field(
-      '历史审级未标明／清单金额',
-      refundDataReady
-        ? refundTotal(unattributedRefunds)
-        : '退费归属来源暂不可读取',
-    ),
-    field(
-      '历史审级未标明／清单明细',
-      refundDataReady
-        ? refundDetails(unattributedRefunds)
-        : '退费归属来源暂不可读取',
-    ),
   ]);
   const formalExecution = supplement(
     'EXECUTION_FORMAL_ACCEPTANCE',
@@ -2481,7 +2454,12 @@ export function buildCaseWorkspaceSections(
     item.executionFiling?.id ?? '__missing__',
   );
   setSummary('execution', [
-    date('执行立案日期', item.executionFiling?.submittedAt ?? null),
+    date(
+      '执行立案日期',
+      item.executionFiling?.submittedAt ??
+        item.legacyFacts?.executionOn ??
+        null,
+    ),
     field(
       '执行立案截图',
       filenames(item.executionFiling?.files ?? []),
@@ -2500,21 +2478,17 @@ export function buildCaseWorkspaceSections(
     ),
     field(
       '执行案号',
-      supplementValue(
-        formalExecution?.courtCaseNo,
-        supplementHeads(
-          'EXECUTION_FORMAL_ACCEPTANCE',
-          undefined,
-          item.executionFiling?.id ?? '__missing__',
-        ).length,
-      ),
+      formalExecution?.courtCaseNo ??
+        item.legacyFacts?.executionNo ??
+        supplementValue(
+          formalExecution?.courtCaseNo,
+          supplementHeads(
+            'EXECUTION_FORMAL_ACCEPTANCE',
+            undefined,
+            item.executionFiling?.id ?? '__missing__',
+          ).length,
+        ),
     ),
-    ...(item.legacyFacts?.executionNo && !formalExecution?.courtCaseNo
-      ? [field('历史执行案号', item.legacyFacts.executionNo)]
-      : []),
-    ...(item.legacyFacts?.executionOn
-      ? [date('历史执行日期', item.legacyFacts.executionOn)]
-      : []),
     field(
       '执行文书',
       supplementValue(

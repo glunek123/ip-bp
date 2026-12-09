@@ -1422,12 +1422,12 @@ describe('settlement update panel safety', () => {
       expect(save).not.toHaveBeenCalled();
       expect(wrapper.text()).toContain('请选择付款类型');
       await wrapper.get('[data-test="payment-type"]').setValue('INSTALLMENTS');
-      expect(wrapper.get('[data-test="unknown"]').element).toHaveProperty(
-        'checked',
-        true,
+      expect(wrapper.find('[data-test="unknown"]').exists()).toBe(false);
+      expect(wrapper.get('[data-test="amount"]').element).toHaveProperty(
+        'value',
+        '',
       );
       if (amount !== null) {
-        await wrapper.get('[data-test="unknown"]').setValue(false);
         await wrapper.get('[data-test="amount"]').setValue(amount);
       }
       await wrapper.get('form').trigger('submit');
@@ -1448,10 +1448,7 @@ describe('settlement update panel safety', () => {
       closure: { ...value.closure, amount: null },
     });
     const wrapper = await setup('pending-amount');
-    expect(wrapper.get('[data-test="unknown"]').element).toHaveProperty(
-      'checked',
-      true,
-    );
+    expect(wrapper.find('[data-test="unknown"]').exists()).toBe(false);
     expect(wrapper.get('[data-test="amount"]').element).toHaveProperty(
       'value',
       '',

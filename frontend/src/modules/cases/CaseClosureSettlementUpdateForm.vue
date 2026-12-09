@@ -119,7 +119,6 @@ watch(amount, (value) => {
   if (customerEdit.value.mode === 'KEEP') customerEdit.value.mode = 'AUTOMATIC';
   if (lawyerEdit.value.mode === 'KEEP') lawyerEdit.value.mode = 'AUTOMATIC';
 });
-const unknown = ref(props.source.closeAmt === null);
 const paymentType = ref(props.source.paymentType);
 const paymentTypeError = ref('');
 const savedPayments = computed(() =>
@@ -210,10 +209,46 @@ const receipts = ref<{ paymentVersionId: string; files: globalThis.File[] }[]>(
   [],
 );
 const error = ref('');
-const refundKind = ref<'KEEP' | RefundCommand['kind']>('KEEP');
+const refundTouched = ref(false);
+const refundKind = ref<'RECORD' | 'DECLARE_NOT_APPLICABLE'>(
+  props.source.refund?.completeness === 'NOT_APPLICABLE'
+    ? 'DECLARE_NOT_APPLICABLE'
+    : 'RECORD',
+);
 const refundItems = ref<RefundItem[]>(
   props.source.refund?.items.map((item) => ({ ...item })) ?? [],
 );
+function normalizeRefundItemForCompare(item: RefundItem) {
+  const trimmedAmount = item.amount?.trim() ?? '';
+  return {
+    itemId: item.itemId,
+    party: item.party,
+    status: item.status,
+    description: item.description.trim(),
+    amount: trimmedAmount === '' ? null : trimmedAmount,
+  };
+}
+const refundModified = computed(() => {
+  const sourceRefund = props.source.refund;
+  if (!sourceRefund) return false;
+  const wasNotApplicable = sourceRefund.completeness === 'NOT_APPLICABLE';
+  if (refundKind.value === 'DECLARE_NOT_APPLICABLE') {
+    return !wasNotApplicable;
+  }
+  if (wasNotApplicable) return true;
+  if (refundItems.value.length !== sourceRefund.items.length) return true;
+  return refundItems.value.some((item, index) => {
+    const next = normalizeRefundItemForCompare(item);
+    const prev = normalizeRefundItemForCompare(sourceRefund.items[index]!);
+    return (
+      next.itemId !== prev.itemId ||
+      next.party !== prev.party ||
+      next.status !== prev.status ||
+      next.description !== prev.description ||
+      next.amount !== prev.amount
+    );
+  });
+});
 const declaration = ref(props.source.settlement?.declaration ?? 'UNKNOWN');
 const settlementChanged = ref(false);
 const customerModeTouched = ref(false);
@@ -264,13 +299,16 @@ watch(
     };
     closeAt.value = source.closeAt ?? '';
     amount.value = source.closeAmt ?? '';
-    unknown.value = source.closeAmt === null;
     paymentType.value = source.paymentType;
     paymentTypeError.value = '';
     records.value = [];
     documents.value = [];
     receipts.value = [];
-    refundKind.value = 'KEEP';
+    refundTouched.value = false;
+    refundKind.value =
+      source.refund?.completeness === 'NOT_APPLICABLE'
+        ? 'DECLARE_NOT_APPLICABLE'
+        : 'RECORD';
     refundItems.value = source.refund?.items.map((item) => ({ ...item })) ?? [];
     declaration.value = source.settlement?.declaration ?? 'UNKNOWN';
     settlementChanged.value = termsRefreshed;
@@ -279,6 +317,7 @@ watch(
   { deep: true, flush: 'sync' },
 );
 function addRefund() {
+  refundTouched.value = true;
   refundItems.value.push({
     itemId: globalThis.crypto.randomUUID(),
     party: 'COURT',
@@ -400,9 +439,11 @@ function submit() {
     error.value = '请选择付款类型，再保存结案更新。';
     return;
   }
+  const trimmedAmount = amount.value.trim();
+  const amountPending = trimmedAmount === '';
   if (
     (closeAt.value !== '' && !date(closeAt.value)) ||
-    (!unknown.value && !money.test(amount.value)) ||
+    (!amountPending && !money.test(trimmedAmount)) ||
     !records.value.every(validPayment) ||
     (paymentType.value === 'ONE_TIME' &&
       props.source.payments.length + records.value.length > 1)
@@ -410,19 +451,15 @@ function submit() {
     error.value = '请核对日期、金额和付款资料；一次性付款最多一笔有效记录。';
     return;
   }
-  if (refundKind.value === 'RECORD') {
+  if (
+    (refundTouched.value || refundModified.value) &&
+    refundKind.value === 'RECORD'
+  ) {
     const refundError = validateRefundItems(refundItems.value);
     if (refundError) {
       error.value = refundError;
       return;
     }
-  }
-  if (
-    refundKind.value === 'CONFIRM_COMPLETE' &&
-    !props.source.refund?.versionId
-  ) {
-    error.value = '请先登记退费清单并取得版本，再确认完整。';
-    return;
   }
   if (
     [customerEdit.value, lawyerEdit.value].some(
@@ -449,26 +486,23 @@ function submit() {
           lawyerEdit.value.mode === 'MANUAL' ? lawyerEdit.value.amount : null,
       },
     },
-    ...(props.source.refund && refundKind.value !== 'KEEP'
+    ...(props.source.refund && (refundTouched.value || refundModified.value)
       ? {
           refund: {
             expectedVersionId: props.source.refund.versionId,
             kind: refundKind.value,
-            ...(refundKind.value === 'CONFIRM_COMPLETE'
-              ? {}
-              : {
-                  items:
-                    refundKind.value === 'DECLARE_NOT_APPLICABLE'
-                      ? []
-                      : refundItems.value.map((item) => {
-                          const trimmedAmount = item.amount?.trim() ?? '';
-                          return {
-                            ...item,
-                            description: item.description.trim(),
-                            amount: trimmedAmount === '' ? null : trimmedAmount,
-                          };
-                        }),
-                }),
+            items:
+              refundKind.value === 'DECLARE_NOT_APPLICABLE'
+                ? []
+                : refundItems.value.map((item) => {
+                    const trimmedRefundAmount = item.amount?.trim() ?? '';
+                    return {
+                      ...item,
+                      description: item.description.trim(),
+                      amount:
+                        trimmedRefundAmount === '' ? null : trimmedRefundAmount,
+                    };
+                  }),
           },
         }
       : {}),
@@ -500,8 +534,8 @@ function submit() {
     closeAt: canEditClosureFacts.value
       ? closeAt.value || null
       : props.source.closeAt,
-    closeAmt: unknown.value ? null : amount.value,
-    closeAmountState: unknown.value ? 'PENDING' : 'KNOWN',
+    closeAmt: amountPending ? null : trimmedAmount,
+    closeAmountState: amountPending ? 'PENDING' : 'KNOWN',
     paymentType: paymentType.value,
     paymentRecords: records.value.map((r) => ({ ...r })),
     preservedDocumentIds: props.source.documents.map((d) => d.id),
@@ -537,19 +571,9 @@ function submit() {
         />
       </label>
       <label class="settle-field">
-        <span class="settle-label">
-          结案金额（元）
-          <span class="settle-check">
-            <input
-              v-model="unknown"
-              type="checkbox"
-              data-test="unknown"
-            />金额待确认
-          </span>
-        </span>
+        <span class="settle-label">结案金额（元）</span>
         <input
           v-model="amount"
-          :disabled="unknown"
           inputmode="decimal"
           data-test="amount"
           @keydown.enter.prevent
@@ -892,29 +916,26 @@ function submit() {
         </li>
       </ul>
       <div class="settle-inline settle-inline--narrow">
-        <select v-model="refundKind" aria-label="退费操作">
-          <option value="KEEP">保留原清单</option>
-          <option value="RECORD">登记清单</option>
-          <option value="CONFIRM_COMPLETE" :disabled="!source.refund.versionId">
-            确认已登记完整
-          </option>
+        <select
+          v-model="refundKind"
+          aria-label="退费操作"
+          @change="refundTouched = true"
+        >
+          <option value="RECORD">有诉讼退费</option>
           <option value="DECLARE_NOT_APPLICABLE">无诉讼退费（0元）</option>
         </select>
       </div>
-      <p
-        v-if="!source.refund.versionId"
-        class="settle-hint settle-hint--tiny"
-        data-test="refund-confirm-hint"
-      >
-        「确认已登记完整」需先登记并保存退费清单。
-      </p>
       <div v-if="refundKind === 'RECORD'" class="refund-editor">
         <div
           v-for="item in refundItems"
           :key="item.itemId"
           class="refund-editor__row"
         >
-          <select v-model="item.party" aria-label="退费对象">
+          <select
+            v-model="item.party"
+            aria-label="退费对象"
+            @change="refundTouched = true"
+          >
             <option value="COURT">法院</option>
             <option value="DEFENDANT">被告</option>
           </select>
@@ -923,8 +944,13 @@ function submit() {
             aria-label="退费金额"
             inputmode="decimal"
             placeholder="待确认"
+            @input="refundTouched = true"
           />
-          <select v-model="item.status" aria-label="退费状态">
+          <select
+            v-model="item.status"
+            aria-label="退费状态"
+            @change="refundTouched = true"
+          >
             <option
               v-for="status in refundStatuses"
               :key="status.value"
@@ -941,6 +967,7 @@ function submit() {
             v-model="item.description"
             aria-label="退费说明"
             placeholder="退费说明（选填）"
+            @input="refundTouched = true"
           />
           <button
             type="button"
@@ -948,9 +975,10 @@ function submit() {
             aria-label="移除此项"
             data-test="remove-refund"
             @click="
+              refundTouched = true;
               refundItems = refundItems.filter(
                 (row) => row.itemId !== item.itemId,
-              )
+              );
             "
           >
             ×

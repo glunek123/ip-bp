@@ -97,6 +97,7 @@ import type {
 import {
   buildCaseWorkspaceEvents,
   buildCaseWorkspaceGlance,
+  caseStageLabels,
   workspaceDate,
   type LeadState,
 } from './case-workspace-read-model';
@@ -107,8 +108,10 @@ import {
   updateCaseLegacyProducts,
   listCaseSectionEdits,
   updateCaseSectionEdits,
+  updateCaseStage,
   type CaseLegacyProductEditItem,
   type CaseSectionEditRecord,
+  type CaseStage,
   revokeCaseArchive,
   archiveCase,
   caseArchiveSession,
@@ -308,9 +311,65 @@ const inlineCommand = ref('');
 const caseDraft = reactive({
   caseType: '' as LeadCaseType | '',
   infringementTypes: [] as InfringementType[],
+  stage: '' as CaseStage | '',
+});
+const editableCaseStages: readonly CaseStage[] = [
+  'PENDING_MATCH',
+  'WAITING_COMPLAINT',
+  'WAITING_COMPLAINT_CONFIRMATION',
+  'WAITING_COMPLAINT_STAMP',
+  'WAITING_FILING',
+  'WAITING_FORMAL_ACCEPTANCE',
+  'WAITING_HEARING',
+  'WAITING_JUDGMENT',
+  'SECOND_INSTANCE',
+  'WAITING_EXECUTION_DOCUMENTS',
+  'WAITING_EXECUTION_CONFIRMATION',
+  'WAITING_EXECUTION_STAMP',
+  'WAITING_EXECUTION_FILING',
+  'EXECUTING',
+];
+const editableCaseStageOptions = editableCaseStages.map((stage) => ({
+  value: stage,
+  label: caseStageLabels[stage],
+}));
+const canEditCaseStage = computed(() => {
+  const current = item.value;
+  if (!current || routine.value?.canEdit !== true) return false;
+  if (current.stage === 'WAITING_ARCHIVE' || current.stage === 'ARCHIVED')
+    return false;
+  return (
+    !current.archive &&
+    !current.earlyArchive &&
+    !current.closure &&
+    !current.earlyClosure &&
+    !current.executionFinish
+  );
 });
 const caseInfoSaving = ref(false);
 const caseInfoError = ref('');
+const executionDraft = reactive({
+  executionOn: '',
+  executionNo: '',
+});
+const executionSaving = ref(false);
+const executionError = ref('');
+const hasFormalExecutionCourtCaseNo = computed(() => {
+  const entries = supplementWorkspace.value?.entries ?? [];
+  const sourceId = item.value?.executionFiling?.id ?? '__missing__';
+  const priorIds = new Set(
+    entries
+      .map((entry) => entry.priorEntryId)
+      .filter((id): id is string => id !== null),
+  );
+  const heads = entries.filter(
+    (entry) =>
+      entry.kind === 'EXECUTION_FORMAL_ACCEPTANCE' &&
+      !priorIds.has(entry.id) &&
+      entry.sourceId === sourceId,
+  );
+  return heads.length === 1 && Boolean(heads[0]!.courtCaseNo);
+});
 const defendantProfileDrafts = reactive<
   Record<
     string,
@@ -334,11 +393,35 @@ const switchingToOrgDefendants = computed(() =>
     : [],
 );
 const caseEditFields = computed(() => {
+  if (inlineEditSection.value === 'execution') {
+    if (routine.value?.canEdit !== true) return null;
+    const fields: Record<
+      string,
+      {
+        kind: 'text' | 'textarea' | 'select' | 'multi' | 'date';
+        value: string | string[];
+        options?: Array<{ value: string; label: string }>;
+      }
+    > = {};
+    if (!item.value?.executionFiling) {
+      fields['执行立案日期'] = {
+        kind: 'date',
+        value: executionDraft.executionOn,
+      };
+    }
+    if (!hasFormalExecutionCourtCaseNo.value) {
+      fields['执行案号'] = {
+        kind: 'text',
+        value: executionDraft.executionNo,
+      };
+    }
+    return Object.keys(fields).length > 0 ? fields : null;
+  }
   if (inlineEditSection.value !== 'case-info') return null;
   const fields: Record<
     string,
     {
-      kind: 'text' | 'textarea' | 'select' | 'multi';
+      kind: 'text' | 'textarea' | 'select' | 'multi' | 'date';
       value: string | string[];
       options?: Array<{ value: string; label: string }>;
     }
@@ -382,6 +465,13 @@ const caseEditFields = computed(() => {
       };
     }
   }
+  if (canEditCaseStage.value && item.value) {
+    fields['案件进展'] = {
+      kind: 'select',
+      value: caseDraft.stage || item.value.stage,
+      options: editableCaseStageOptions,
+    };
+  }
   // 类型存放在来源线索上，没有来源线索的案件不允许在此更正。
   if (lead.value) {
     fields['案件类型'] = {
@@ -424,7 +514,13 @@ function updateCaseField(label: string, value: string | string[]): void {
     else if (field === '户籍地址' || field === '住所地') draft.address = text;
     return;
   }
-  if (label === '案件类型') caseDraft.caseType = value as LeadCaseType;
+  if (inlineEditSection.value === 'execution') {
+    if (label === '执行立案日期') executionDraft.executionOn = String(value);
+    else if (label === '执行案号') executionDraft.executionNo = String(value);
+    return;
+  }
+  if (label === '案件进展') caseDraft.stage = value as CaseStage;
+  else if (label === '案件类型') caseDraft.caseType = value as LeadCaseType;
   else if (label === '侵权类型')
     caseDraft.infringementTypes = [...(value as InfringementType[])];
 }
@@ -529,7 +625,16 @@ async function saveCaseInfo(): Promise<void> {
         idempotencyKey: globalThis.crypto.randomUUID(),
       });
     }
-    if (!contactSaved && !typesChanged && !profileSaved) {
+    const stageChanged =
+      canEditCaseStage.value &&
+      !!caseDraft.stage &&
+      caseDraft.stage !== current.stage;
+    if (stageChanged) {
+      await updateCaseStage(current.id, {
+        stage: caseDraft.stage as CaseStage,
+      });
+    }
+    if (!contactSaved && !typesChanged && !profileSaved && !stageChanged) {
       caseInfoError.value = '没有需要保存的改动。';
       return;
     }
@@ -547,6 +652,45 @@ async function saveCaseInfo(): Promise<void> {
     if (contactSaved) await load();
   } finally {
     caseInfoSaving.value = false;
+  }
+}
+
+async function saveExecutionInfo(): Promise<void> {
+  const current = item.value;
+  if (!current || executionSaving.value) return;
+  executionSaving.value = true;
+  executionError.value = '';
+  try {
+    const initialOn = current.legacyFacts?.executionOn?.slice(0, 10) ?? '';
+    const initialNo = current.legacyFacts?.executionNo ?? '';
+    const fields: Record<string, string | null> = {};
+    if (!current.executionFiling) {
+      const nextOn = executionDraft.executionOn.trim();
+      if (nextOn !== initialOn) {
+        fields.executionOn = nextOn === '' ? null : nextOn;
+      }
+    }
+    if (!hasFormalExecutionCourtCaseNo.value) {
+      const nextNo = executionDraft.executionNo.trim();
+      if (nextNo !== initialNo) {
+        fields.executionNo = nextNo === '' ? null : nextNo;
+      }
+    }
+    if (Object.keys(fields).length === 0) {
+      executionError.value = '没有需要保存的改动。';
+      return;
+    }
+    await updateCaseSectionEdits(current.id, {
+      section: 'execution',
+      fields,
+    });
+    inlineEditSection.value = null;
+    await load();
+  } catch (failure) {
+    executionError.value =
+      failure instanceof Error ? failure.message : '保存失败，请稍后重试';
+  } finally {
+    executionSaving.value = false;
   }
 }
 
@@ -982,7 +1126,13 @@ function editSection(section: SectionKey): void {
     if (section === 'case-info') {
       caseDraft.caseType = lead.value?.caseType ?? '';
       caseDraft.infringementTypes = [...(lead.value?.infringementTypes ?? [])];
+      caseDraft.stage = item.value?.stage ?? '';
       caseInfoError.value = '';
+    } else if (section === 'execution') {
+      executionDraft.executionOn =
+        item.value?.legacyFacts?.executionOn?.slice(0, 10) ?? '';
+      executionDraft.executionNo = item.value?.legacyFacts?.executionNo ?? '';
+      executionError.value = '';
     }
     // 迁入案件没有原生子记录时，补充字段仍在同一张卡片内原位更正。
     if (
@@ -990,10 +1140,13 @@ function editSection(section: SectionKey): void {
       section === 'first-instance' ||
       section === 'second-instance' ||
       section === 'judgment' ||
-      section === 'execution' ||
       section === 'closure-info'
     )
       openLegacyFactsInline(section);
+    else {
+      legacyInlineSection.value = null;
+      legacyError.value = '';
+    }
     inlineCommand.value =
       sectionEditCommands.value.find((entry) => entry.section === section)
         ?.id ?? '';
@@ -1069,6 +1222,7 @@ function resetCaseInfoDrafts(): void {
     delete defendantProfileDrafts[key];
   caseDraft.caseType = lead.value?.caseType ?? '';
   caseDraft.infringementTypes = [...(lead.value?.infringementTypes ?? [])];
+  caseDraft.stage = item.value?.stage ?? '';
   caseInfoError.value = '';
 }
 function closeInlineEdit(): void {
@@ -4453,15 +4607,35 @@ onBeforeUnmount(() => {
                 @state-change="recordRequestRevision += 1"
               />
             </section>
-            <CaseLegacyFactsInlineEditor
-              v-if="legacyInlineSection === 'execution'"
-              section="execution"
-              :initial="legacyFactsInitial"
-              :saving="legacySaving"
-              :error="legacyError"
-              @save="saveLegacyFacts"
-              @cancel="closeLegacyFactsInline"
-            />
+            <section
+              v-if="
+                inlineEditSection === 'execution' &&
+                caseEditFields &&
+                Object.keys(caseEditFields).length > 0
+              "
+              class="case-inline-editor"
+              data-test="execution-inline-actions"
+            >
+              <p v-if="executionError" role="alert">{{ executionError }}</p>
+              <div class="form-actions">
+                <button
+                  type="button"
+                  data-test="execution-info-save"
+                  :disabled="executionSaving"
+                  @click="saveExecutionInfo"
+                >
+                  保存
+                </button>
+                <button
+                  type="button"
+                  data-test="execution-info-cancel"
+                  :disabled="executionSaving"
+                  @click="closeInlineEdit"
+                >
+                  取消
+                </button>
+              </div>
+            </section>
           </template>
           <template #edit-second-instance>
             <section
@@ -4593,6 +4767,7 @@ onBeforeUnmount(() => {
           :actual-enabled="
             activeTab === 'fees' && accessVerified && state === 'ready'
           "
+          summary-only
           @actual-summary="actualSummary = $event"
       /></template>
       <template #editors>

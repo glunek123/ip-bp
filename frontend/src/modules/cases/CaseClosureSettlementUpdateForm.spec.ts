@@ -49,9 +49,10 @@ describe('current effective payment totals', () => {
     expect(wrapper.get('[data-test="payment-total"]').text()).toContain(
       '0.00 元',
     );
-    expect(wrapper.get('[data-test="unknown"]').element).toHaveProperty(
-      'checked',
-      true,
+    expect(wrapper.find('[data-test="unknown"]').exists()).toBe(false);
+    expect(wrapper.get('[data-test="amount"]').element).toHaveProperty(
+      'value',
+      '',
     );
   });
   it('adds 0.1 and 0.2 exactly and distinguishes saved payments from the unsaved preview', async () => {
@@ -274,7 +275,6 @@ describe('settlement update isolated draft', () => {
     const wrapper = mount(Form, { props: { source } });
     expect(wrapper.find('[data-test="cancel"]').exists()).toBe(false);
     expect(wrapper.emitted('draft')).toBeUndefined();
-    await wrapper.get('[data-test="unknown"]').setValue(false);
     await wrapper.get('[data-test="amount"]').setValue('0');
     await wrapper.get('form').trigger('submit');
     expect(wrapper.emitted('draft')?.[0]?.[0]).toMatchObject({
@@ -302,7 +302,6 @@ describe('settlement update source and refund versions', () => {
   };
   it('resets all local drafts when authorized source changes', async () => {
     const wrapper = mount(Form, { props: { source: withRefund } });
-    await wrapper.get('[data-test="unknown"]').setValue(false);
     await wrapper.get('[data-test="amount"]').setValue('999');
     await wrapper
       .get('[aria-label="退费操作"]')
@@ -346,17 +345,22 @@ describe('settlement update source and refund versions', () => {
       refund: { items: [] },
     });
   });
-  it('confirms the source inventory version without sending modified rows and cancel never submits', async () => {
+  it('defaults refund selector to 有诉讼退费 with only 无诉讼退费（0元） as alternative', () => {
     const wrapper = mount(Form, { props: { source: withRefund } });
-    await wrapper.get('[aria-label="退费操作"]').setValue('CONFIRM_COMPLETE');
-    expect(wrapper.find('[data-test="cancel"]').exists()).toBe(false);
-    expect(wrapper.emitted('draft')).toBeUndefined();
-    await wrapper.get('form').trigger('submit');
-    const draft = wrapper.emitted('draft')?.[0]?.[0];
-    expect(draft).toMatchObject({
-      refund: { expectedVersionId: 'refund-v1', kind: 'CONFIRM_COMPLETE' },
-    });
-    expect(draft).not.toHaveProperty('refund.items');
+    const select = wrapper.get('[aria-label="退费操作"]');
+    expect(select.element).toHaveProperty('value', 'RECORD');
+    expect(
+      select.findAll('option').map((option) => ({
+        value: option.attributes('value'),
+        label: option.text(),
+      })),
+    ).toEqual([
+      { value: 'RECORD', label: '有诉讼退费' },
+      { value: 'DECLARE_NOT_APPLICABLE', label: '无诉讼退费（0元）' },
+    ]);
+    expect(wrapper.find('[data-test="refund-confirm-hint"]').exists()).toBe(
+      false,
+    );
   });
 });
 

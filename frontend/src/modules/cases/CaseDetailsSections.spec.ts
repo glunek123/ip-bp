@@ -279,11 +279,10 @@ describe('CaseDetailsSections with the real A2 section shell', () => {
       ],
     };
     await wrapper.setProps({ closureReadState: 'failed', refundWorkspace });
-    const judgment = wrapper.get('[data-section="judgment"]').text();
-    expect(judgment).toContain('41.00 元');
-    expect(judgment).toContain('判决后登记事项');
-    expect(judgment).toContain('来源未关联');
-    expect(judgment).toContain('当前没有来源关联');
+    const judgment = wrapper.get('[data-section="judgment"]');
+    expect(judgment.text()).not.toContain('历史审级与退费归属');
+    expect(judgment.text()).not.toContain('当前没有来源关联');
+    expect(judgment.find('[data-test="supplement-menu"]').exists()).toBe(false);
   });
 
   it('reopens an unknown supplement under the same actor after an authorization revision and resends its original body', async () => {
@@ -493,7 +492,7 @@ describe('CaseDetailsSections with the real A2 section shell', () => {
         .get('[data-section="judgment"]')
         .findAll('.case-workspace-summary-group h3')
         .map((heading) => heading.text()),
-    ).toEqual(['一审判决信息', '二审判决信息', '历史审级与退费归属']);
+    ).toEqual(['一审判决信息', '二审判决信息']);
     // 定位条自带筛选控件，卡片正文内部不应出现表单控件。
     expect(
       wrapper

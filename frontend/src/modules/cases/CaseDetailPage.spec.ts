@@ -19,8 +19,8 @@ import { useAuthStore } from '../../stores/auth';
 import { pinia } from '../../app/pinia';
 import { router } from '../../app/router';
 import App from '../../app/App.vue';
+import { CaseFinancePanel } from '../settlements';
 import * as http from '../../api/http';
-import ActualPanel from './CaseSettlementActualPanel.vue';
 import CaseDetailsSections from './CaseDetailsSections.vue';
 const actualWorkspaceRead = vi.hoisted(() => vi.fn());
 const refundWorkspaceRead = vi.hoisted(() => vi.fn());
@@ -82,6 +82,8 @@ vi.mock('../../api/litigation-refunds', () => ({
 const api = vi.hoisted(() => ({
   getCase: vi.fn(),
   getCaseRoutineProfile: vi.fn(),
+  updateCaseStage: vi.fn(),
+  updateCaseSectionEdits: vi.fn(),
   login: vi.fn(),
   getSession: vi.fn(),
 }));
@@ -99,6 +101,8 @@ vi.mock('../../api/case-routine', () => ({
 vi.mock('../../api/cases', async (original) => ({
   ...(await original<typeof import('../../api/cases')>()),
   getCase: api.getCase,
+  updateCaseStage: api.updateCaseStage,
+  updateCaseSectionEdits: api.updateCaseSectionEdits,
   listCases: vi.fn(async () => ({ items: [], counts: {}, total: 0 })),
   listLawyerCases: vi.fn(async () => ({ items: [], counts: {}, total: 0 })),
   listLawyerMatchCandidates: vi.fn(async () => []),
@@ -858,50 +862,46 @@ const detail: CaseDetail = {
   executionFinish: null,
 };
 
-it.each(['submitting', 'unknown'] as const)(
-  'blocks tab and route leave for archived actual %s using the existing workflow session',
-  async (state) => {
-    await router.push('/health');
-    api.getCase.mockResolvedValue({ ...detail, stage: 'ARCHIVED' });
-    actualWorkspaceRead.mockResolvedValue({
-      ...closureWorkspaceFixture,
-      caseId: detail.id,
-      stage: 'ARCHIVED',
-      actualRegistrationLawyers: [],
-      actual: {
-        connection: 'CONNECTED',
-        scope: 'CASE',
-        customerReceiptState: 'RECORDED',
-        lawyerInvoiceState: 'RECORDED',
-        customerReceivedAmount: '12.34',
-        lawyerInvoicedAmount: '4.56',
-      },
-    });
-    await router.push('/cases/case-1?tab=fees');
-    await flushPromises();
-    expect(wrapper!.get('[data-test="case-read-only"]').text()).toContain(
-      '案件已归档；普通资料和费用操作可从对应入口办理。',
-    );
-    expect(wrapper!.get('[data-test="case-read-only"]').text()).not.toContain(
-      '当前账号不能办理此案',
-    );
-    const actual = wrapper!.getComponent(ActualPanel);
-    const actualSession = actual.props('session');
-    expect(actualSession?.beginSubmit()).toBe(true);
-    if (state === 'unknown')
-      expect(actualSession?.endSubmit('unknown')).toBe(true);
-    await router.push('/cases/case-1?tab=details');
-    await flushPromises();
-    expect(router.currentRoute.value.query.tab).toBe('fees');
-    await router.push('/health');
-    expect(router.currentRoute.value.path).toBe('/cases/case-1');
-    if (state === 'unknown')
-      expect(actualSession?.beginSubmit({ recovery: true })).toBe(true);
-    expect(actualSession?.endSubmit('completed')).toBe(true);
-    await router.push('/health');
-    expect(router.currentRoute.value.path).toBe('/health');
-  },
-);
+it('shows settlement cards on #fees tab while hiding the legacy fee details and bottom actual section', async () => {
+  await router.push('/health');
+  api.getCase.mockResolvedValue({ ...detail, stage: 'ARCHIVED' });
+  actualWorkspaceRead.mockResolvedValue({
+    ...closureWorkspaceFixture,
+    caseId: detail.id,
+    stage: 'ARCHIVED',
+    actualRegistrationLawyers: [],
+    actual: {
+      connection: 'CONNECTED',
+      scope: 'CASE',
+      customerReceiptState: 'RECORDED',
+      lawyerInvoiceState: 'RECORDED',
+      customerReceivedAmount: '12.34',
+      lawyerInvoicedAmount: '4.56',
+    },
+  });
+  await router.push('/cases/case-1?tab=fees');
+  await flushPromises();
+  expect(wrapper!.get('[data-test="case-read-only"]').text()).toContain(
+    '案件已归档；普通资料和费用操作可从对应入口办理。',
+  );
+  expect(wrapper!.get('[data-test="case-read-only"]').text()).not.toContain(
+    '当前账号不能办理此案',
+  );
+  const feesPanel = wrapper!.get('#v-0-panel-fees');
+  expect(feesPanel.find('.case-workspace-fees').exists()).toBe(false);
+  expect(feesPanel.text()).not.toContain('金额来源与历史');
+  expect(feesPanel.text()).not.toContain('案件收付明细');
+  expect(feesPanel.text()).not.toContain('实际回款与律师开票');
+  const financePanel = wrapper!.getComponent(CaseFinancePanel);
+  expect(financePanel.props('actualSummary')).toEqual({
+    state: 'READY',
+    scope: 'CASE',
+    customerReceiptState: 'RECORDED',
+    lawyerInvoiceState: 'RECORDED',
+    customerReceivedAmount: '12.34',
+    lawyerInvoicedAmount: '4.56',
+  });
+});
 
 it('renders 2-field disclosure card and dialog, shortens product links, and lets defendant kind be edited without reason input', async () => {
   await router.push('/health');
@@ -1003,4 +1003,72 @@ it('renders 2-field disclosure card and dialog, shortens product links, and lets
   expect(
     caseInfoSection.find('[data-test="edit-field-法定代表人"]').exists(),
   ).toBe(true);
+});
+
+it('edits 案件进展 inline in case-info and edits current 执行信息 card fields inline without legacy form', async () => {
+  await router.push('/health');
+  api.getCaseRoutineProfile.mockResolvedValue({
+    revision: 0,
+    canEdit: true,
+    shopName: null,
+    shopExternalId: null,
+    remark: null,
+    products: [],
+  });
+  api.updateCaseStage.mockResolvedValue({
+    id: detail.id,
+    stage: 'WAITING_HEARING',
+    version: 2,
+    auditEventId: 'audit-stage',
+  });
+  api.updateCaseSectionEdits.mockResolvedValue({
+    id: detail.id,
+    updatedCount: 2,
+    auditEventId: 'audit-exec',
+  });
+  api.getCase.mockResolvedValue({
+    ...structuredClone(detail),
+    stage: 'EXECUTING',
+  });
+  await router.push('/cases/case-1');
+  await flushPromises();
+
+  const caseInfoSection = wrapper!.get('[data-section="case-info"]');
+  await caseInfoSection.get('.case-workspace-section__edit').trigger('click');
+  await flushPromises();
+  const stageSelect = caseInfoSection.get('[data-test="edit-field-案件进展"]');
+  expect(stageSelect.element.tagName).toBe('SELECT');
+  await stageSelect.setValue('WAITING_HEARING');
+  await wrapper!.get('[data-test="case-info-save"]').trigger('click');
+  await flushPromises();
+  expect(api.updateCaseStage).toHaveBeenCalledWith(detail.id, {
+    stage: 'WAITING_HEARING',
+  });
+
+  const executionSection = wrapper!.get('[data-section="execution"]');
+  expect(executionSection.find('[data-test="supplement-menu"]').exists()).toBe(
+    false,
+  );
+  await executionSection.get('.case-workspace-section__edit').trigger('click');
+  await flushPromises();
+  expect(
+    executionSection.find('[data-test="case-legacy-inline-editor"]').exists(),
+  ).toBe(false);
+  await executionSection
+    .get('[data-test="edit-field-执行立案日期"]')
+    .setValue('2026-11-12');
+  await executionSection
+    .get('[data-test="edit-field-执行案号"]')
+    .setValue('（2026）粤0304执99号');
+  await executionSection
+    .get('[data-test="execution-info-save"]')
+    .trigger('click');
+  await flushPromises();
+  expect(api.updateCaseSectionEdits).toHaveBeenCalledWith(detail.id, {
+    section: 'execution',
+    fields: {
+      executionOn: '2026-11-12',
+      executionNo: '（2026）粤0304执99号',
+    },
+  });
 });

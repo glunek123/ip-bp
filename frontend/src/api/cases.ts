@@ -9380,3 +9380,35 @@ export async function revokeCaseArchive(
     },
   )) as { id: string; stage: string };
 }
+
+/** 卡片原位更正案件进展（仅限非结案/非归档阶段）。 */
+export async function updateCaseStage(
+  id: string,
+  input: { stage: CaseStage; reason?: string | null },
+  options: RequestOptions = {},
+): Promise<{
+  id: string;
+  stage: CaseStage;
+  version: number;
+  auditEventId: string | null;
+}> {
+  const data = await requestJson(`/cases/${encodeURIComponent(id)}/stage`, {
+    ...options,
+    method: 'PATCH',
+    body: input,
+  });
+  if (
+    !record(data) ||
+    typeof data.id !== 'string' ||
+    !validStage(data.stage) ||
+    typeof data.version !== 'number' ||
+    (data.auditEventId !== null && typeof data.auditEventId !== 'string')
+  )
+    throw invalidResponse();
+  return data as unknown as {
+    id: string;
+    stage: CaseStage;
+    version: number;
+    auditEventId: string | null;
+  };
+}

@@ -7,7 +7,7 @@ import {
 import { AccessControlService } from '../../access-control/access-control.service';
 import { ActorContext } from '../../access-control/actor-context';
 import { DatabaseService } from '../../database/database.service';
-import { Prisma } from '../../generated/prisma/client';
+import { Prisma, type CaseStage } from '../../generated/prisma/client';
 import {
   CASE_SECTION_FACT_KEYS,
   CASE_SECTION_LABELS,
@@ -16,6 +16,56 @@ import {
   type CaseSectionKey,
   type LegacyFactChange,
 } from './case-legacy-fact-fields';
+
+export const EDITABLE_CASE_STAGES = [
+  'PENDING_MATCH',
+  'WAITING_COMPLAINT',
+  'WAITING_COMPLAINT_CONFIRMATION',
+  'WAITING_COMPLAINT_STAMP',
+  'WAITING_FILING',
+  'WAITING_FORMAL_ACCEPTANCE',
+  'WAITING_HEARING',
+  'WAITING_JUDGMENT',
+  'SECOND_INSTANCE',
+  'WAITING_EXECUTION_DOCUMENTS',
+  'WAITING_EXECUTION_CONFIRMATION',
+  'WAITING_EXECUTION_STAMP',
+  'WAITING_EXECUTION_FILING',
+  'EXECUTING',
+] as const;
+
+export type EditableCaseStage = (typeof EDITABLE_CASE_STAGES)[number];
+
+export const CASE_STAGE_LABELS: Record<CaseStage, string> = {
+  PENDING_MATCH: '待匹配',
+  WAITING_COMPLAINT: '待写诉状',
+  WAITING_COMPLAINT_CONFIRMATION: '诉状待确认',
+  WAITING_COMPLAINT_STAMP: '诉状待盖章',
+  WAITING_FILING: '待提交立案',
+  WAITING_FORMAL_ACCEPTANCE: '待正式立案',
+  WAITING_HEARING: '待开庭',
+  WAITING_JUDGMENT: '待判决',
+  SECOND_INSTANCE: '二审',
+  WAITING_EXECUTION_DOCUMENTS: '待写执行材料',
+  WAITING_EXECUTION_CONFIRMATION: '执行材料待确认',
+  WAITING_EXECUTION_STAMP: '执行材料待盖章',
+  WAITING_EXECUTION_FILING: '待申请执行',
+  EXECUTING: '强制执行中',
+  WAITING_ARCHIVE: '待归档',
+  ARCHIVED: '已归档',
+};
+
+export type CaseStageEditInput = {
+  stage: EditableCaseStage;
+  reason?: string | null;
+};
+
+export type CaseStageEditResult = {
+  id: string;
+  stage: CaseStage;
+  version: number;
+  auditEventId: string | null;
+};
 
 export type CaseSectionEditInput = {
   section: CaseSectionKey;
@@ -285,6 +335,101 @@ export class CaseSectionInlineEditService {
       return {
         id: caseId,
         updatedCount: changes.length,
+        auditEventId: audit.id,
+      };
+    });
+  }
+
+  /**
+   * 卡片原位更正案件进展：仅限非结案/非归档阶段且无终局记录的案件。
+   */
+  async updateStage(
+    actor: ActorContext,
+    caseId: string,
+    input: CaseStageEditInput,
+  ): Promise<CaseStageEditResult> {
+    await this.authorizeCaseEdit(actor, caseId);
+
+    const reason = (input.reason ?? '').trim() || '运营卡片更正案件进展';
+
+    return this.db.$transaction(async (tx) => {
+      const current = await tx.case.findUnique({
+        where: { id: caseId },
+        select: {
+          stage: true,
+          version: true,
+          archive: { select: { id: true } },
+          earlyArchive: { select: { id: true } },
+          closure: { select: { id: true } },
+          earlyClosure: { select: { id: true } },
+          executionFinish: { select: { id: true } },
+        },
+      });
+      if (!current) throw new NotFoundException({ code: 'CASE_NOT_FOUND' });
+
+      if (
+        current.stage === 'WAITING_ARCHIVE' ||
+        current.stage === 'ARCHIVED' ||
+        current.archive ||
+        current.earlyArchive ||
+        current.closure ||
+        current.earlyClosure ||
+        current.executionFinish
+      ) {
+        throw new BadRequestException({
+          code: 'CASE_STAGE_EDIT_FORBIDDEN',
+          message:
+            '待归档／已归档或已进入结案阶段的案件，请通过结案、归档或撤销归档流程变更进展',
+        });
+      }
+
+      if (current.stage === input.stage) {
+        return {
+          id: caseId,
+          stage: current.stage,
+          version: current.version,
+          auditEventId: null,
+        };
+      }
+
+      const updated = await tx.case.update({
+        where: { id: caseId },
+        data: {
+          stage: input.stage,
+          version: { increment: 1 },
+        },
+        select: { stage: true, version: true },
+      });
+
+      const audit = await tx.auditEvent.create({
+        data: {
+          departmentId: actor.departmentId,
+          actorUserId: actor.userId,
+          internalActorUserId: actor.userId,
+          resourceType: 'CASE',
+          resourceId: caseId,
+          action: 'case.section.edited',
+          details: {
+            section: 'case-info',
+            sectionLabel: CASE_SECTION_LABELS['case-info'],
+            reason,
+            changes: [
+              {
+                key: 'stage',
+                label: '案件进展',
+                before: CASE_STAGE_LABELS[current.stage] ?? current.stage,
+                after: CASE_STAGE_LABELS[input.stage] ?? input.stage,
+              },
+            ],
+          },
+        },
+        select: { id: true },
+      });
+
+      return {
+        id: caseId,
+        stage: updated.stage,
+        version: updated.version,
         auditEventId: audit.id,
       };
     });

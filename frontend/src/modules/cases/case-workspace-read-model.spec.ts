@@ -442,10 +442,9 @@ describe('case workspace read model', () => {
     expect(value('一审／已标记公司收到（清单状态）笔数')).toBe('1');
     expect(value('一审／转作成本')).toBe('5.00 元');
     expect(value('一审／退费清单明细')).toContain('客户已收公司未收／20.00 元');
-    expect(value('历史审级未标明／清单金额')).toBe(
-      '已知小计 0.00 元；1 笔金额待定',
-    );
-    expect(value('历史审级未标明／清单明细')).toContain('旧项未归属');
+    expect(value('历史审级未标明／清单金额')).toBeUndefined();
+    expect(value('历史审级未标明／清单明细')).toBeUndefined();
+    expect(value('诉讼退费来源')).toBeUndefined();
     const closureSummary = buildCaseWorkspaceSections(
       item,
       null,
@@ -664,9 +663,7 @@ describe('case workspace read model', () => {
       items: [{ ...serverRow, source: { ...serverRow.source!, valid: false } }],
     });
     expect(value(invalid, '一审／应退清单金额')).toBe('未关联');
-    expect(value(invalid, '历史审级未标明／清单明细')).toContain(
-      '来源已失效：一审原登记判决',
-    );
+    expect(value(invalid, '历史审级未标明／清单明细')).toBeUndefined();
 
     const wrongRound = sections({
       ...serverWorkspace,
@@ -678,9 +675,7 @@ describe('case workspace read model', () => {
       ],
     });
     expect(value(wrongRound, '一审／应退清单笔数')).toBe('0');
-    expect(value(wrongRound, '历史审级未标明／清单明细')).toContain(
-      '来源：一审原登记判决',
-    );
+    expect(value(wrongRound, '历史审级未标明／清单明细')).toBeUndefined();
 
     const wrongCase = sections({
       ...serverWorkspace,
@@ -688,7 +683,7 @@ describe('case workspace read model', () => {
       items: [{ ...serverRow, caseId: 'case-2' }],
     });
     expect(value(wrongCase, '一审／应退清单笔数')).toBe('0');
-    expect(value(wrongCase, '历史审级未标明／清单金额')).toBe('100.00 元');
+    expect(value(wrongCase, '历史审级未标明／清单金额')).toBeUndefined();
   });
   it('shows authorized settlement mode and launch facts without asserting payment or closeout', () => {
     const settlement: CaseSettlement = {
@@ -1514,10 +1509,12 @@ describe('case workspace read model', () => {
     expect(sections).toContain('旧诉调号');
     expect(sections).toContain('历史开庭日期');
     expect(sections).toContain('2025-02-08');
-    expect(sections).toContain('历史执行案号');
+    expect(sections).toContain('执行案号');
     expect(sections).toContain('旧执行案号');
-    expect(sections).toContain('历史执行日期');
+    expect(sections).toContain('执行立案日期');
     expect(sections).toContain('2025-03-08');
+    expect(sections).not.toContain('历史执行案号');
+    expect(sections).not.toContain('历史执行日期');
 
     item.certificate = certificate;
     expect(

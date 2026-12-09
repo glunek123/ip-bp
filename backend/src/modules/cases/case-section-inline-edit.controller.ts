@@ -28,9 +28,25 @@ import {
   CASE_SECTION_FACT_KEYS,
   type CaseSectionKey,
 } from './case-legacy-fact-fields';
-import { CaseSectionInlineEditService } from './case-section-inline-edit.service';
+import {
+  CaseSectionInlineEditService,
+  EDITABLE_CASE_STAGES,
+  type EditableCaseStage,
+} from './case-section-inline-edit.service';
 
 const SECTION_KEYS = Object.keys(CASE_SECTION_FACT_KEYS) as CaseSectionKey[];
+
+class UpdateCaseStageDto {
+  @ApiProperty({ enum: EDITABLE_CASE_STAGES })
+  @IsIn(EDITABLE_CASE_STAGES)
+  stage!: EditableCaseStage;
+
+  @ApiPropertyOptional({ type: String, nullable: true, maxLength: 500 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string | null;
+}
 
 class UpdateCaseSectionEditDto {
   @ApiProperty({ enum: SECTION_KEYS })
@@ -73,5 +89,14 @@ export class CaseSectionInlineEditController {
     @Body() input: UpdateCaseSectionEditDto,
   ) {
     return this.sections.update(actor, id, input);
+  }
+
+  @Patch(':id/stage')
+  updateStage(
+    @CurrentActor() actor: ActorContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() input: UpdateCaseStageDto,
+  ) {
+    return this.sections.updateStage(actor, id, input);
   }
 }
