@@ -17,8 +17,14 @@ const props = withDefaults(
     ownerType: LegacyAttachmentOwnerType;
     ownerId: string;
     canDelete?: boolean;
+    hideWhenEmpty?: boolean;
+    embedded?: boolean;
   }>(),
-  { canDelete: false },
+  { canDelete: false, hideWhenEmpty: false, embedded: false },
+);
+
+const shouldRender = computed(
+  () => !props.hideWhenEmpty || items.value.length > 0,
 );
 
 const emit = defineEmits<{
@@ -143,7 +149,12 @@ onBeforeUnmount(() => {
 
 <template>
   <section
-    class="demo-card demo-card--pad legacy-attachments-section"
+    v-if="shouldRender"
+    :class="[
+      embedded
+        ? 'legacy-attachments-embedded'
+        : 'demo-card demo-card--pad legacy-attachments-section',
+    ]"
     data-test="legacy-attachments-section"
   >
     <div class="legacy-attachments-head">

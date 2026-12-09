@@ -7,6 +7,7 @@ import {
   installGlobalErrorHandlers,
 } from './app/error-feedback';
 import { onUnauthorized } from './api/http';
+import { installDateInputClickPicker } from './app/date-input-picker';
 import { useAuthStore } from './stores/auth';
 import 'element-plus/es/components/button/style/css';
 import 'element-plus/es/components/checkbox/style/css';
@@ -39,4 +40,5 @@ router.afterEach(() => {
 
 const app = createApp(App);
 installGlobalErrorHandlers(app);
+installDateInputClickPicker();
 app.use(pinia).use(router).mount('#app');

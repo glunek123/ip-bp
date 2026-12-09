@@ -190,6 +190,24 @@ const glance = computed(() => {
   ];
 });
 
+const disclosureFiles = computed(() =>
+  (matter.value?.certificateFiles ?? []).filter(
+    (file) => file.purpose === 'NOTARY_DISCLOSURE',
+  ),
+);
+const hasAnyRecord = computed(() => {
+  const m = matter.value;
+  if (!m) return false;
+  return Boolean(
+    m.detailFacts ||
+    m.evidence ||
+    m.reviewDecision ||
+    m.issuanceDecision ||
+    m.returnArchive ||
+    legacyAttachments.value.length > 0,
+  );
+});
+
 const workflowGuidance = computed(() => {
   const current = matter.value;
   if (!current) return { text: '' };
@@ -1247,381 +1265,344 @@ async function saveLegacyFields() {
             </div>
           </section>
         </ElDrawer>
-        <section
-          v-if="matter.detailFacts"
-          class="demo-card demo-card--pad notary-fact-card"
-          data-test="notary-source-facts"
-        >
-          <section
-            v-if="matter.legacyNotarization"
-            class="demo-card demo-card--pad"
-          >
-            <h2 class="form-section-title">公证与寄件信息</h2>
+        <section class="demo-card demo-card--pad" data-test="notary-card-basic">
+          <h2 class="form-section-title">基础信息</h2>
+          <div data-test="notary-matter-detail">
             <dl class="demo-detail-grid notary-facts-grid">
               <div>
-                <dt>公证类型</dt>
-                <dd>
+                <dt>客户（当前姓名）</dt>
+                <dd>{{ matter.sourceSummary.customer.name }}</dd>
+              </div>
+              <div>
+                <dt>权利主体（当前姓名）</dt>
+                <dd>{{ matter.sourceSummary.rightsHolder.name }}</dd>
+              </div>
+              <div>
+                <dt>平台（当前线索资料）</dt>
+                <dd>{{ labelLeadPlatform(matter.sourceSummary.platform) }}</dd>
+              </div>
+              <div>
+                <dt>店铺名（当前线索资料）</dt>
+                <dd>{{ matter.sourceSummary.shopName }}</dd>
+              </div>
+              <div>
+                <dt>店铺 ID（当前线索资料）</dt>
+                <dd class="mono">
                   {{
-                    matter.legacyNotarization.type
-                      ? (legacyNotarizationTypeLabels[
-                          matter.legacyNotarization.type
-                        ] ?? matter.legacyNotarization.type)
-                      : '—'
+                    matter.detailFacts?.source.shopExternalId.value ??
+                    matter.sourceSummary.shopExternalId ??
+                    '—'
                   }}
                 </dd>
               </div>
               <div>
-                <dt>公证平台</dt>
+                <dt>来源线索</dt>
+                <dd>
+                  <RouterLink
+                    data-test="notary-matter-source-lead"
+                    :to="`/leads/${matter.sourceLead.id}`"
+                    >{{ matter.sourceLead.businessNo }}</RouterLink
+                  >
+                </dd>
+              </div>
+              <div v-if="matter.evidenceMode">
+                <dt>办理方式</dt>
+                <dd>线上购买</dd>
+              </div>
+              <div>
+                <dt>移交时间</dt>
+                <dd class="mono">{{ matter.transferredAt }}</dd>
+              </div>
+              <div>
+                <dt>取证日期</dt>
+                <dd class="mono">
+                  <FieldValue :value="matter.evidenceAt ?? '—'" />
+                </dd>
+              </div>
+              <div>
+                <dt>创建时间</dt>
+                <dd class="mono">{{ formatTime(matter.createdAt) }}</dd>
+              </div>
+              <div>
+                <dt>需要披露</dt>
                 <dd>
                   {{
-                    matter.legacyNotarization.platform
-                      ? (legacyNotarizationPlatformLabels[
-                          matter.legacyNotarization.platform
-                        ] ?? matter.legacyNotarization.platform)
-                      : '—'
+                    matter.certificateSummary
+                      ? matter.certificateSummary.needDisclose
+                        ? '是'
+                        : '否'
+                      : matter.detailFacts?.source.needDisclose.value ===
+                            null ||
+                          matter.detailFacts?.source.needDisclose.value ===
+                            undefined
+                        ? '未记录'
+                        : matter.detailFacts.source.needDisclose.value
+                          ? '需要披露'
+                          : '无需披露'
                   }}
                 </dd>
               </div>
               <div>
-                <dt>公证书号</dt>
-                <dd class="mono">
-                  <FieldValue
-                    :value="matter.legacyNotarization.number || '—'"
-                  />
-                </dd>
-              </div>
-              <div>
-                <dt>公证处</dt>
-                <dd>
-                  <FieldValue
-                    :value="matter.legacyNotarization.office || '—'"
-                  />
-                </dd>
-              </div>
-              <div>
-                <dt>材料上传日</dt>
-                <dd class="mono">
-                  <FieldValue
-                    :value="matter.legacyNotarization.uploadOn || '—'"
-                  />
-                </dd>
-              </div>
-              <div>
-                <dt>取证开箱日</dt>
-                <dd class="mono">
-                  <FieldValue
-                    :value="matter.legacyNotarization.openOn || '—'"
-                  />
-                </dd>
-              </div>
-              <div>
-                <dt>取证确认日</dt>
-                <dd class="mono">
-                  <FieldValue
-                    :value="matter.legacyNotarization.confirmOn || '—'"
-                  />
-                </dd>
-              </div>
-              <div>
-                <dt>取证审核日</dt>
-                <dd class="mono">
-                  <FieldValue
-                    :value="matter.legacyNotarization.approveOn || '—'"
-                  />
-                </dd>
-              </div>
-              <div>
-                <dt>出证日期</dt>
-                <dd class="mono">
-                  <FieldValue
-                    :value="matter.legacyNotarization.issueOn || '—'"
-                  />
-                </dd>
-              </div>
-              <div>
-                <dt>寄件人</dt>
-                <dd>
-                  <FieldValue
-                    :value="matter.legacyNotarization.senderName || '—'"
-                  />
-                </dd>
-              </div>
-              <div>
-                <dt>寄件电话</dt>
-                <dd class="mono">
-                  <FieldValue
-                    :value="matter.legacyNotarization.senderPhone || '—'"
-                  />
-                </dd>
-              </div>
-              <div>
-                <dt>寄件快递单号</dt>
-                <dd class="mono">
-                  <FieldValue
-                    :value="matter.legacyNotarization.senderTracking || '—'"
-                  />
-                </dd>
+                <dt>披露信息</dt>
+                <dd>{{ matter.certificateSummary?.disclosureInfo || '—' }}</dd>
               </div>
               <div class="detail-grid__wide">
-                <dt>寄件地址</dt>
+                <dt>披露文件</dt>
                 <dd>
-                  <FieldValue
-                    :value="matter.legacyNotarization.senderAddress || '—'"
-                  />
+                  <span v-if="disclosureFiles.length === 0">—</span>
+                  <ul v-else class="notary-inline-files">
+                    <li
+                      v-for="file in disclosureFiles"
+                      :key="`${file.purpose}:${file.contentVersionId}`"
+                    >
+                      <span>{{ file.originalFilename }}</span>
+                      <ElButton
+                        text
+                        :data-test="`download-basic-disclosure-${file.contentVersionId}`"
+                        @click="
+                          downloadMaterial(
+                            file.materialId,
+                            file.contentVersionId,
+                          )
+                        "
+                        >下载附件</ElButton
+                      >
+                    </li>
+                  </ul>
                 </dd>
               </div>
-              <div class="detail-grid__wide">
-                <dt>取证审核意见</dt>
+              <div v-if="matter.batchPurpose" class="detail-grid__wide">
+                <dt>本批次用途</dt>
+                <dd>{{ matter.batchPurpose }}</dd>
+              </div>
+            </dl>
+          </div>
+          <div
+            v-if="matter.detailFacts"
+            class="notary-subsection notary-fact-card"
+            data-test="notary-source-facts"
+          >
+            <h3 class="form-section-title">来源线索事实</h3>
+            <p
+              v-if="
+                matter.detailFacts.source.snapshotState === 'UNKNOWN_LEGACY'
+              "
+            >
+              旧记录缺少完整的转入来源快照；未能确认的字段显示为未记录。
+            </p>
+            <dl class="demo-detail-grid notary-facts-grid">
+              <div>
+                <dt>案件类型（转入快照）</dt>
                 <dd>
                   {{
-                    translateLegacy(
-                      legacyForensicsCheckOpinionLabels,
-                      matter.legacyNotarization.checkOpinion,
-                    ) || '未填写'
+                    matter.detailFacts.source.caseType
+                      ? leadCaseTypeLabels[matter.detailFacts.source.caseType]
+                      : '未记录'
+                  }}
+                </dd>
+              </div>
+              <div>
+                <dt>来源（转入快照）</dt>
+                <dd>
+                  {{
+                    matter.detailFacts.source.source
+                      ? (leadSourceLabels[matter.detailFacts.source.source] ??
+                        matter.detailFacts.source.source)
+                      : '未记录'
+                  }}
+                </dd>
+              </div>
+              <div>
+                <dt>平台（转入快照）</dt>
+                <dd>
+                  {{
+                    matter.detailFacts.source.platform
+                      ? labelLeadPlatform(matter.detailFacts.source.platform)
+                      : '未记录'
+                  }}
+                </dd>
+              </div>
+              <div>
+                <dt>店铺名（转入快照）</dt>
+                <dd>{{ matter.detailFacts.source.shopName || '未记录' }}</dd>
+              </div>
+              <div>
+                <dt>店铺 ID（当前线索资料）</dt>
+                <dd class="mono">
+                  {{ matter.detailFacts.source.shopExternalId.value || '—' }}
+                </dd>
+              </div>
+              <div>
+                <dt>披露标记（当前线索资料）</dt>
+                <dd>
+                  {{
+                    matter.detailFacts.source.needDisclose.value === null
+                      ? '未记录'
+                      : matter.detailFacts.source.needDisclose.value
+                        ? '需要披露'
+                        : '无需披露'
+                  }}
+                </dd>
+              </div>
+              <div>
+                <dt>发现时间（转入快照）</dt>
+                <dd class="mono">
+                  {{
+                    matter.detailFacts.source.foundAt
+                      ? formatTime(matter.detailFacts.source.foundAt)
+                      : '未记录'
+                  }}
+                </dd>
+              </div>
+              <div>
+                <dt>负责人（当前姓名）</dt>
+                <dd>
+                  {{
+                    matter.detailFacts.source.responsibleOperator.name ||
+                    '当前姓名不可用'
+                  }}
+                </dd>
+              </div>
+              <div>
+                <dt>推送客户审核时间</dt>
+                <dd class="mono">
+                  {{
+                    matter.detailFacts.source.leadPushedAt
+                      ? formatTime(matter.detailFacts.source.leadPushedAt)
+                      : '未记录'
                   }}
                 </dd>
               </div>
               <div class="detail-grid__wide">
-                <dt>审核备注</dt>
-                <dd>
-                  {{ matter.legacyNotarization.checkNote || '未填写' }}
-                </dd>
-              </div>
-              <div>
-                <dt>取证审核结论</dt>
+                <dt>侵权类型（当前线索资料）</dt>
                 <dd>
                   {{
-                    translateLegacy(
-                      legacyForensicsCheckResultLabels,
-                      matter.legacyNotarization.checkResult,
-                    ) || '未填写'
+                    matter.detailFacts.source.infringements.values
+                      .map((value) => leadInfringementTypeLabels[value])
+                      .join('、') || '—'
                   }}
                 </dd>
               </div>
               <div class="detail-grid__wide">
-                <dt>取证审核说明</dt>
+                <dt>备注（当前线索资料）</dt>
                 <dd>
-                  {{ matter.legacyNotarization.checkInfo || '未填写' }}
+                  {{ matter.detailFacts.source.remark.value || '未填写' }}
                 </dd>
               </div>
             </dl>
-          </section>
-          <h2 class="form-section-title">来源线索事实</h2>
-          <p
-            v-if="matter.detailFacts.source.snapshotState === 'UNKNOWN_LEGACY'"
-          >
-            旧记录缺少完整的转入来源快照；未能确认的字段显示为未记录。
-          </p>
-          <dl class="demo-detail-grid notary-facts-grid">
-            <div>
-              <dt>案件类型（转入快照）</dt>
-              <dd>
-                {{
-                  matter.detailFacts.source.caseType
-                    ? leadCaseTypeLabels[matter.detailFacts.source.caseType]
-                    : '未记录'
-                }}
-              </dd>
-            </div>
-            <div>
-              <dt>来源（转入快照）</dt>
-              <dd>
-                {{
-                  matter.detailFacts.source.source
-                    ? (leadSourceLabels[matter.detailFacts.source.source] ??
-                      matter.detailFacts.source.source)
-                    : '未记录'
-                }}
-              </dd>
-            </div>
-            <div>
-              <dt>平台（转入快照）</dt>
-              <dd>
-                {{
-                  matter.detailFacts.source.platform
-                    ? labelLeadPlatform(matter.detailFacts.source.platform)
-                    : '未记录'
-                }}
-              </dd>
-            </div>
-            <div>
-              <dt>店铺名（转入快照）</dt>
-              <dd>{{ matter.detailFacts.source.shopName || '未记录' }}</dd>
-            </div>
-            <div>
-              <dt>店铺 ID（当前线索资料）</dt>
-              <dd class="mono">
-                {{ matter.detailFacts.source.shopExternalId.value || '—' }}
-              </dd>
-            </div>
-            <div>
-              <dt>披露标记（当前线索资料）</dt>
-              <dd>
-                {{
-                  matter.detailFacts.source.needDisclose.value === null
-                    ? '未记录'
-                    : matter.detailFacts.source.needDisclose.value
-                      ? '需要披露'
-                      : '无需披露'
-                }}
-              </dd>
-            </div>
-            <div>
-              <dt>发现时间（转入快照）</dt>
-              <dd class="mono">
-                {{
-                  matter.detailFacts.source.foundAt
-                    ? formatTime(matter.detailFacts.source.foundAt)
-                    : '未记录'
-                }}
-              </dd>
-            </div>
-            <div>
-              <dt>负责人（当前姓名）</dt>
-              <dd>
-                {{
-                  matter.detailFacts.source.responsibleOperator.name ||
-                  '当前姓名不可用'
-                }}
-              </dd>
-            </div>
-            <div>
-              <dt>推送客户审核时间</dt>
-              <dd class="mono">
-                {{
-                  matter.detailFacts.source.leadPushedAt
-                    ? formatTime(matter.detailFacts.source.leadPushedAt)
-                    : '未记录'
-                }}
-              </dd>
-            </div>
-            <div class="detail-grid__wide">
-              <dt>侵权类型（当前线索资料）</dt>
-              <dd>
-                {{
-                  matter.detailFacts.source.infringements.values
-                    .map((value) => leadInfringementTypeLabels[value])
-                    .join('、') || '—'
-                }}
-              </dd>
-            </div>
-            <div class="detail-grid__wide">
-              <dt>备注（当前线索资料）</dt>
-              <dd>{{ matter.detailFacts.source.remark.value || '未填写' }}</dd>
-            </div>
-          </dl>
-          <section
-            class="lead-attachments"
-            data-test="source-snapshot-materials"
-          >
-            <h3>转入时截图</h3>
-            <p v-if="matter.detailFacts.source.screenshots.length === 0">
-              转入时未选择截图。
-            </p>
-            <ul v-else>
-              <li
-                v-for="photo in matter.detailFacts.source.screenshots"
-                :key="photo.contentVersionId"
-              >
-                {{ photo.originalFilename }}
-                <ElButton
-                  text
-                  :data-test="`download-source-snapshot-${photo.contentVersionId}`"
-                  @click="
-                    downloadMaterial(photo.materialId, photo.contentVersionId)
-                  "
-                  >下载</ElButton
+            <section
+              class="notary-subsection lead-attachments"
+              data-test="source-snapshot-materials"
+            >
+              <h4>转入时截图</h4>
+              <p v-if="matter.detailFacts.source.screenshots.length === 0">
+                转入时未选择截图。
+              </p>
+              <ul v-else>
+                <li
+                  v-for="photo in matter.detailFacts.source.screenshots"
+                  :key="photo.contentVersionId"
                 >
-              </li>
-            </ul>
-          </section>
+                  {{ photo.originalFilename }}
+                  <ElButton
+                    text
+                    :data-test="`download-source-snapshot-${photo.contentVersionId}`"
+                    @click="
+                      downloadMaterial(photo.materialId, photo.contentVersionId)
+                    "
+                    >下载</ElButton
+                  >
+                </li>
+              </ul>
+            </section>
+          </div>
         </section>
+
         <section
-          v-if="matter.detailFacts"
           class="demo-card demo-card--pad"
-          data-test="source-lead-review-record"
+          data-test="notary-card-notary"
         >
-          <h2 class="form-section-title">来源线索客户审核</h2>
-          <template v-if="matter.detailFacts.leadReview.state === 'KNOWN'">
-            <p>审核结论：确认侵权</p>
-            <p>
-              决定人：
-              {{
-                matter.detailFacts.leadReview.actorKind === 'INTERNAL_PROXY'
-                  ? `运营代办（客户决定） · ${matter.detailFacts.leadReview.actorDisplayName}`
-                  : matter.detailFacts.leadReview.actorDisplayName
-              }}
-            </p>
-            <p>
-              决定时间：{{
-                formatTime(matter.detailFacts.leadReview.decidedAt)
-              }}
-            </p>
-            <p v-if="matter.detailFacts.leadReview.reason">
-              原因：{{ matter.detailFacts.leadReview.reason }}
-            </p>
-          </template>
-          <p v-else>未记录客户决定；决定日期未记录。</p>
-        </section>
-        <section
-          v-if="matter.detailFacts?.archive"
-          class="demo-card demo-card--pad"
-          data-test="source-archive-record"
-        >
-          <h2 class="form-section-title">来源流程归档记录</h2>
-          <p>
-            归档类型：{{
-              matter.detailFacts.archive.kind === 'OPENING_NO_INFRINGEMENT'
-                ? '开箱判定不侵权'
-                : matter.detailFacts.archive.kind === 'RETURN'
-                  ? '退货归档'
-                  : '公证出证归档'
-            }}
-          </p>
-          <p>
-            归档时间：{{ formatTime(matter.detailFacts.archive.occurredAt) }}
-          </p>
-        </section>
-        <section
-          class="demo-card demo-card--pad notary-fact-card"
-          data-test="notary-matter-detail"
-        >
-          <h2 class="form-section-title">批次信息</h2>
+          <h2 class="form-section-title">公证信息</h2>
           <dl class="demo-detail-grid notary-facts-grid">
             <div>
-              <dt>客户（当前姓名）</dt>
-              <dd>{{ matter.sourceSummary.customer.name }}</dd>
-            </div>
-            <div>
-              <dt>权利主体（当前姓名）</dt>
-              <dd>{{ matter.sourceSummary.rightsHolder.name }}</dd>
-            </div>
-            <div>
-              <dt>平台（当前线索资料）</dt>
-              <dd>{{ labelLeadPlatform(matter.sourceSummary.platform) }}</dd>
-            </div>
-            <div>
-              <dt>店铺名（当前线索资料）</dt>
-              <dd>{{ matter.sourceSummary.shopName }}</dd>
-            </div>
-            <div>
-              <dt>店铺 ID（当前线索资料）</dt>
-              <dd class="mono">
+              <dt>公证类型</dt>
+              <dd>
                 {{
-                  matter.detailFacts?.source.shopExternalId.value ??
-                  matter.sourceSummary.shopExternalId ??
-                  '—'
+                  matter.legacyNotarization?.type
+                    ? (legacyNotarizationTypeLabels[
+                        matter.legacyNotarization.type
+                      ] ?? matter.legacyNotarization.type)
+                    : '—'
                 }}
               </dd>
             </div>
             <div>
-              <dt>移交时间</dt>
-              <dd class="mono">{{ matter.transferredAt }}</dd>
+              <dt>公证平台</dt>
+              <dd>
+                {{
+                  matter.legacyNotarization?.platform
+                    ? (legacyNotarizationPlatformLabels[
+                        matter.legacyNotarization.platform
+                      ] ?? matter.legacyNotarization.platform)
+                    : '—'
+                }}
+              </dd>
             </div>
             <div>
-              <dt>取证日期</dt>
+              <dt>公证处</dt>
+              <dd>
+                <FieldValue
+                  :value="
+                    matter.legacyNotarization?.office ||
+                    matter.notaryOffice.name ||
+                    '—'
+                  "
+                />
+              </dd>
+            </div>
+            <div>
+              <dt>采买时间</dt>
               <dd class="mono">
-                <FieldValue :value="matter.evidenceAt ?? '—'" />
+                <FieldValue
+                  :value="
+                    matter.evidenceAt || matter.evidence?.evidenceAt || '—'
+                  "
+                />
+              </dd>
+            </div>
+            <div>
+              <dt>开箱时间</dt>
+              <dd class="mono">
+                <FieldValue :value="matter.legacyNotarization?.openOn || '—'" />
+              </dd>
+            </div>
+            <div>
+              <dt>开箱审核时间</dt>
+              <dd class="mono">
+                <FieldValue
+                  :value="
+                    matter.legacyNotarization?.approveOn ||
+                    (matter.reviewDecision
+                      ? formatTime(matter.reviewDecision.decidedAt)
+                      : '—')
+                  "
+                />
+              </dd>
+            </div>
+            <div>
+              <dt>开箱确认时间</dt>
+              <dd class="mono">
+                <FieldValue
+                  :value="matter.legacyNotarization?.confirmOn || '—'"
+                />
+              </dd>
+            </div>
+            <div>
+              <dt>材料上传日</dt>
+              <dd class="mono">
+                <FieldValue
+                  :value="matter.legacyNotarization?.uploadOn || '—'"
+                />
               </dd>
             </div>
             <div>
@@ -1635,226 +1616,306 @@ async function saveLegacyFields() {
               </dd>
             </div>
             <div>
+              <dt>发货单号</dt>
+              <dd class="mono">
+                <FieldValue
+                  :value="matter.legacyNotarization?.senderTracking || '—'"
+                />
+              </dd>
+            </div>
+            <div>
               <dt>发货人</dt>
               <dd>
-                {{
-                  matter.openingSummary?.senderName ??
-                  matter.legacyNotarization?.senderName ??
-                  '—'
-                }}
+                <FieldValue
+                  :value="
+                    matter.openingSummary?.senderName ??
+                    matter.legacyNotarization?.senderName ??
+                    '—'
+                  "
+                />
               </dd>
             </div>
             <div>
               <dt>发货电话</dt>
               <dd class="mono">
-                {{
-                  matter.openingSummary?.senderPhone ??
-                  matter.legacyNotarization?.senderPhone ??
-                  '—'
-                }}
+                <FieldValue
+                  :value="
+                    matter.openingSummary?.senderPhone ??
+                    matter.legacyNotarization?.senderPhone ??
+                    '—'
+                  "
+                />
               </dd>
             </div>
             <div class="detail-grid__wide">
               <dt>发货地址</dt>
               <dd>
-                {{
-                  matter.openingSummary?.senderAddress ??
-                  matter.legacyNotarization?.senderAddress ??
-                  '—'
-                }}
+                <FieldValue
+                  :value="
+                    matter.openingSummary?.senderAddress ??
+                    matter.legacyNotarization?.senderAddress ??
+                    '—'
+                  "
+                />
               </dd>
             </div>
             <div>
-              <dt>来源线索</dt>
+              <dt>取证审核意见</dt>
               <dd>
-                <RouterLink
-                  data-test="notary-matter-source-lead"
-                  :to="`/leads/${matter.sourceLead.id}`"
-                  >{{ matter.sourceLead.businessNo }}</RouterLink
-                >
-              </dd>
-            </div>
-            <div>
-              <dt>公证处</dt>
-              <dd>{{ matter.notaryOffice.name }}</dd>
-            </div>
-            <div v-if="matter.evidenceMode">
-              <dt>办理方式</dt>
-              <dd>线上购买</dd>
-            </div>
-            <div>
-              <dt>创建时间</dt>
-              <dd class="mono">{{ formatTime(matter.createdAt) }}</dd>
-            </div>
-            <div v-if="matter.batchPurpose" class="detail-grid__wide">
-              <dt>本批次用途</dt>
-              <dd>{{ matter.batchPurpose }}</dd>
-            </div>
-          </dl>
-        </section>
-        <section
-          class="demo-card demo-card--pad"
-          data-test="notary-fee-summary"
-        >
-          <h2 class="form-section-title">费用摘要</h2>
-          <dl class="demo-detail-grid">
-            <div>
-              <dt>公证费</dt>
-              <dd class="mono">{{ feeLabel(matter.fees.notary) }}</dd>
-            </div>
-            <div>
-              <dt>调查费</dt>
-              <dd class="mono">{{ feeLabel(matter.fees.investigation) }}</dd>
-            </div>
-            <div>
-              <dt>原样品费</dt>
-              <dd class="mono" data-test="sample-fee-original">
-                {{ feeLabel(matter.fees.originalSampleFee) }}
-              </dd>
-            </div>
-            <div>
-              <dt>现样品费</dt>
-              <dd class="mono" data-test="sample-fee-current">
-                {{ feeLabel(matter.fees.sample) }}
-              </dd>
-            </div>
-            <div>
-              <dt>样品费退款</dt>
-              <dd class="mono">
-                {{ feeLabel(matter.fees.sampleRefund) }}
-                <button
-                  v-if="sampleRefund?.canRefund"
-                  type="button"
-                  class="link-button"
-                  data-test="sample-refund-open"
-                  @click="toggleSampleRefund"
-                >
-                  {{ refundOpen ? '收起' : '修改退款' }}
-                </button>
-              </dd>
-            </div>
-            <div v-if="matter.detailFacts">
-              <dt>披露费</dt>
-              <dd class="mono">
-                {{ feeLabel(matter.detailFacts.feeTotals.disclosure) }}
-              </dd>
-            </div>
-            <div v-if="matter.detailFacts">
-              <dt>已知费用小计</dt>
-              <dd class="mono">
-                {{ matter.detailFacts.feeTotals.knownSubtotal }} 元
-              </dd>
-            </div>
-            <div v-if="matter.detailFacts">
-              <dt>已确认总额</dt>
-              <dd class="mono">
                 {{
-                  matter.detailFacts.feeTotals.confirmedTotal === null
-                    ? '尚未完整确认'
-                    : `${matter.detailFacts.feeTotals.confirmedTotal} 元`
+                  translateLegacy(
+                    legacyForensicsCheckOpinionLabels,
+                    matter.legacyNotarization?.checkOpinion ?? null,
+                  ) ||
+                  (matter.reviewDecision
+                    ? matter.reviewDecision.result === 'INFRINGEMENT'
+                      ? '确认侵权'
+                      : '判定不侵权'
+                    : '未填写')
                 }}
               </dd>
             </div>
+            <div>
+              <dt>审核备注</dt>
+              <dd>
+                {{
+                  matter.legacyNotarization?.checkNote ||
+                  matter.reviewDecision?.reason ||
+                  '未填写'
+                }}
+              </dd>
+            </div>
+            <div>
+              <dt>取证审核结论</dt>
+              <dd>
+                {{
+                  translateLegacy(
+                    legacyForensicsCheckResultLabels,
+                    matter.legacyNotarization?.checkResult ?? null,
+                  ) || '未填写'
+                }}
+              </dd>
+            </div>
+            <div class="detail-grid__wide">
+              <dt>取证审核说明</dt>
+              <dd>
+                {{ matter.legacyNotarization?.checkInfo || '未填写' }}
+              </dd>
+            </div>
+            <div v-if="!matter.certificateSummary && matter.legacyNotarization">
+              <dt>公证书号</dt>
+              <dd class="mono">
+                <FieldValue :value="matter.legacyNotarization.number || '—'" />
+              </dd>
+            </div>
+            <div v-if="!matter.certificateSummary && matter.legacyNotarization">
+              <dt>出证日期</dt>
+              <dd class="mono">
+                <FieldValue :value="matter.legacyNotarization.issueOn || '—'" />
+              </dd>
+            </div>
           </dl>
-          <form
-            v-if="refundOpen"
-            class="sample-refund-form"
-            data-test="sample-refund-form"
-            @submit.prevent="submitSampleRefund"
+          <div
+            v-if="matter.opening"
+            id="saved-opening"
+            tabindex="-1"
+            class="notary-subsection"
+            data-test="saved-opening"
           >
-            <label
-              >退款金额（元）<input
-                v-model="refundAmount"
-                data-test="sample-refund-amount"
-                inputmode="decimal"
-                required
-                @blur="formatRefundAmount"
-            /></label>
-            <label
-              >备注<input
-                v-model="refundNote"
-                data-test="sample-refund-note"
-                maxlength="500"
-            /></label>
-            <button
-              type="submit"
-              data-test="sample-refund-submit"
-              :disabled="refundBusy"
-            >
-              保存
-            </button>
-            <p v-if="refundError" role="alert" data-test="sample-refund-error">
-              {{ refundError }}
+            <h3 class="form-section-title">开箱照片</h3>
+            <p>店铺名：{{ matter.sourceSummary.shopName }}</p>
+            <NotaryOpeningPhotoGallery
+              :photos="matter.opening.photos"
+              :scope-key="requestScopeKey"
+              @download="
+                (photo) =>
+                  downloadMaterial(photo.materialId, photo.contentVersionId)
+              "
+              @preview="
+                (photo) =>
+                  (openingPhotoPreview = {
+                    materialId: photo.materialId,
+                    contentVersionId: photo.contentVersionId,
+                    filename: photo.originalFilename,
+                  })
+              "
+            />
+            <MaterialPreviewDialog
+              v-if="openingPhotoPreview"
+              :material-id="openingPhotoPreview.materialId"
+              :content-version-id="openingPhotoPreview.contentVersionId"
+              :filename="openingPhotoPreview.filename"
+              :scope-key="requestScopeKey"
+              @close="openingPhotoPreview = null"
+            />
+          </div>
+          <div
+            id="certificate-summary"
+            tabindex="-1"
+            class="notary-subsection"
+            data-test="notary-certificate-summary"
+          >
+            <h3 class="form-section-title">公证书</h3>
+            <template v-if="matter.certificateSummary">
+              <dl class="demo-detail-grid">
+                <div>
+                  <dt>公证书编号</dt>
+                  <dd class="mono">
+                    {{ matter.certificateSummary.certificateNo }}
+                  </dd>
+                </div>
+                <div>
+                  <dt>出证日期</dt>
+                  <dd class="mono">
+                    {{ matter.certificateSummary.certificateDate }}
+                  </dd>
+                </div>
+                <div>
+                  <dt>出证登记时间</dt>
+                  <dd class="mono">
+                    {{ formatTime(matter.certificateSummary.issuedAt) }}
+                  </dd>
+                </div>
+                <div>
+                  <dt>需要披露</dt>
+                  <dd>
+                    {{ matter.certificateSummary.needDisclose ? '是' : '否' }}
+                  </dd>
+                </div>
+                <div v-if="matter.certificateSummary.disclosureInfo">
+                  <dt>披露信息</dt>
+                  <dd>{{ matter.certificateSummary.disclosureInfo }}</dd>
+                </div>
+                <div v-if="matter.fees.sample.state === 'KNOWN'">
+                  <dt>样品费</dt>
+                  <dd>{{ matter.fees.sample.amount }} 元</dd>
+                </div>
+              </dl>
+            </template>
+            <template v-else>
+              <span class="field-value--empty">—</span>
+            </template>
+            <ul v-if="matter.certificateFiles.length">
+              <li
+                v-for="file in matter.certificateFiles"
+                :key="`${file.purpose}:${file.contentVersionId}`"
+              >
+                {{
+                  file.purpose === 'NOTARY_CERTIFICATE'
+                    ? '公证书文件'
+                    : '披露材料'
+                }}：{{ file.originalFilename }}
+                <ElButton
+                  text
+                  :data-test="`download-certificate-${file.contentVersionId}`"
+                  @click="
+                    downloadMaterial(file.materialId, file.contentVersionId)
+                  "
+                  >下载附件</ElButton
+                >
+              </li>
+            </ul>
+            <p v-if="downloadError" class="field-error" role="alert">
+              {{ downloadError }}
             </p>
-          </form>
-        </section>
-
-        <section
-          id="certificate-summary"
-          tabindex="-1"
-          class="demo-card demo-card--pad"
-          data-test="notary-certificate-summary"
-        >
-          <h2 class="form-section-title">公证书</h2>
-          <template v-if="matter.certificateSummary">
+          </div>
+          <div class="notary-subsection" data-test="notary-fee-summary">
+            <h3 class="form-section-title">费用信息</h3>
             <dl class="demo-detail-grid">
               <div>
-                <dt>公证书编号</dt>
-                <dd class="mono">
-                  {{ matter.certificateSummary.certificateNo }}
+                <dt>公证费</dt>
+                <dd class="mono">{{ feeLabel(matter.fees.notary) }}</dd>
+              </div>
+              <div>
+                <dt>调查费</dt>
+                <dd class="mono">{{ feeLabel(matter.fees.investigation) }}</dd>
+              </div>
+              <div>
+                <dt>原样品费</dt>
+                <dd class="mono" data-test="sample-fee-original">
+                  {{ feeLabel(matter.fees.originalSampleFee) }}
                 </dd>
               </div>
               <div>
-                <dt>出证日期</dt>
-                <dd class="mono">
-                  {{ matter.certificateSummary.certificateDate }}
+                <dt>现样品费</dt>
+                <dd class="mono" data-test="sample-fee-current">
+                  {{ feeLabel(matter.fees.sample) }}
                 </dd>
               </div>
               <div>
-                <dt>出证登记时间</dt>
+                <dt>样品费退款</dt>
                 <dd class="mono">
-                  {{ formatTime(matter.certificateSummary.issuedAt) }}
+                  {{ feeLabel(matter.fees.sampleRefund) }}
+                  <button
+                    v-if="sampleRefund?.canRefund"
+                    type="button"
+                    class="link-button"
+                    data-test="sample-refund-open"
+                    @click="toggleSampleRefund"
+                  >
+                    {{ refundOpen ? '收起' : '修改退款' }}
+                  </button>
                 </dd>
               </div>
-              <div>
-                <dt>需要披露</dt>
-                <dd>
-                  {{ matter.certificateSummary.needDisclose ? '是' : '否' }}
+              <div v-if="matter.detailFacts">
+                <dt>披露费</dt>
+                <dd class="mono">
+                  {{ feeLabel(matter.detailFacts.feeTotals.disclosure) }}
                 </dd>
               </div>
-              <div v-if="matter.certificateSummary.disclosureInfo">
-                <dt>披露信息</dt>
-                <dd>{{ matter.certificateSummary.disclosureInfo }}</dd>
+              <div v-if="matter.detailFacts">
+                <dt>已知费用小计</dt>
+                <dd class="mono">
+                  {{ matter.detailFacts.feeTotals.knownSubtotal }} 元
+                </dd>
               </div>
-              <div v-if="matter.fees.sample.state === 'KNOWN'">
-                <dt>样品费</dt>
-                <dd>{{ matter.fees.sample.amount }} 元</dd>
+              <div v-if="matter.detailFacts">
+                <dt>已确认总额</dt>
+                <dd class="mono">
+                  {{
+                    matter.detailFacts.feeTotals.confirmedTotal === null
+                      ? '尚未完整确认'
+                      : `${matter.detailFacts.feeTotals.confirmedTotal} 元`
+                  }}
+                </dd>
               </div>
             </dl>
-          </template>
-          <template v-else>
-            <span class="field-value--empty">—</span>
-          </template>
-          <ul v-if="matter.certificateFiles.length">
-            <li
-              v-for="file in matter.certificateFiles"
-              :key="`${file.purpose}:${file.contentVersionId}`"
+            <form
+              v-if="refundOpen"
+              class="sample-refund-form"
+              data-test="sample-refund-form"
+              @submit.prevent="submitSampleRefund"
             >
-              {{
-                file.purpose === 'NOTARY_CERTIFICATE'
-                  ? '公证书文件'
-                  : '披露材料'
-              }}：{{ file.originalFilename }}
-              <ElButton
-                text
-                :data-test="`download-certificate-${file.contentVersionId}`"
-                @click="
-                  downloadMaterial(file.materialId, file.contentVersionId)
-                "
-                >下载附件</ElButton
+              <label
+                >退款金额（元）<input
+                  v-model="refundAmount"
+                  data-test="sample-refund-amount"
+                  inputmode="decimal"
+                  required
+                  @blur="formatRefundAmount"
+              /></label>
+              <label
+                >备注<input
+                  v-model="refundNote"
+                  data-test="sample-refund-note"
+                  maxlength="500"
+              /></label>
+              <button
+                type="submit"
+                data-test="sample-refund-submit"
+                :disabled="refundBusy"
               >
-            </li>
-          </ul>
+                保存
+              </button>
+              <p
+                v-if="refundError"
+                role="alert"
+                data-test="sample-refund-error"
+              >
+                {{ refundError }}
+              </p>
+            </form>
+          </div>
           <p v-if="downloadError" class="field-error" role="alert">
             {{ downloadError }}
           </p>
@@ -1911,295 +1972,319 @@ async function saveLegacyFields() {
             重新读取
           </ElButton>
         </p>
-        <section
-          id="saved-opening"
-          tabindex="-1"
-          v-if="matter.opening"
-          class="demo-card demo-card--pad"
-          data-test="saved-opening"
-        >
-          <h2 class="form-section-title">开箱记录</h2>
-          <p>店铺名：{{ matter.sourceSummary.shopName }}</p>
-          <NotaryOpeningPhotoGallery
-            :photos="matter.opening.photos"
-            :scope-key="requestScopeKey"
-            @download="
-              (photo) =>
-                downloadMaterial(photo.materialId, photo.contentVersionId)
-            "
-            @preview="
-              (photo) =>
-                (openingPhotoPreview = {
-                  materialId: photo.materialId,
-                  contentVersionId: photo.contentVersionId,
-                  filename: photo.originalFilename,
-                })
-            "
-          />
-          <MaterialPreviewDialog
-            v-if="openingPhotoPreview"
-            :material-id="openingPhotoPreview.materialId"
-            :content-version-id="openingPhotoPreview.contentVersionId"
-            :filename="openingPhotoPreview.filename"
-            :scope-key="requestScopeKey"
-            @close="openingPhotoPreview = null"
-          />
-          <p v-if="downloadError" class="field-error" role="alert">
-            {{ downloadError }}
-          </p>
-        </section>
-
-        <section
-          v-if="matter.reviewDecision"
-          class="demo-card demo-card--pad"
-          data-test="opening-review-record"
-        >
-          <h2 class="form-section-title">开箱审核记录</h2>
-          <p>
-            审核结论：{{
-              matter.reviewDecision.result === 'INFRINGEMENT'
-                ? '确认侵权'
-                : '判定不侵权'
-            }}
-          </p>
-          <p>审核人：{{ matter.reviewDecision.actorDisplayName }}</p>
-          <p>审核时间：{{ formatTime(matter.reviewDecision.decidedAt) }}</p>
-          <p v-if="matter.reviewDecision.reason">
-            原因：{{ matter.reviewDecision.reason }}
-          </p>
-          <p v-if="matter.stage === 'ISSUANCE_DECISION'">
-            下一步：由运营决定是否出证。
-          </p>
-          <p v-else-if="matter.stage === 'ARCHIVED'">
-            该事项已归档，普通入口不能撤回。
-          </p>
-        </section>
-
-        <section
-          v-if="matter.issuanceDecision"
-          class="demo-card demo-card--pad"
-          data-test="issuance-decision-record"
-        >
-          <h2 class="form-section-title">出证决定记录</h2>
-          <p>
-            决定：{{
-              matter.issuanceDecision.decision === 'ISSUE' ? '同意出证' : '退货'
-            }}
-            →
-            {{
-              matter.issuanceDecision.decision === 'ISSUE' ? '待出证' : '待退货'
-            }}
-          </p>
-          <p>决定人：{{ matter.issuanceDecision.actorDisplayName }}</p>
-          <p>决定时间：{{ formatTime(matter.issuanceDecision.decidedAt) }}</p>
-        </section>
-
-        <section
-          v-if="matter.returnArchive"
-          class="demo-card demo-card--pad"
-          data-test="return-archive-record"
-        >
-          <h2 class="form-section-title">归档记录</h2>
-          <p v-if="matter.returnArchive.returnChoice">
-            办理方式：{{ returnChoiceLabel(matter.returnArchive.returnChoice) }}
-          </p>
-          <p v-if="matter.returnArchive.archiveType">
-            归档类型：{{ archiveTypeLabel(matter.returnArchive.archiveType) }}
-          </p>
-          <p v-if="matter.returnArchive.archiveDate">
-            归档日期：{{ matter.returnArchive.archiveDate }}
-          </p>
-          <p v-if="matter.returnArchive.notaryFeeAmount !== undefined">
-            公证费：{{ matter.returnArchive.notaryFeeAmount ?? '—' }} 元
-          </p>
-          <p v-if="matter.returnArchive.sampleFeeAmount !== undefined">
-            样品费：{{ matter.returnArchive.sampleFeeAmount ?? '—' }} 元
-          </p>
-          <p>归档原因：{{ matter.returnArchive.archiveReason }}</p>
-          <p>归档人：{{ matter.returnArchive.actorDisplayName }}</p>
-          <p>归档时间：{{ formatTime(matter.returnArchive.archivedAt) }}</p>
-          <p>{{ returnAmountLabel('退款', matter.returnArchive.refund) }}</p>
-          <p>
-            {{ returnAmountLabel('退货运费', matter.returnArchive.freight) }}
-          </p>
-        </section>
-
-        <section
-          v-if="matter.evidence"
-          class="demo-card demo-card--pad"
-          data-test="saved-evidence"
-        >
-          <h2 class="form-section-title">取证物流记录</h2>
-          <p>取证日期：{{ matter.evidence.evidenceAt }}</p>
-          <p>
-            样品费用：{{
-              matter.evidence.sampleFeeState === 'PENDING' ||
-              !matter.evidence.sampleFeeAmount
-                ? '无'
-                : `${matter.evidence.sampleFeeAmount} 元`
-            }}
-          </p>
-          <ul>
-            <li v-for="row in matter.evidence.logistics" :key="row.id">
-              快递公司：{{
-                row.companyState === 'NONE' ? '无' : row.companyValue
-              }}；快递单号：{{
-                row.trackingState === 'NONE' ? '无' : row.trackingValue
+        <section class="demo-card" data-test="notary-card-products">
+          <div data-test="notary-matter-products">
+            <h2 class="card-section-title">商品信息</h2>
+            <p class="field-help notary-estimate-note">
+              商品评估金额沿用线索估算公式，仅供评估参考，不代表实际成交额。
+              {{
+                matter.detailFacts?.productEstimate.provenance ===
+                'CURRENT_NOTARY_ROUTINE'
+                  ? '金额来自当前公证资料。'
+                  : matter.detailFacts?.productEstimate.provenance ===
+                      'TRANSFER_SNAPSHOT'
+                    ? '金额来自转入时快照。'
+                    : '金额来源未记录。'
               }}
-            </li>
-          </ul>
-          <p>登记时间：{{ formatTime(matter.evidence.recordedAt) }}</p>
-        </section>
-        <section class="demo-card" data-test="notary-matter-products">
-          <h2 class="card-section-title">本批次商品</h2>
-          <p class="field-help notary-estimate-note">
-            商品评估金额沿用线索估算公式，仅供评估参考，不代表实际成交额。
-            {{
-              matter.detailFacts?.productEstimate.provenance ===
-              'CURRENT_NOTARY_ROUTINE'
-                ? '金额来自当前公证资料。'
-                : matter.detailFacts?.productEstimate.provenance ===
-                    'TRANSFER_SNAPSHOT'
-                  ? '金额来自转入时快照。'
-                  : '金额来源未记录。'
-            }}
-          </p>
-          <div class="demo-table-wrap">
-            <table class="demo-table notary-products-table">
-              <thead>
-                <tr>
-                  <th>名称／链接</th>
-                  <th class="num">数量</th>
-                  <th class="num">单价</th>
-                  <th class="num">评论数</th>
-                  <th
-                    class="num"
-                    title="单价×销量；销量为0时按评论数计算。仅用于线索评估"
-                  >
-                    评估金额（元）
-                  </th>
-                  <th>历史商品附件</th>
-                  <template v-if="hasProcurementColumns">
-                    <th>采购规格</th>
-                    <th class="num">采购金额（元）</th>
-                    <th>采购物流</th>
-                    <th>订单状态</th>
-                    <th>证物信息</th>
-                    <th>退货／运费</th>
-                    <th>备注</th>
-                  </template>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="product in selectedProductRows" :key="product.id">
-                  <td>
-                    <strong>{{ product.title || '未命名商品' }}</strong>
-                    <a
-                      v-if="product.link.kind === 'link'"
-                      class="product-link"
-                      :href="product.link.href"
-                      :title="product.url ?? ''"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      >{{ product.link.label }}</a
+            </p>
+            <div class="demo-table-wrap">
+              <table class="demo-table notary-products-table">
+                <thead>
+                  <tr>
+                    <th>名称／链接</th>
+                    <th class="num">数量</th>
+                    <th class="num">单价</th>
+                    <th class="num">评论数</th>
+                    <th
+                      class="num"
+                      title="单价×销量；销量为0时按评论数计算。仅用于线索评估"
                     >
-                    <span
-                      v-else-if="product.link.kind === 'text'"
-                      class="product-link"
-                      :title="product.url ?? ''"
-                      >{{ product.link.text }}</span
-                    >
-                  </td>
-                  <td class="num mono">{{ product.quantity }}</td>
-                  <td class="num mono">{{ product.unitPrice }}</td>
-                  <td class="num mono">{{ product.commentCount }}</td>
-                  <td class="num mono">{{ product.estimatedAmount }}</td>
-                  <td>
-                    <ProductLegacyAttachmentsCell
-                      v-if="product.legacyTortId"
-                      :items="
-                        tortAttachmentsByLegacyId.get(product.legacyTortId) ??
-                        []
-                      "
-                    />
-                    <span v-else class="field-help">—</span>
-                  </td>
-                  <template v-if="hasProcurementColumns">
-                    <td>{{ product.orderSpecs || '—' }}</td>
-                    <td class="num mono">{{ product.orderAmount ?? '—' }}</td>
+                      评估金额（元）
+                    </th>
+                    <th>历史商品附件</th>
+                    <template v-if="hasProcurementColumns">
+                      <th>采购规格</th>
+                      <th class="num">采购金额（元）</th>
+                      <th>采购物流</th>
+                      <th>订单状态</th>
+                      <th>证物信息</th>
+                      <th>退货／运费</th>
+                      <th>备注</th>
+                    </template>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="product in selectedProductRows" :key="product.id">
                     <td>
-                      {{
-                        [product.orderExpress, product.orderTracking]
-                          .filter(Boolean)
-                          .join(' / ') || '—'
-                      }}
+                      <strong>{{ product.title || '未命名商品' }}</strong>
+                      <a
+                        v-if="product.link.kind === 'link'"
+                        class="product-link"
+                        :href="product.link.href"
+                        :title="product.url ?? ''"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        >{{ product.link.label }}</a
+                      >
+                      <span
+                        v-else-if="product.link.kind === 'text'"
+                        class="product-link"
+                        :title="product.url ?? ''"
+                        >{{ product.link.text }}</span
+                      >
                     </td>
-                    <td>{{ product.orderStatus || '—' }}</td>
+                    <td class="num mono">{{ product.quantity }}</td>
+                    <td class="num mono">{{ product.unitPrice }}</td>
+                    <td class="num mono">{{ product.commentCount }}</td>
+                    <td class="num mono">{{ product.estimatedAmount }}</td>
                     <td>
-                      {{
-                        [
-                          product.exhibitNumber,
-                          product.exhibitShelf
-                            ? `架:${product.exhibitShelf}`
-                            : null,
-                          product.exhibitOutbound
-                            ? `出库:${product.exhibitOutbound}`
-                            : null,
-                        ]
-                          .filter(Boolean)
-                          .join(' / ') || '—'
-                      }}
+                      <ProductLegacyAttachmentsCell
+                        v-if="product.legacyTortId"
+                        :items="
+                          tortAttachmentsByLegacyId.get(product.legacyTortId) ??
+                          []
+                        "
+                      />
+                      <span v-else class="field-help">—</span>
                     </td>
-                    <td class="mono">
-                      {{
-                        product.returnAmount || product.returnShipping
-                          ? `${product.returnAmount ?? '0'} / ${product.returnShipping ?? '0'}`
-                          : '—'
-                      }}
-                    </td>
-                    <td>{{ product.tortNotes || '—' }}</td>
-                  </template>
-                </tr>
-              </tbody>
-            </table>
+                    <template v-if="hasProcurementColumns">
+                      <td>{{ product.orderSpecs || '—' }}</td>
+                      <td class="num mono">{{ product.orderAmount ?? '—' }}</td>
+                      <td>
+                        {{
+                          [product.orderExpress, product.orderTracking]
+                            .filter(Boolean)
+                            .join(' / ') || '—'
+                        }}
+                      </td>
+                      <td>{{ product.orderStatus || '—' }}</td>
+                      <td>
+                        {{
+                          [
+                            product.exhibitNumber,
+                            product.exhibitShelf
+                              ? `架:${product.exhibitShelf}`
+                              : null,
+                            product.exhibitOutbound
+                              ? `出库:${product.exhibitOutbound}`
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' / ') || '—'
+                        }}
+                      </td>
+                      <td class="mono">
+                        {{
+                          product.returnAmount || product.returnShipping
+                            ? `${product.returnAmount ?? '0'} / ${product.returnShipping ?? '0'}`
+                            : '—'
+                        }}
+                      </td>
+                      <td>{{ product.tortNotes || '—' }}</td>
+                    </template>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div
+            class="notary-subsection notary-card-body-pad lead-attachments"
+            data-test="notary-matter-materials"
+          >
+            <h3 class="form-section-title">本批次截图（转入快照）</h3>
+            <p v-if="matter.selectedMaterials.length === 0">
+              本批次未选择截图。
+            </p>
+            <ul v-else>
+              <li
+                v-for="material in matter.selectedMaterials"
+                :key="material.contentVersionId"
+              >
+                <span>{{ material.originalFilename }}</span>
+                <ElButton
+                  text
+                  :data-test="`download-matter-material-${material.contentVersionId}`"
+                  @click="
+                    downloadMaterial(
+                      material.materialId,
+                      material.contentVersionId,
+                    )
+                  "
+                  >下载附件</ElButton
+                >
+              </li>
+            </ul>
+            <p v-if="downloadError" class="field-error" role="alert">
+              {{ downloadError }}
+            </p>
           </div>
         </section>
         <section
-          class="demo-card demo-card--pad lead-attachments"
-          data-test="notary-matter-materials"
+          class="demo-card demo-card--pad"
+          data-test="notary-card-records"
         >
-          <h2 class="form-section-title">本批次截图（转入快照）</h2>
-          <p v-if="matter.selectedMaterials.length === 0">本批次未选择截图。</p>
-          <ul v-else>
-            <li
-              v-for="material in matter.selectedMaterials"
-              :key="material.contentVersionId"
-            >
-              <span>{{ material.originalFilename }}</span>
-              <ElButton
-                text
-                :data-test="`download-matter-material-${material.contentVersionId}`"
-                @click="
-                  downloadMaterial(
-                    material.materialId,
-                    material.contentVersionId,
-                  )
-                "
-                >下载附件</ElButton
-              >
-            </li>
-          </ul>
-          <p v-if="downloadError" class="field-error" role="alert">
-            {{ downloadError }}
-          </p>
+          <h2 class="form-section-title">记录信息</h2>
+          <div
+            v-if="matter.detailFacts"
+            class="notary-subsection"
+            data-test="source-lead-review-record"
+          >
+            <h3 class="form-section-title">来源线索客户审核</h3>
+            <template v-if="matter.detailFacts.leadReview.state === 'KNOWN'">
+              <p>审核结论：确认侵权</p>
+              <p>
+                决定人：
+                {{
+                  matter.detailFacts.leadReview.actorKind === 'INTERNAL_PROXY'
+                    ? `运营代办（客户决定） · ${matter.detailFacts.leadReview.actorDisplayName}`
+                    : matter.detailFacts.leadReview.actorDisplayName
+                }}
+              </p>
+              <p>
+                决定时间：{{
+                  formatTime(matter.detailFacts.leadReview.decidedAt)
+                }}
+              </p>
+              <p v-if="matter.detailFacts.leadReview.reason">
+                原因：{{ matter.detailFacts.leadReview.reason }}
+              </p>
+            </template>
+            <p v-else>未记录客户决定；决定日期未记录。</p>
+          </div>
+          <div
+            v-if="matter.detailFacts?.archive"
+            class="notary-subsection"
+            data-test="source-archive-record"
+          >
+            <h3 class="form-section-title">来源流程归档记录</h3>
+            <p>
+              归档类型：{{
+                matter.detailFacts.archive.kind === 'OPENING_NO_INFRINGEMENT'
+                  ? '开箱判定不侵权'
+                  : matter.detailFacts.archive.kind === 'RETURN'
+                    ? '退货归档'
+                    : '公证出证归档'
+              }}
+            </p>
+            <p>
+              归档时间：{{ formatTime(matter.detailFacts.archive.occurredAt) }}
+            </p>
+          </div>
+          <div
+            v-if="matter.evidence"
+            class="notary-subsection"
+            data-test="saved-evidence"
+          >
+            <h3 class="form-section-title">取证物流记录</h3>
+            <p>取证日期：{{ matter.evidence.evidenceAt }}</p>
+            <p>
+              样品费用：{{
+                matter.evidence.sampleFeeState === 'PENDING' ||
+                !matter.evidence.sampleFeeAmount
+                  ? '无'
+                  : `${matter.evidence.sampleFeeAmount} 元`
+              }}
+            </p>
+            <ul>
+              <li v-for="row in matter.evidence.logistics" :key="row.id">
+                快递公司：{{
+                  row.companyState === 'NONE' ? '无' : row.companyValue
+                }}；快递单号：{{
+                  row.trackingState === 'NONE' ? '无' : row.trackingValue
+                }}
+              </li>
+            </ul>
+            <p>登记时间：{{ formatTime(matter.evidence.recordedAt) }}</p>
+          </div>
+          <div
+            v-if="matter.reviewDecision"
+            class="notary-subsection"
+            data-test="opening-review-record"
+          >
+            <h3 class="form-section-title">开箱审核记录</h3>
+            <p>
+              审核结论：{{
+                matter.reviewDecision.result === 'INFRINGEMENT'
+                  ? '确认侵权'
+                  : '判定不侵权'
+              }}
+            </p>
+            <p>审核人：{{ matter.reviewDecision.actorDisplayName }}</p>
+            <p>审核时间：{{ formatTime(matter.reviewDecision.decidedAt) }}</p>
+            <p v-if="matter.reviewDecision.reason">
+              原因：{{ matter.reviewDecision.reason }}
+            </p>
+            <p v-if="matter.stage === 'ISSUANCE_DECISION'">
+              下一步：由运营决定是否出证。
+            </p>
+            <p v-else-if="matter.stage === 'ARCHIVED'">
+              该事项已归档，普通入口不能撤回。
+            </p>
+          </div>
+          <div
+            v-if="matter.issuanceDecision"
+            class="notary-subsection"
+            data-test="issuance-decision-record"
+          >
+            <h3 class="form-section-title">出证决定记录</h3>
+            <p>
+              决定：{{
+                matter.issuanceDecision.decision === 'ISSUE'
+                  ? '同意出证'
+                  : '退货'
+              }}
+              →
+              {{
+                matter.issuanceDecision.decision === 'ISSUE'
+                  ? '待出证'
+                  : '待退货'
+              }}
+            </p>
+            <p>决定人：{{ matter.issuanceDecision.actorDisplayName }}</p>
+            <p>决定时间：{{ formatTime(matter.issuanceDecision.decidedAt) }}</p>
+          </div>
+          <div
+            v-if="matter.returnArchive"
+            class="notary-subsection"
+            data-test="return-archive-record"
+          >
+            <h3 class="form-section-title">归档记录</h3>
+            <p v-if="matter.returnArchive.returnChoice">
+              办理方式：{{
+                returnChoiceLabel(matter.returnArchive.returnChoice)
+              }}
+            </p>
+            <p v-if="matter.returnArchive.archiveType">
+              归档类型：{{ archiveTypeLabel(matter.returnArchive.archiveType) }}
+            </p>
+            <p v-if="matter.returnArchive.archiveDate">
+              归档日期：{{ matter.returnArchive.archiveDate }}
+            </p>
+            <p v-if="matter.returnArchive.notaryFeeAmount !== undefined">
+              公证费：{{ matter.returnArchive.notaryFeeAmount ?? '—' }} 元
+            </p>
+            <p v-if="matter.returnArchive.sampleFeeAmount !== undefined">
+              样品费：{{ matter.returnArchive.sampleFeeAmount ?? '—' }} 元
+            </p>
+            <p>归档原因：{{ matter.returnArchive.archiveReason }}</p>
+            <p>归档人：{{ matter.returnArchive.actorDisplayName }}</p>
+            <p>归档时间：{{ formatTime(matter.returnArchive.archivedAt) }}</p>
+            <p>{{ returnAmountLabel('退款', matter.returnArchive.refund) }}</p>
+            <p>
+              {{ returnAmountLabel('退货运费', matter.returnArchive.freight) }}
+            </p>
+          </div>
+          <LegacyAttachmentsSection
+            v-if="auth.session?.principalType === 'INTERNAL'"
+            owner-type="NOTARY_MATTER"
+            :owner-id="matter.id"
+            :can-delete="true"
+            embedded
+            hide-when-empty
+            @loaded="legacyAttachments = $event"
+          />
+          <p v-if="!hasAnyRecord" class="field-help">暂无流程记录</p>
         </section>
-        <LegacyAttachmentsSection
-          v-if="auth.session?.principalType === 'INTERNAL'"
-          owner-type="NOTARY_MATTER"
-          :owner-id="matter.id"
-          :can-delete="true"
-          @loaded="legacyAttachments = $event"
-        />
       </template>
     </main>
   </div>
@@ -2344,5 +2429,21 @@ section[id] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.notary-subsection {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+.notary-card-body-pad {
+  padding: 0 18px 18px;
+}
+.notary-inline-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 </style>

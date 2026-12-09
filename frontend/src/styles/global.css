@@ -51,6 +51,12 @@ a:focus-visible {
 button {
   font: inherit;
 }
+input[type='date']:not(:disabled):not([readonly]),
+input[type='datetime-local']:not(:disabled):not([readonly]),
+input[type='month']:not(:disabled):not([readonly]),
+input[type='time']:not(:disabled):not([readonly]) {
+  cursor: pointer;
+}
 ::selection {
   background: var(--el-color-primary-light-8);
 }

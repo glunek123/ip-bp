@@ -57,11 +57,7 @@ import {
   leadSourceLabels,
   leadStatusLabels,
 } from './lead-options';
-import {
-  legacyClueSourceLabels,
-  legacyClueCheckOpinionLabels,
-  translateLegacy,
-} from './legacy-enums';
+import { legacyClueCheckOpinionLabels, translateLegacy } from './legacy-enums';
 import { summarizeLeadProducts } from './lead-display';
 import { useAuthStore } from '../../stores/auth';
 import { listReturnPath } from '../../app/list-row-navigation';
@@ -682,12 +678,9 @@ async function saveBusiness(payload: {
       if (payload.facts) {
         const f = payload.facts;
         const legacyChanged =
-          (f.legacyClueSource ?? null) !== (current.legacyClueSource ?? null) ||
           (f.legacyApprovedOn ?? null) !== (current.legacyApprovedOn ?? null) ||
           (f.legacyConfirmedOn ?? null) !==
             (current.legacyConfirmedOn ?? null) ||
-          (f.legacyPurchasedOn ?? null) !==
-            (current.legacyPurchasedOn ?? null) ||
           (f.legacyReviewOpinion ?? null) !==
             (current.legacyReviewOpinion ?? null) ||
           (f.legacyReviewNote ?? null) !== (current.legacyReviewNote ?? null);
@@ -695,10 +688,10 @@ async function saveBusiness(payload: {
           await updateLeadLegacyFields(
             current.id,
             {
-              clueSource: f.legacyClueSource ?? null,
+              clueSource: current.legacyClueSource ?? null,
               approvedOn: f.legacyApprovedOn ?? null,
               confirmedOn: f.legacyConfirmedOn ?? null,
-              purchasedOn: f.legacyPurchasedOn ?? null,
+              purchasedOn: current.legacyPurchasedOn ?? null,
               reviewOpinion: f.legacyReviewOpinion ?? null,
               reviewNote: f.legacyReviewNote ?? null,
             },
@@ -727,10 +720,10 @@ async function saveBusiness(payload: {
                 foundAt: f.foundAt,
                 infringementTypes: f.infringementTypes,
                 needDisclose: f.needDisclose,
-                legacyClueSource: f.legacyClueSource ?? null,
+                legacyClueSource: current.legacyClueSource ?? null,
                 legacyApprovedOn: f.legacyApprovedOn ?? null,
                 legacyConfirmedOn: f.legacyConfirmedOn ?? null,
-                legacyPurchasedOn: f.legacyPurchasedOn ?? null,
+                legacyPurchasedOn: current.legacyPurchasedOn ?? null,
                 legacyReviewOpinion: f.legacyReviewOpinion ?? null,
                 legacyReviewNote: f.legacyReviewNote ?? null,
               }
@@ -1307,17 +1300,6 @@ async function confirmRemove(): Promise<void> {
               <dd>{{ lead.needDisclose ? '需要披露' : '无需披露' }}</dd>
             </div>
             <div>
-              <dt>原始来源</dt>
-              <dd>
-                {{
-                  lead.legacyClueSource
-                    ? (legacyClueSourceLabels[lead.legacyClueSource] ??
-                      lead.legacyClueSource)
-                    : '—'
-                }}
-              </dd>
-            </div>
-            <div>
               <dt>审核通过日</dt>
               <dd class="mono">
                 <FieldValue :value="lead.legacyApprovedOn || '—'" />
@@ -1327,12 +1309,6 @@ async function confirmRemove(): Promise<void> {
               <dt>客户确认日</dt>
               <dd class="mono">
                 <FieldValue :value="lead.legacyConfirmedOn || '—'" />
-              </dd>
-            </div>
-            <div>
-              <dt>买样日期</dt>
-              <dd class="mono">
-                <FieldValue :value="lead.legacyPurchasedOn || '—'" />
               </dd>
             </div>
             <div class="detail-grid__wide">
@@ -1658,6 +1634,7 @@ async function confirmRemove(): Promise<void> {
           owner-type="LEAD"
           :owner-id="lead.id"
           :can-delete="true"
+          hide-when-empty
           @loaded="legacyAttachments = $event"
         />
         <section

@@ -1389,4 +1389,16 @@ describe('LeadDetailPage', () => {
     expect(wrapper.text()).not.toContain('截图下载失败');
     expect(wrapper.find('[data-test="handoff-success"]').exists()).toBe(false);
   });
+
+  it('hides 原始来源 and 买样日期 in read-only and edit modes and hides empty legacy attachments card', async () => {
+    const wrapper = await mountPage();
+    expect(wrapper.text()).not.toContain('原始来源');
+    expect(wrapper.text()).not.toContain('买样日期');
+    expect(wrapper.find('.legacy-attachments-section').exists()).toBe(false);
+
+    await wrapper.get('[data-test="edit-lead-base-card"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).not.toContain('原始来源');
+    expect(wrapper.text()).not.toContain('买样日期');
+  });
 });

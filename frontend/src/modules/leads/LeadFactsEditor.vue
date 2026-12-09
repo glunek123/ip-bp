@@ -9,10 +9,7 @@ import type {
   LeadPlatform,
   LeadSource,
 } from '../../api/leads';
-import {
-  legacyClueCheckOpinionLabels,
-  legacyClueSourceLabels,
-} from './legacy-enums';
+import { legacyClueCheckOpinionLabels } from './legacy-enums';
 
 export type LeadFactsValue = {
   caseType: LeadCaseType;
@@ -25,10 +22,8 @@ export type LeadFactsValue = {
   shopExternalId?: string;
   needDisclose: boolean;
   remark?: string;
-  legacyClueSource?: string | null;
   legacyApprovedOn?: string | null;
   legacyConfirmedOn?: string | null;
-  legacyPurchasedOn?: string | null;
   legacyReviewOpinion?: string | null;
   legacyReviewNote?: string | null;
 };
@@ -63,10 +58,8 @@ const shopName = ref(props.lead.shopName);
 const shopExternalId = ref(props.lead.shopExternalId ?? '');
 const needDisclose = ref<boolean | null>(props.lead.needDisclose);
 const remark = ref(props.lead.remark ?? '');
-const legacyClueSource = ref(props.lead.legacyClueSource ?? '');
 const legacyApprovedOn = ref(props.lead.legacyApprovedOn ?? '');
 const legacyConfirmedOn = ref(props.lead.legacyConfirmedOn ?? '');
-const legacyPurchasedOn = ref(props.lead.legacyPurchasedOn ?? '');
 const legacyReviewOpinion = ref(props.lead.legacyReviewOpinion ?? '');
 const legacyReviewNote = ref(props.lead.legacyReviewNote ?? '');
 const error = ref('');
@@ -141,10 +134,8 @@ function submit(): void {
     ...(shopId ? { shopExternalId: shopId } : {}),
     needDisclose: needDisclose.value,
     ...(trimmedRemark ? { remark: trimmedRemark } : {}),
-    legacyClueSource: legacyClueSource.value.trim() || null,
     legacyApprovedOn: legacyApprovedOn.value || null,
     legacyConfirmedOn: legacyConfirmedOn.value || null,
-    legacyPurchasedOn: legacyPurchasedOn.value || null,
     legacyReviewOpinion: legacyReviewOpinion.value.trim() || null,
     legacyReviewNote: legacyReviewNote.value.trim() || null,
   });
@@ -302,31 +293,6 @@ function submit(): void {
         />
       </label>
       <label>
-        <span>原始来源</span>
-        <select
-          v-model="legacyClueSource"
-          name="legacyClueSource"
-          class="text-input"
-        >
-          <option value="">未登记</option>
-          <option
-            v-for="(label, code) in legacyClueSourceLabels"
-            :key="code"
-            :value="code"
-          >
-            {{ label }}
-          </option>
-          <option
-            v-if="
-              legacyClueSource && !(legacyClueSource in legacyClueSourceLabels)
-            "
-            :value="legacyClueSource"
-          >
-            {{ legacyClueSource }}
-          </option>
-        </select>
-      </label>
-      <label>
         <span>审核通过日</span>
         <input
           v-model="legacyApprovedOn"
@@ -340,15 +306,6 @@ function submit(): void {
         <input
           v-model="legacyConfirmedOn"
           name="legacyConfirmedOn"
-          type="date"
-          class="text-input"
-        />
-      </label>
-      <label>
-        <span>买样日期</span>
-        <input
-          v-model="legacyPurchasedOn"
-          name="legacyPurchasedOn"
           type="date"
           class="text-input"
         />

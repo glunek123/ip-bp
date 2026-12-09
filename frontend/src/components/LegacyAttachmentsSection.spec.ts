@@ -105,4 +105,34 @@ describe('LegacyAttachmentsSection', () => {
     );
     expect(api.listLegacyAttachments).toHaveBeenCalledTimes(2);
   });
+
+  it('hides the card when hideWhenEmpty is enabled and no items exist', async () => {
+    api.listLegacyAttachments.mockResolvedValueOnce({ items: [] });
+    const emptyWrapper = mount(LegacyAttachmentsSection, {
+      props: {
+        ownerType: 'LEAD',
+        ownerId: 'lead-empty',
+        hideWhenEmpty: true,
+      },
+    });
+    await flushPromises();
+    expect(
+      emptyWrapper.find('[data-test="legacy-attachments-section"]').exists(),
+    ).toBe(false);
+
+    const nonEmptyWrapper = mount(LegacyAttachmentsSection, {
+      props: {
+        ownerType: 'LEAD',
+        ownerId: 'lead-1',
+        hideWhenEmpty: true,
+        embedded: true,
+      },
+    });
+    await flushPromises();
+    const section = nonEmptyWrapper.get(
+      '[data-test="legacy-attachments-section"]',
+    );
+    expect(section.classes()).not.toContain('demo-card');
+    expect(section.text()).toContain('民事判决书.pdf');
+  });
 });

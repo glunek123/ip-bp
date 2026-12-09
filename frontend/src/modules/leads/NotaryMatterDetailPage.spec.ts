@@ -2727,4 +2727,68 @@ describe('NotaryMatterDetailPage', () => {
       false,
     );
   });
+
+  it('renders four structured top-level cards and displays disclosure fields in 基础信息', async () => {
+    api.getNotaryMatter.mockResolvedValue({
+      ...matter,
+      certificateSummary: {
+        id: 'cert-1',
+        certificateNo: 'CERT-2026-001',
+        certificateDate: '2026-10-01',
+        issuedAt: '2026-10-01T01:00:00.000Z',
+        needDisclose: true,
+        disclosureInfo: '需披露店铺经营主体与联系方式',
+      },
+      certificateFiles: [
+        {
+          materialId: 'mat-cert',
+          contentVersionId: 'ver-cert',
+          originalFilename: '公证书.pdf',
+          mimeType: 'application/pdf',
+          purpose: 'NOTARY_CERTIFICATE',
+        },
+        {
+          materialId: 'mat-disc',
+          contentVersionId: 'ver-disc',
+          originalFilename: '披露申请表.pdf',
+          mimeType: 'application/pdf',
+          purpose: 'NOTARY_DISCLOSURE',
+        },
+      ],
+    });
+
+    const wrapper = await mountPage();
+    const basicCard = wrapper.get('[data-test="notary-card-basic"]');
+    const notaryCard = wrapper.get('[data-test="notary-card-notary"]');
+    const productsCard = wrapper.get('[data-test="notary-card-products"]');
+    const recordsCard = wrapper.get('[data-test="notary-card-records"]');
+
+    expect(basicCard.find('h2').text()).toBe('基础信息');
+    expect(basicCard.text()).toContain('需要披露');
+    expect(basicCard.text()).toContain('披露信息');
+    expect(basicCard.text()).toContain('需披露店铺经营主体与联系方式');
+    expect(basicCard.text()).toContain('披露文件');
+    expect(basicCard.text()).toContain('披露申请表.pdf');
+
+    expect(notaryCard.find('h2').text()).toBe('公证信息');
+    expect(
+      notaryCard.find('[data-test="notary-certificate-summary"]').exists(),
+    ).toBe(true);
+    expect(notaryCard.find('[data-test="notary-fee-summary"]').exists()).toBe(
+      true,
+    );
+
+    expect(productsCard.find('h2').text()).toBe('商品信息');
+    expect(
+      productsCard.find('[data-test="notary-matter-products"]').exists(),
+    ).toBe(true);
+    expect(
+      productsCard.find('[data-test="notary-matter-materials"]').exists(),
+    ).toBe(true);
+
+    expect(recordsCard.find('h2').text()).toBe('记录信息');
+    expect(
+      recordsCard.find('[data-test="source-lead-review-record"]').exists(),
+    ).toBe(true);
+  });
 });
