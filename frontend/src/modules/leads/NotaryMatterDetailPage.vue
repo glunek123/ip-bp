@@ -2409,45 +2409,41 @@ section[id] {
 }
 .notary-matter-detail-page {
   max-width: none;
-  background: var(--color-surface-2, #f4f6f9);
-  padding: 14px 16px 24px;
-  border-radius: 6px;
   font-size: 13px;
   line-height: 1.5;
 }
 .notary-section-card {
-  background: var(--color-surface-1, #ffffff);
+  background: var(--color-surface-1);
   border: 1px solid
-    color-mix(in srgb, var(--color-ink-muted) 32%, var(--color-surface-1));
+    color-mix(in srgb, var(--color-ink-muted) 38%, var(--color-surface-1));
   border-radius: 6px;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
   overflow: hidden;
 }
 .notary-section-card + .notary-section-card {
-  margin-top: 12px;
+  margin-top: var(--s-3);
 }
 .notary-card__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 40px;
-  padding: 9px 16px;
+  min-height: 44px;
+  padding: var(--s-2) var(--s-3);
   background: color-mix(
     in srgb,
-    var(--color-primary) 5%,
+    var(--color-primary) 4%,
     var(--color-surface-1)
   );
   border-bottom: 1px solid var(--color-hairline);
 }
 .notary-card__title {
   margin: 0;
-  font-size: 15px;
-  font-weight: 650;
+  font-size: 14px;
+  font-weight: 600;
   line-height: 1.4;
   color: var(--color-ink);
 }
 .notary-card__body {
-  padding: 12px 16px;
+  padding: var(--s-3);
 }
 .notary-matter-detail-page .demo-card,
 .notary-matter-detail-page .notary-fact-card {
@@ -2572,9 +2568,7 @@ section[id] {
   border-top: 0;
 }
 .notary-subsection__title {
-  margin: 0 0 8px;
-  padding-left: 8px;
-  border-left: 3px solid var(--color-primary);
+  margin: 0 0 var(--s-2);
   font-size: 13px;
   font-weight: 600;
   line-height: 1.35;
