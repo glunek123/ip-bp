@@ -1881,6 +1881,7 @@ async function complaint() {
         dock-actions
         :submit-command="(input) => send({ kind: 'acceptance', input })"
         @refresh="refresh"
+        @draft-saved="emit('cancel')"
       />
       <CaseHearingPanel
         v-else-if="action === 'hearing'"

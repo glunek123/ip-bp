@@ -1163,7 +1163,7 @@ export function buildCaseWorkspaceSections(
                   routine ? routine.shopExternalId : source.shopExternalId,
                 ),
                 date('发现日期', source.foundAt),
-                field('负责人', source.displayNames.responsibleUserName),
+                field('运营', source.displayNames.responsibleUserName),
                 field('需披露', source.needDisclose ? '是' : '否'),
                 field('备注', routine ? routine.remark : source.remark),
                 field(

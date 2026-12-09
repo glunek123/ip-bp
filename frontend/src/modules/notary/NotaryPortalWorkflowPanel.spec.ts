@@ -190,6 +190,47 @@ describe('NotaryPortalWorkflowPanel', () => {
     workflow.dispose();
     wrapper.unmount();
   });
+
+  it('hides certificate helper texts and emits draft-saved when clicking 保存', async () => {
+    const detail = {
+      ...current,
+      stage: 'WAITING_CERTIFICATE',
+      version: 5,
+      capabilities: { recordOpening: false, proxyIssueCertificate: true },
+      disclosureRequired: false,
+    };
+    sessionStorage.clear();
+    localStorage.clear();
+    materials.listOwnerMaterials.mockResolvedValue({ items: [], total: 0 });
+    const workflow = createListWorkflowContext(async () => detail, {
+      success: vi.fn(),
+    });
+    await workflow.sync({
+      recordId: detail.id,
+      actorKey: 'user-1:INTERNAL:department-1:2',
+      actionKey: 'certificate',
+      title: '代办公证处出证',
+    });
+    const session = workflow.state.value.session;
+    if (!session) throw new Error('Missing session');
+    const wrapper = mount(NotaryPortalWorkflowPanel, {
+      props: { detail: detail as never, session, proxy: true },
+    });
+    await flushPromises();
+
+    expect(wrapper.text()).not.toContain('运营代办，记录真实操作人与时间');
+    expect(wrapper.text()).not.toContain('登记公证书并归档');
+    expect(wrapper.text()).not.toContain('来源线索披露要求');
+    const saveBtn = wrapper.get('[data-test="certificate-save-draft"]');
+    expect(saveBtn.text()).toBe('保存');
+
+    await saveBtn.trigger('click');
+    await flushPromises();
+    expect(wrapper.emitted('draft-saved')).toHaveLength(1);
+
+    workflow.dispose();
+    wrapper.unmount();
+  });
   it('keeps Back/Forward safe for an idle draft and blocks leaving during an unresolved POST', async () => {
     const router = createRouter({
       history: createMemoryHistory(),

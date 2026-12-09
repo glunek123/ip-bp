@@ -33,7 +33,10 @@ const identity = computed(
 );
 const workflowOpen = ref(false);
 const workflowContext = ref<ListWorkflowContext | null>(null);
-const workflowDrawer = ref<{ canLeave: () => boolean }>();
+const workflowDrawer = ref<{
+  canLeave: () => boolean;
+  requestClose: () => boolean;
+}>();
 function loadWorkflowDetail({ context, signal }: ListWorkflowLoad) {
   return getNotaryPortalMatter(context.recordId, { signal });
 }
@@ -322,7 +325,10 @@ onBeforeUnmount(() => request?.abort());
         @success="load"
       >
         <template #default="{ detail, session }"
-          ><NotaryPortalWorkflowPanel :detail="detail" :session="session"
+          ><NotaryPortalWorkflowPanel
+            :detail="detail"
+            :session="session"
+            @draft-saved="workflowDrawer?.requestClose()"
         /></template>
       </ListWorkflowDrawer>
     </main>

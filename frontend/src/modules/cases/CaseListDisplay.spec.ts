@@ -1070,7 +1070,7 @@ describe('authorized internal case list display', () => {
       '',
       '操作',
       '案件编号',
-      '负责人',
+      '运营',
       '案件进展',
       '客户',
       '权利主体',
@@ -1144,7 +1144,7 @@ describe('authorized internal case list display', () => {
         .findAll('thead th')
         .map((cell) => cell.text())
         .slice(0, 5),
-    ).toEqual(['', '操作', '案件编号', '负责人', '案件进展']);
+    ).toEqual(['', '操作', '案件编号', '运营', '案件进展']);
     expect(wrapper.findAll('thead th')).toHaveLength(17);
     expect(
       wrapper.findAll('thead th').some((cell) => cell.text() === '客户'),
@@ -1199,7 +1199,7 @@ describe('authorized internal case list display', () => {
     await wrapper.get('[data-test="open-column-settings"]').trigger('click');
     const ownerRow = wrapper
       .findAll('[role="dialog"] li')
-      .find((row) => row.text().includes('负责人'))!;
+      .find((row) => row.text().includes('运营'))!;
     expect((ownerRow.get('input').element as HTMLInputElement).checked).toBe(
       false,
     );

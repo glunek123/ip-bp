@@ -431,7 +431,7 @@ describe('notary portal pages', () => {
     const toggle = wrapper.get('[data-test="disclosure-toggle"]');
     expect((toggle.element as HTMLSelectElement).value).toBe('true');
     expect(toggle.attributes('disabled')).toBeUndefined();
-    expect(wrapper.text()).toContain('来源线索披露要求：需要');
+    expect(wrapper.text()).not.toContain('来源线索披露要求：');
     expect(
       wrapper.get('[data-test="certificate-submit"]').attributes('disabled'),
     ).toBeDefined();
@@ -479,7 +479,7 @@ describe('notary portal pages', () => {
 
     expect((toggle.element as HTMLSelectElement).value).toBe('false');
     expect(toggle.attributes('disabled')).toBeUndefined();
-    expect(wrapper.text()).toContain('来源线索披露要求：不需要');
+    expect(wrapper.text()).not.toContain('来源线索披露要求：');
     expect(wrapper.find('[data-test="disclosure-file-input"]').exists()).toBe(
       false,
     );

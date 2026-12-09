@@ -1109,7 +1109,7 @@ const columnLabels: Record<CaseListColumn, string> = {
 };
 const fixedColumnLabels = {
   selection: '选择',
-  owner: '负责人',
+  owner: '运营',
   rowActions: '操作',
 } as const;
 function columnLabel(column: CaseListTableColumn): string {

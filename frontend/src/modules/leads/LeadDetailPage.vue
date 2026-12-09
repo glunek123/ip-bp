@@ -2028,18 +2028,28 @@ async function confirmRemove(): Promise<void> {
   display: flex;
   gap: 8px;
 }
+.lead-detail-page .demo-card,
 .lead-facts-card {
   container-type: inline-size;
 }
+.lead-detail-page .demo-detail-grid,
 .lead-facts-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 @container (min-width: 680px) {
+  .lead-detail-page .demo-detail-grid,
   .lead-facts-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+@container (min-width: 900px) {
+  .lead-detail-page .demo-detail-grid,
+  .lead-facts-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
 @container (max-width: 479px) {
+  .lead-detail-page .demo-detail-grid,
   .lead-facts-grid {
     grid-template-columns: minmax(0, 1fr);
   }

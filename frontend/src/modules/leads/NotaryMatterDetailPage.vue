@@ -1455,7 +1455,7 @@ async function saveLegacyFields() {
                 </dd>
               </div>
               <div>
-                <dt>负责人（当前姓名）</dt>
+                <dt>运营</dt>
                 <dd>
                   {{
                     matter.detailFacts.source.responsibleOperator.name ||
@@ -2353,18 +2353,28 @@ section[id] {
 .notary-matter-detail-page {
   max-width: none;
 }
-.notary-matter-detail-page .notary-facts-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
+.notary-matter-detail-page .demo-card,
 .notary-matter-detail-page .notary-fact-card {
   container-type: inline-size;
 }
+.notary-matter-detail-page .demo-detail-grid,
+.notary-matter-detail-page .notary-facts-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 @container (min-width: 680px) {
+  .notary-matter-detail-page .demo-detail-grid,
   .notary-matter-detail-page .notary-facts-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+@container (min-width: 900px) {
+  .notary-matter-detail-page .demo-detail-grid,
+  .notary-matter-detail-page .notary-facts-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
 @container (max-width: 479px) {
+  .notary-matter-detail-page .demo-detail-grid,
   .notary-matter-detail-page .notary-facts-grid {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -27,6 +27,9 @@ const props = defineProps<{
   session: ListWorkflowSession;
   proxy?: boolean;
 }>();
+const emit = defineEmits<{
+  'draft-saved': [];
+}>();
 const matter = computed(() => ({
   ...props.detail,
   disclosureRequired: props.detail.disclosureRequired ?? false,
@@ -306,6 +309,7 @@ function saveCertificateDraft(): void {
     }),
   );
   certificateDraftMessage.value = '出证草稿已保存在此浏览器。';
+  emit('draft-saved');
 }
 loadCertificateDraft();
 async function submitCertificate(): Promise<void> {
@@ -670,8 +674,6 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <p v-if="proxy" role="status">运营代办，记录真实操作人与时间。</p>
-  <p>提交即推进阶段；材料会保留。</p>
   <p v-if="message" role="alert">{{ message }}</p>
   <ElButton
     v-if="unknown"
@@ -781,159 +783,173 @@ onBeforeUnmount(() => {
       class="demo-card demo-card--pad"
       data-test="certificate-form"
     >
-      <h2 class="form-section-title">登记公证书并归档</h2>
-      <p>
-        提交后事项将归档并生成一个待匹配案件，证书信息和所选文件不可在本页面撤回。请先核对编号、日期、文件和费用。
-      </p>
-      <label class="field-label" for="certificate-no"
-        >公证书编号<RequiredFieldMark
-      /></label>
-      <input
-        id="certificate-no"
-        data-test="certificate-number"
-        v-model="certificateNo"
-        class="text-input"
-        maxlength="120"
-        :disabled="submitting || uploading"
-      />
-      <label class="field-label field-label--spaced" for="certificate-date"
-        >出证日期<RequiredFieldMark
-      /></label>
-      <input
-        id="certificate-date"
-        data-test="certificate-date"
-        v-model="certificateDate"
-        class="text-input"
-        type="date"
-        :disabled="submitting || uploading"
-      />
-      <label
-        class="field-label field-label--spaced"
-        for="certificate-notary-fee"
-        >公证费（元）<RequiredFieldMark
-      /></label>
-      <input
-        id="certificate-notary-fee"
-        v-model="feeAmounts.notary"
-        data-test="fee-notary-amount"
-        class="text-input"
-        inputmode="decimal"
-        placeholder="金额（元）"
-        required
-        :disabled="submitting || uploading"
-      />
-      <label
-        class="field-label field-label--spaced"
-        for="certificate-sample-fee"
-        >样品费（元）<RequiredFieldMark
-      /></label>
-      <input
-        id="certificate-sample-fee"
-        v-model="sampleFeeAmount"
-        data-test="certificate-sample-fee"
-        class="text-input"
-        inputmode="decimal"
-        placeholder="金额（元）"
-        required
-        :disabled="submitting || uploading"
-      />
-      <label class="field-label field-label--spaced"
-        >公证书文件（选填，PDF、JPEG、PNG；单个不超过 50 MB，最多 10 个）<input
-          data-test="certificate-file-input"
-          type="file"
-          accept="application/pdf,image/jpeg,image/png"
-          multiple
-          :disabled="submitting || uploading"
-          @change="uploadCertificateFiles($event, 'NOTARY_CERTIFICATE')"
-      /></label>
-      <ul v-if="certificateFiles.length">
-        <li v-for="file in certificateFiles" :key="file.contentVersionId">
+      <div class="certificate-form-grid">
+        <div class="certificate-form-field">
+          <label class="field-label" for="certificate-no"
+            >公证书编号<RequiredFieldMark
+          /></label>
+          <input
+            id="certificate-no"
+            data-test="certificate-number"
+            v-model="certificateNo"
+            class="text-input"
+            maxlength="120"
+            :disabled="submitting || uploading"
+          />
+        </div>
+        <div class="certificate-form-field">
+          <label class="field-label field-label--spaced" for="certificate-date"
+            >出证日期<RequiredFieldMark
+          /></label>
+          <input
+            id="certificate-date"
+            data-test="certificate-date"
+            v-model="certificateDate"
+            class="text-input"
+            type="date"
+            :disabled="submitting || uploading"
+          />
+        </div>
+        <div class="certificate-form-field">
           <label
-            ><input
-              :data-test="`certificate-select-${file.contentVersionId}`"
-              type="checkbox"
-              :checked="selectedCertificateIds.has(file.contentVersionId)"
-              :disabled="submitting || uploading"
-              @change="
-                updateCertificateSelection(
-                  file.contentVersionId,
-                  'certificate',
-                  $event,
-                )
-              "
-            />
-            {{ file.originalFilename }}（{{ file.mimeType }}）</label
-          ><ElButton
-            text
-            :data-test="`download-certificate-${file.contentVersionId}`"
-            @click="download(file.materialId, file.contentVersionId)"
-            >下载</ElButton
+            class="field-label field-label--spaced"
+            for="certificate-notary-fee"
+            >公证费（元）<RequiredFieldMark
+          /></label>
+          <input
+            id="certificate-notary-fee"
+            v-model="feeAmounts.notary"
+            data-test="fee-notary-amount"
+            class="text-input"
+            inputmode="decimal"
+            placeholder="金额（元）"
+            required
+            :disabled="submitting || uploading"
+          />
+        </div>
+        <div class="certificate-form-field">
+          <label
+            class="field-label field-label--spaced"
+            for="certificate-sample-fee"
+            >样品费（元）<RequiredFieldMark
+          /></label>
+          <input
+            id="certificate-sample-fee"
+            v-model="sampleFeeAmount"
+            data-test="certificate-sample-fee"
+            class="text-input"
+            inputmode="decimal"
+            placeholder="金额（元）"
+            required
+            :disabled="submitting || uploading"
+          />
+        </div>
+        <div class="certificate-form-field">
+          <label class="field-label" for="need-disclose"
+            >是否需要披露<RequiredFieldMark
+          /></label>
+          <select
+            id="need-disclose"
+            v-model="needDisclose"
+            data-test="disclosure-toggle"
+            class="text-input"
+            :disabled="submitting || uploading"
           >
-        </li>
-      </ul>
-      <label class="field-label" for="need-disclose"
-        >是否需要披露<RequiredFieldMark
-      /></label>
-      <select
-        id="need-disclose"
-        v-model="needDisclose"
-        data-test="disclosure-toggle"
-        class="text-input"
-        :disabled="submitting || uploading"
-      >
-        <option :value="true">是</option>
-        <option :value="false">否</option>
-      </select>
-      <p class="field-help">
-        来源线索披露要求：{{
-          matter.disclosureRequired ? '需要' : '不需要'
-        }}。本次选择单独记录。
-      </p>
-      <template v-if="needDisclose">
-        <label class="field-label field-label--spaced"
-          >披露信息<input
+            <option :value="true">是</option>
+            <option :value="false">否</option>
+          </select>
+        </div>
+        <div v-if="needDisclose" class="certificate-form-field">
+          <label class="field-label field-label--spaced" for="disclosure-info"
+            >披露信息</label
+          >
+          <input
+            id="disclosure-info"
             v-model="disclosureInfo"
             class="text-input"
             data-test="disclosure-info"
             maxlength="2000"
             :disabled="submitting || uploading"
-        /></label>
-        <label class="field-label field-label--spaced"
-          >披露文件（PDF、JPEG、PNG；单个不超过 50 MB，最多 10
-          个）<RequiredFieldMark /><input
-            data-test="disclosure-file-input"
-            type="file"
-            accept="application/pdf,image/jpeg,image/png"
-            multiple
-            :disabled="submitting || uploading"
-            @change="uploadCertificateFiles($event, 'NOTARY_DISCLOSURE')"
-        /></label>
-        <ul v-if="disclosureFiles.length">
-          <li v-for="file in disclosureFiles" :key="file.contentVersionId">
-            <label
-              ><input
-                :data-test="`disclosure-select-${file.contentVersionId}`"
-                type="checkbox"
-                :checked="selectedDisclosureIds.has(file.contentVersionId)"
-                :disabled="submitting || uploading"
-                @change="
-                  updateCertificateSelection(
-                    file.contentVersionId,
-                    'disclosure',
-                    $event,
-                  )
-                "
-              />
-              {{ file.originalFilename }}（{{ file.mimeType }}）</label
-            ><ElButton
-              text
-              :data-test="`download-disclosure-${file.contentVersionId}`"
-              @click="download(file.materialId, file.contentVersionId)"
-              >下载</ElButton
-            >
-          </li>
-        </ul>
-      </template>
+          />
+        </div>
+        <div class="certificate-form-field certificate-form-field--full">
+          <label class="field-label field-label--spaced"
+            >公证书文件（选填，PDF、JPEG、PNG；单个不超过 50 MB，最多 10
+            个）<input
+              data-test="certificate-file-input"
+              type="file"
+              accept="application/pdf,image/jpeg,image/png"
+              multiple
+              :disabled="submitting || uploading"
+              @change="uploadCertificateFiles($event, 'NOTARY_CERTIFICATE')"
+          /></label>
+          <ul v-if="certificateFiles.length">
+            <li v-for="file in certificateFiles" :key="file.contentVersionId">
+              <label
+                ><input
+                  :data-test="`certificate-select-${file.contentVersionId}`"
+                  type="checkbox"
+                  :checked="selectedCertificateIds.has(file.contentVersionId)"
+                  :disabled="submitting || uploading"
+                  @change="
+                    updateCertificateSelection(
+                      file.contentVersionId,
+                      'certificate',
+                      $event,
+                    )
+                  "
+                />
+                {{ file.originalFilename }}（{{ file.mimeType }}）</label
+              ><ElButton
+                text
+                :data-test="`download-certificate-${file.contentVersionId}`"
+                @click="download(file.materialId, file.contentVersionId)"
+                >下载</ElButton
+              >
+            </li>
+          </ul>
+        </div>
+        <div
+          v-if="needDisclose"
+          class="certificate-form-field certificate-form-field--full"
+        >
+          <label class="field-label field-label--spaced"
+            >披露文件（PDF、JPEG、PNG；单个不超过 50 MB，最多 10
+            个）<RequiredFieldMark /><input
+              data-test="disclosure-file-input"
+              type="file"
+              accept="application/pdf,image/jpeg,image/png"
+              multiple
+              :disabled="submitting || uploading"
+              @change="uploadCertificateFiles($event, 'NOTARY_DISCLOSURE')"
+          /></label>
+          <ul v-if="disclosureFiles.length">
+            <li v-for="file in disclosureFiles" :key="file.contentVersionId">
+              <label
+                ><input
+                  :data-test="`disclosure-select-${file.contentVersionId}`"
+                  type="checkbox"
+                  :checked="selectedDisclosureIds.has(file.contentVersionId)"
+                  :disabled="submitting || uploading"
+                  @change="
+                    updateCertificateSelection(
+                      file.contentVersionId,
+                      'disclosure',
+                      $event,
+                    )
+                  "
+                />
+                {{ file.originalFilename }}（{{ file.mimeType }}）</label
+              ><ElButton
+                text
+                :data-test="`download-disclosure-${file.contentVersionId}`"
+                @click="download(file.materialId, file.contentVersionId)"
+                >下载</ElButton
+              >
+            </li>
+          </ul>
+        </div>
+      </div>
       <p v-if="uploadError" class="submit-error" role="alert">
         {{ uploadError }}
       </p>
@@ -945,7 +961,7 @@ onBeforeUnmount(() => {
         data-test="certificate-save-draft"
         :disabled="submitting || uploading"
         @click="saveCertificateDraft"
-        >保存草稿</ElButton
+        >保存</ElButton
       >
       <ElButton
         type="primary"
@@ -960,3 +976,29 @@ onBeforeUnmount(() => {
     </section>
   </fieldset>
 </template>
+
+<style scoped>
+.certificate-form-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 16px;
+  margin-bottom: 12px;
+}
+.certificate-form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.certificate-form-field .field-label--spaced {
+  margin-top: 0;
+}
+.certificate-form-field--full {
+  grid-column: 1 / -1;
+}
+@media (max-width: 640px) {
+  .certificate-form-grid {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

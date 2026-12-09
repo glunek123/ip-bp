@@ -185,7 +185,7 @@ describe('CaseListPreferencesPanel', () => {
     await wrapper.get('[data-test="open-column-settings"]').trigger('click');
     const ownerCheckbox = wrapper
       .findAll('li')
-      .find((item) => item.text().includes('负责人'))!
+      .find((item) => item.text().includes('运营'))!
       .get('input');
     expect((ownerCheckbox.element as HTMLInputElement).checked).toBe(false);
     await wrapper

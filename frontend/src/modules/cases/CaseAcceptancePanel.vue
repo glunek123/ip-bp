@@ -64,7 +64,7 @@ const props = defineProps<{
   /** 在抽屉中把主操作停靠到底部固定栏；内联编辑时保持原位。 */
   dockActions?: boolean;
 }>();
-const emit = defineEmits<{ changed: []; refresh: [] }>();
+const emit = defineEmits<{ changed: []; refresh: []; 'draft-saved': [] }>();
 const footerTarget = shallowRef<globalThis.Element | null>(null);
 async function syncFooterTarget(): Promise<void> {
   await nextTick();
@@ -664,6 +664,7 @@ async function saveDraft(): Promise<void> {
     if (!isCurrent(context)) return;
     savedVersion.value = result.version;
     success.value = '已保存草稿，案件仍在待正式立案。';
+    emit('draft-saved');
   } catch (reason) {
     if (isCurrent(context))
       error.value =

@@ -30,7 +30,7 @@ const columnLabels: Record<CaseListColumn | 'owner', string> = {
   claimAmount: '标的额（万元）',
   judgmentAmount: '判决金额',
   closureAmount: '结案金额',
-  owner: '负责人',
+  owner: '运营',
 };
 
 const props = withDefaults(

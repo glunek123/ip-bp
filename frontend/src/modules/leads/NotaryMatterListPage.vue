@@ -107,7 +107,10 @@ function actorIdentityKey(actorKey: string): string {
 const state = ref<'loading' | 'ready' | 'failed'>('loading');
 const workflowOpen = ref(false);
 const workflowContext = ref<ListWorkflowContext | null>(null);
-const workflowDrawer = ref<{ canLeave: () => boolean }>();
+const workflowDrawer = ref<{
+  canLeave: () => boolean;
+  requestClose: () => boolean;
+}>();
 const openingBatchPanel = ref<{ canLeave: () => boolean }>();
 const openingImportPanel = ref<{ canLeave: () => boolean }>();
 const openingImportOpen = ref(false);
@@ -2387,6 +2390,10 @@ onBeforeUnmount(() => {
             :detail="detail"
             :session="session"
             @open-sample-refund="openSampleRefundFromDrawer(detail.id)"
+            @draft-saved="
+              workflowDrawer?.requestClose();
+              void load();
+            "
         /></template>
       </ListWorkflowDrawer>
       <SampleFeeRefundDialog

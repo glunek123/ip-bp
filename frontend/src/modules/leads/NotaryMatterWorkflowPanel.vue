@@ -36,6 +36,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   failed: [message: string];
   'open-sample-refund': [];
+  'draft-saved': [];
 }>();
 const matter = computed(() => props.detail);
 // 样品费按净值显示（取证金额 − 已退）：未登记为「无」，0 显示 0.00 元。
@@ -697,6 +698,7 @@ async function saveEvidenceDraft(): Promise<void> {
     };
     evidenceDraftSaved.value = '草稿已保存';
     notifyWorkflowChanged();
+    emit('draft-saved');
   } catch (error) {
     evidenceError.value =
       error instanceof ApiError ? error.message : '草稿保存失败，请刷新后重试';
@@ -1163,7 +1165,12 @@ onBeforeUnmount(() => {
     id="certificate"
     tabindex="-1"
   >
-    <NotaryPortalWorkflowPanel :detail="detail" :session="session" proxy />
+    <NotaryPortalWorkflowPanel
+      :detail="detail"
+      :session="session"
+      proxy
+      @draft-saved="emit('draft-saved')"
+    />
   </section>
   <section
     v-if="
@@ -1418,135 +1425,141 @@ onBeforeUnmount(() => {
         </button>
       </p>
       <form @submit.prevent="submitReturnArchive">
-        <label
-          v-if="matter.stage === 'WAITING_RETURN'"
-          class="field-label"
-          for="notary-return-required"
-          >是否需要退货 <RequiredFieldMark
-        /></label>
-        <select
-          v-if="matter.stage === 'WAITING_RETURN'"
-          v-model="returnRequired"
-          id="notary-return-required"
-          data-test="return-required"
-          required
-          :disabled="submittingReturnArchive || locked"
-          @change="archiveType = ''"
-        >
-          <option value="">请选择</option>
-          <option value="YES">是</option>
-          <option value="NO">否</option>
-        </select>
-        <label
-          >公证费（元）<RequiredFieldMark />
-          <input
-            v-model="notaryFeeAmount"
-            data-test="return-notary-fee"
-            inputmode="decimal"
-            required
-            :disabled="submittingReturnArchive || locked"
-            @blur="!locked && !submittingReturnArchive && normalizeNotaryFee()"
-          />
-        </label>
-        <label
-          >归档类型<RequiredFieldMark />
-          <select
-            v-model="archiveType"
-            data-test="return-archive-type"
-            required
-            :disabled="submittingReturnArchive || locked"
+        <div class="return-archive-grid">
+          <div
+            v-if="matter.stage === 'WAITING_RETURN'"
+            class="return-archive-field"
           >
-            <option value="">请选择</option>
-            <option value="LINK_REMOVED">链接下架</option>
-            <option value="NO_INFRINGEMENT_INFORMATION">无侵权信息</option>
-            <option value="NO_EVIDENCE">不取证</option>
-            <option value="NOT_SHIPPED_REFUND_ONLY">不发货-仅退款</option>
-            <option value="RECEIVED_KEEP">收到货-不退货</option>
-            <option value="RECEIVED_RETURN_REFUND">收到货-退货退款</option>
-          </select>
-          <small
-            v-if="
-              matter.stage === 'WAITING_RETURN' &&
-              returnRequired &&
-              (returnRequired === 'YES') !==
-                (archiveType === 'RECEIVED_RETURN_REFUND')
-            "
-            class="field-hint"
-            data-test="archive-type-hint"
-            >归档类型与「是否需要退货」不一致时无法提交，请按实际情况选择。</small
-          >
-        </label>
-        <template v-if="matter.stage !== 'WAITING_RETURN'">
-          <label
-            >归档日期<RequiredFieldMark /><input
-              v-model="archiveDate"
-              type="date"
-              data-test="single-archive-date"
+            <label class="field-label" for="notary-return-required"
+              >是否需要退货 <RequiredFieldMark
+            /></label>
+            <select
+              v-model="returnRequired"
+              id="notary-return-required"
+              data-test="return-required"
               required
               :disabled="submittingReturnArchive || locked"
-          /></label>
-          <label
-            >样品费（元）<RequiredFieldMark /><input
-              v-model="archiveSampleFeeAmount"
-              inputmode="decimal"
-              data-test="single-archive-sample-fee"
-              required
-              :disabled="submittingReturnArchive || locked"
-          /></label>
-        </template>
-        <fieldset
-          v-if="archiveType === 'RECEIVED_RETURN_REFUND'"
-          data-test="return-freight-fields"
-        >
-          <legend>退货运费<RequiredFieldMark /></legend>
-          <label
-            >运费金额（元）<RequiredFieldMark />
+              @change="archiveType = ''"
+            >
+              <option value="">请选择</option>
+              <option value="YES">是</option>
+              <option value="NO">否</option>
+            </select>
+          </div>
+          <label class="return-archive-field"
+            >公证费（元）<RequiredFieldMark />
             <input
-              v-model="freightAmount"
-              data-test="return-freight-amount"
+              v-model="notaryFeeAmount"
+              data-test="return-notary-fee"
               inputmode="decimal"
-              placeholder="0.00"
               required
               :disabled="submittingReturnArchive || locked"
+              @blur="
+                !locked && !submittingReturnArchive && normalizeNotaryFee()
+              "
             />
           </label>
-          <p>金额为 0.00 时无需选择承担方。</p>
-          <template v-if="Number(freightAmount) > 0">
-            <label
-              >运费承担方<RequiredFieldMark />
-              <select
-                v-model="freightPartyKind"
-                data-test="return-freight-party"
+          <label class="return-archive-field"
+            >归档类型<RequiredFieldMark />
+            <select
+              v-model="archiveType"
+              data-test="return-archive-type"
+              required
+              :disabled="submittingReturnArchive || locked"
+            >
+              <option value="">请选择</option>
+              <option value="LINK_REMOVED">链接下架</option>
+              <option value="NO_INFRINGEMENT_INFORMATION">无侵权信息</option>
+              <option value="NO_EVIDENCE">不取证</option>
+              <option value="NOT_SHIPPED_REFUND_ONLY">不发货-仅退款</option>
+              <option value="RECEIVED_KEEP">收到货-不退货</option>
+              <option value="RECEIVED_RETURN_REFUND">收到货-退货退款</option>
+            </select>
+            <small
+              v-if="
+                matter.stage === 'WAITING_RETURN' &&
+                returnRequired &&
+                (returnRequired === 'YES') !==
+                  (archiveType === 'RECEIVED_RETURN_REFUND')
+              "
+              class="field-hint"
+              data-test="archive-type-hint"
+              >归档类型与「是否需要退货」不一致时无法提交，请按实际情况选择。</small
+            >
+          </label>
+          <template v-if="matter.stage !== 'WAITING_RETURN'">
+            <label class="return-archive-field"
+              >归档日期<RequiredFieldMark /><input
+                v-model="archiveDate"
+                type="date"
+                data-test="single-archive-date"
                 required
                 :disabled="submittingReturnArchive || locked"
-              >
-                <option value="">请选择</option>
-                <option value="CUSTOMER">客户企业</option>
-                <option value="FIRM">我方</option>
-                <option value="MERCHANT">商家／平台</option>
-                <option value="OTHER">其他</option>
-              </select>
-            </label>
-            <label v-if="freightPartyKind === 'OTHER'"
-              >承担方名称<RequiredFieldMark />
+            /></label>
+            <label class="return-archive-field"
+              >样品费（元）<RequiredFieldMark /><input
+                v-model="archiveSampleFeeAmount"
+                inputmode="decimal"
+                data-test="single-archive-sample-fee"
+                required
+                :disabled="submittingReturnArchive || locked"
+            /></label>
+          </template>
+          <fieldset
+            v-if="archiveType === 'RECEIVED_RETURN_REFUND'"
+            class="return-archive-field--full"
+            data-test="return-freight-fields"
+          >
+            <legend>退货运费<RequiredFieldMark /></legend>
+            <label
+              >运费金额（元）<RequiredFieldMark />
               <input
-                v-model="freightPartyName"
-                data-test="return-freight-party-name"
+                v-model="freightAmount"
+                data-test="return-freight-amount"
+                inputmode="decimal"
+                placeholder="0.00"
                 required
                 :disabled="submittingReturnArchive || locked"
               />
             </label>
-          </template>
-        </fieldset>
-        <label
-          >归档原因<RequiredFieldMark />
-          <textarea
-            v-model="returnReason"
-            data-test="return-archive-reason"
-            required
-            :disabled="submittingReturnArchive || locked"
-          />
-        </label>
+            <p>金额为 0.00 时无需选择承担方。</p>
+            <template v-if="Number(freightAmount) > 0">
+              <label
+                >运费承担方<RequiredFieldMark />
+                <select
+                  v-model="freightPartyKind"
+                  data-test="return-freight-party"
+                  required
+                  :disabled="submittingReturnArchive || locked"
+                >
+                  <option value="">请选择</option>
+                  <option value="CUSTOMER">客户企业</option>
+                  <option value="FIRM">我方</option>
+                  <option value="MERCHANT">商家／平台</option>
+                  <option value="OTHER">其他</option>
+                </select>
+              </label>
+              <label v-if="freightPartyKind === 'OTHER'"
+                >承担方名称<RequiredFieldMark />
+                <input
+                  v-model="freightPartyName"
+                  data-test="return-freight-party-name"
+                  required
+                  :disabled="submittingReturnArchive || locked"
+                />
+              </label>
+            </template>
+          </fieldset>
+          <label class="return-archive-field return-archive-field--full"
+            >归档原因<RequiredFieldMark />
+            <textarea
+              v-model="returnReason"
+              data-test="return-archive-reason"
+              required
+              :disabled="submittingReturnArchive || locked"
+            />
+          </label>
+        </div>
         <p
           v-if="returnArchiveError"
           class="field-error"
@@ -1858,8 +1871,24 @@ onBeforeUnmount(() => {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
+.return-archive-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 16px;
+  margin-bottom: 12px;
+}
+.return-archive-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.return-archive-field--full {
+  grid-column: 1 / -1;
+}
 @media (max-width: 640px) {
-  .workflow-logistics-entry {
+  .workflow-logistics-entry,
+  .return-archive-grid {
     grid-template-columns: 1fr;
   }
 }

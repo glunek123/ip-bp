@@ -422,7 +422,7 @@ describe('NotaryMatterDetailPage', () => {
     const facts = wrapper.get('[data-test="notary-source-facts"]').text();
     expect(facts).toContain('案件类型（转入快照）');
     expect(facts).toContain('民事');
-    expect(facts).toContain('负责人（当前姓名）');
+    expect(facts).toContain('运营');
     expect(facts).toContain('当前运营姓名');
     expect(facts).toContain('当前线索备注');
     expect(facts).toContain('转入店铺名');
