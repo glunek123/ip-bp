@@ -1811,9 +1811,8 @@ describe('UI002 real case workspace host', () => {
       wrapper.find('[data-test="workspace-primary-action"]').exists(),
     ).toBe(true);
     await tab(wrapper, 'files');
-    expect(wrapper.find('[data-test="open-upload"]').exists()).toBe(true);
-    await wrapper.get('[data-test="open-upload"]').trigger('click');
-    await flushPromises();
+    expect(wrapper.find('[data-test="open-upload"]').exists()).toBe(false);
+    await clickMoreAction(wrapper, 'more-action-execution-upload');
 
     expect(
       wrapper.find('[data-test="execution-material-upload-only"]').exists(),
@@ -3167,7 +3166,7 @@ describe('UI002 real case workspace host', () => {
       true,
     );
 
-    // 线索编辑区展开时，切到案件信息卡仍要能进入编辑。
+    // 线索编辑区展开时，切到案件信息卡仍要能进入编辑，且不展示旧库补充字段框。
     await wrapper
       .get('[data-section="case-info"] .case-workspace-section__edit')
       .trigger('click');
@@ -3175,9 +3174,12 @@ describe('UI002 real case workspace host', () => {
     expect(wrapper.find('[data-test="case-routine-editor"]').exists()).toBe(
       false,
     );
+    expect(wrapper.find('[data-test="case-info-inline-editor"]').exists()).toBe(
+      true,
+    );
     expect(
       wrapper.find('[data-test="case-legacy-inline-editor"]').exists(),
-    ).toBe(true);
+    ).toBe(false);
 
     // 再点线索卡：切回线索编辑区（补充字段编辑器随之换卡）。
     await wrapper

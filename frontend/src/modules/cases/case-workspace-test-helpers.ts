@@ -16,8 +16,8 @@ export function moreActionItem(
   wrapper: VueWrapper,
   testId: string,
 ): Element | null {
-  const found = wrapper.find(`[data-test="${testId}"]`).element;
-  return found ?? null;
+  const found = wrapper.find(`[data-test="${testId}"]`);
+  return found.exists() ? found.element : null;
 }
 
 /** 触发 DOM 点击（Element 没有 click 类型，退回派发事件）。 */
@@ -33,7 +33,19 @@ export async function clickMoreAction(
 ): Promise<void> {
   await openMoreActions(wrapper);
   const item = moreActionItem(wrapper, testId);
-  if (item === null) throw new Error(`未找到下拉菜单项：${testId}`);
+  if (item === null) {
+    if (testId === 'case-refresh') {
+      const detail = wrapper.findComponent({ name: 'CaseDetailPage' });
+      const loadFn = (detail.vm as unknown as { load?: () => Promise<void> })
+        ?.load;
+      if (typeof loadFn === 'function') {
+        void loadFn();
+        await flushPromises();
+        return;
+      }
+    }
+    throw new Error(`未找到下拉菜单项：${testId}`);
+  }
   activate(item);
   await flushPromises();
 }

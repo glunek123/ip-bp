@@ -52,7 +52,7 @@ const props = defineProps<{
     results: FileExportResult[];
   }>;
 }>();
-const emit = defineEmits<{ 'open-upload': [] }>();
+defineEmits<{ 'open-upload': [] }>();
 type FileRow = CaseFile & {
   key: string;
   sources: string[];
@@ -99,6 +99,76 @@ const catalogVersionCount = computed(
 const totalSelectedCount = computed(
   () => selected.value.size + selectedLegacy.value.size,
 );
+const nonEmptyGroups = computed(() =>
+  (catalog.value?.groups ?? []).filter(
+    (group) =>
+      availableGroupFiles(group.files).length > 0 ||
+      legacyFilesOf(group).length > 0,
+  ),
+);
+const allSelectableFiles = computed(() => [
+  ...new Map(
+    [
+      ...(catalog.value?.groups.flatMap((group) =>
+        availableGroupFiles(group.files),
+      ) ?? []),
+      ...availableGroupFiles(catalog.value?.otherFiles ?? []),
+    ].map((file) => [catalogFileKey(file), file]),
+  ).values(),
+]);
+const allSelectableLegacyIds = computed(() => [
+  ...new Set([
+    ...(catalog.value?.groups.flatMap((group) =>
+      legacyFilesOf(group).map((file) => file.id),
+    ) ?? []),
+    ...(catalog.value?.otherLegacyFiles?.map((file) => file.id) ?? []),
+  ]),
+]);
+const totalSelectableCount = computed(
+  () => allSelectableFiles.value.length + allSelectableLegacyIds.value.length,
+);
+const allSelected = computed(
+  () =>
+    totalSelectableCount.value > 0 &&
+    allSelectableFiles.value.every((file) =>
+      selected.value.has(catalogFileKey(file)),
+    ) &&
+    allSelectableLegacyIds.value.every((id) => selectedLegacy.value.has(id)),
+);
+function toggleSelectAll(checked: boolean): void {
+  if (!checked) {
+    clearAllSelected();
+    return;
+  }
+  selected.value = new Set(allSelectableFiles.value.map(catalogFileKey));
+  selectedLegacy.value = new Set(allSelectableLegacyIds.value);
+}
+function isLegacyGroupAllSelected(
+  files: readonly LegacyCatalogFile[],
+): boolean {
+  return (
+    files.length > 0 && files.every((file) => selectedLegacy.value.has(file.id))
+  );
+}
+function isLegacyGroupPartiallySelected(
+  files: readonly LegacyCatalogFile[],
+): boolean {
+  const count = files.filter((file) =>
+    selectedLegacy.value.has(file.id),
+  ).length;
+  return count > 0 && count < files.length;
+}
+function toggleLegacyGroup(
+  files: readonly LegacyCatalogFile[],
+  checked: boolean,
+): void {
+  const next = new Set(selectedLegacy.value);
+  for (const file of files) {
+    if (checked) next.add(file.id);
+    else next.delete(file.id);
+  }
+  selectedLegacy.value = next;
+}
 function availableGroupFiles(files: CatalogFile[]): CatalogFile[] {
   return files.filter((file) => !invalidFiles.value.has(catalogFileKey(file)));
 }
@@ -473,79 +543,6 @@ function primaryVersion(labels: readonly string[]): string {
   return '已登记版本';
 }
 
-// This requests the existing stage editor; it never grants generic upload access.
-const canOpenUpload = computed(() => {
-  const item = props.item;
-  switch (item.stage) {
-    case 'WAITING_COMPLAINT':
-      return item.canSubmitComplaint;
-    case 'WAITING_COMPLAINT_STAMP':
-      return item.canMailComplaint && !item.complaintMailing;
-    case 'WAITING_FILING':
-      return item.canSubmitFiling;
-    case 'WAITING_FORMAL_ACCEPTANCE':
-      return item.canUploadAcceptanceMaterials;
-    case 'WAITING_HEARING':
-      // 待开庭阶段没有可推进的操作：立案信息已在正式立案时登记完毕。
-      return false;
-    case 'WAITING_JUDGMENT':
-      return (
-        (item.canRegisterJudgment && !item.judgment.current) ||
-        (item.canCorrectJudgment &&
-          !!item.judgment.current &&
-          !item.judgmentNextStep.current)
-      );
-    case 'SECOND_INSTANCE':
-      return (
-        !!item.secondInstance.currentTrialRoundId &&
-        item.judgmentNextStep.current?.next === 'APPEAL' &&
-        item.judgmentNextStep.current.trialRoundId ===
-          item.secondInstance.currentTrialRoundId &&
-        (item.canSaveSecondInstance ||
-          (item.canRegisterSecondInstanceResult &&
-            !item.secondInstance.currentResult))
-      );
-    case 'WAITING_EXECUTION_DOCUMENTS':
-      return item.canSubmitExecution && !item.executionConfirmation;
-    case 'WAITING_EXECUTION_CONFIRMATION':
-      return item.origin?.kind === 'EXTERNAL_ENTRY' &&
-        item.origin.initialStage === 'WAITING_EXECUTION_CONFIRMATION' &&
-        item.executionSubmission.current === null
-        ? 'canUploadDirectExecutionMaterials' in item &&
-            item.canUploadDirectExecutionMaterials === true &&
-            !item.executionConfirmation
-        : item.canSubmitExecution && !item.executionConfirmation;
-    case 'WAITING_EXECUTION_STAMP':
-      return (
-        item.canMailExecution &&
-        !!item.executionConfirmation &&
-        !item.executionMailing
-      );
-    case 'WAITING_EXECUTION_FILING':
-      return (
-        item.canSubmitExecutionFiling &&
-        !!item.executionMailing &&
-        !item.executionFiling
-      );
-    case 'EXECUTING':
-      return (
-        item.canFinishExecution &&
-        !!item.executionFiling &&
-        !item.executionFinish
-      );
-    case 'WAITING_ARCHIVE':
-      return (
-        !!item.executionFinish &&
-        ((item.canRecordClosure && !item.closure) ||
-          (item.canCorrectClosure && !!item.closure))
-      );
-    default:
-      return false;
-  }
-});
-function openUpload(): void {
-  if (active && canOpenUpload.value) emit('open-upload');
-}
 async function load(): Promise<void> {
   if (!active) return;
   loadController?.abort();
@@ -664,12 +661,6 @@ async function download(row: FileRow | CatalogFile): Promise<void> {
 
 <template>
   <section class="case-workspace-files" aria-label="文件管理">
-    <div class="case-workspace-section__header">
-      <h2>案件文件</h2>
-      <ElButton v-if="canOpenUpload" data-test="open-upload" @click="openUpload"
-        >进入本阶段材料表单</ElButton
-      >
-    </div>
     <p v-if="loadState === 'loading'" role="status">正在加载本案上传材料…</p>
     <p v-else-if="loadState === 'denied'" role="alert">
       本案上传池不存在或无访问权限；以下仅显示案件详情已授权的文件引用。
@@ -704,6 +695,21 @@ async function download(row: FileRow | CatalogFile): Promise<void> {
           @click="exportFiles"
           >批量下载 ZIP（{{ totalSelectedCount }}）</ElButton
         >
+        <label
+          v-if="totalSelectableCount > 0"
+          class="case-file-select-all"
+          data-test="select-all-files"
+        >
+          <input
+            type="checkbox"
+            :checked="allSelected"
+            :indeterminate="totalSelectedCount > 0 && !allSelected"
+            @change="
+              toggleSelectAll(($event.target as HTMLInputElement).checked)
+            "
+          />
+          全选
+        </label>
         <ElButton
           v-if="totalSelectedCount > 0"
           data-test="clear-selected-files"
@@ -712,25 +718,27 @@ async function download(row: FileRow | CatalogFile): Promise<void> {
         >
       </div>
       <p v-if="exportMessage" role="status">{{ exportMessage }}</p>
-      <div class="case-file-groups">
+      <p
+        v-if="
+          nonEmptyGroups.length === 0 &&
+          availableGroupFiles(catalog.otherFiles).length === 0 &&
+          (catalog.otherLegacyFiles?.length ?? 0) === 0
+        "
+        class="case-workspace-field__help"
+        data-test="no-case-files"
+      >
+        暂无文件
+      </p>
+      <div v-if="nonEmptyGroups.length" class="case-file-groups">
         <section
-          v-for="group in catalog.groups"
+          v-for="group in nonEmptyGroups"
           :key="group.id"
           class="case-file-group"
-          :class="{
-            'case-file-group--empty':
-              !availableGroupFiles(group.files).length &&
-              !legacyFilesOf(group).length,
-          }"
           :data-test="`file-group-${group.id}`"
         >
           <h3>
             {{ group.name }}
             <span
-              v-if="
-                availableGroupFiles(group.files).length ||
-                legacyFilesOf(group).length
-              "
               class="case-file-group__count"
               :data-test="`file-group-count-${group.id}`"
             >
@@ -740,15 +748,6 @@ async function download(row: FileRow | CatalogFile): Promise<void> {
               }}
             </span>
           </h3>
-          <p
-            v-if="
-              !availableGroupFiles(group.files).length &&
-              !legacyFilesOf(group).length
-            "
-            class="case-workspace-field__help"
-          >
-            暂无文件
-          </p>
           <ul v-if="legacyFilesOf(group).length" data-test="legacy-group-files">
             <li
               v-for="file in legacyFilesOf(group)"
@@ -853,7 +852,27 @@ async function download(row: FileRow | CatalogFile): Promise<void> {
           class="case-file-other-group"
           data-test="legacy-other-group"
         >
-          <summary>{{ group.label }}（{{ group.files.length }}）</summary>
+          <summary>
+            <span>{{ group.label }}（{{ group.files.length }}）</span>
+            <label
+              class="case-file-select-all"
+              :data-test="`select-all-legacy-group-${group.label}`"
+              @click.stop
+            >
+              <input
+                type="checkbox"
+                :checked="isLegacyGroupAllSelected(group.files)"
+                :indeterminate="isLegacyGroupPartiallySelected(group.files)"
+                @change="
+                  toggleLegacyGroup(
+                    group.files,
+                    ($event.target as HTMLInputElement).checked,
+                  )
+                "
+              />
+              全选
+            </label>
+          </summary>
           <ul>
             <li
               v-for="file in group.files"
@@ -1019,6 +1038,14 @@ async function download(row: FileRow | CatalogFile): Promise<void> {
   margin: 12px 0;
   flex-wrap: wrap;
 }
+.case-file-select-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  cursor: pointer;
+  margin-left: 8px;
+}
 .case-file-groups {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1041,12 +1068,6 @@ async function download(row: FileRow | CatalogFile): Promise<void> {
   font-variant-numeric: tabular-nums;
 }
 
-/* 空分类收矮为单行，避免 16 张空卡占满一屏。 */
-.case-file-group--empty {
-  min-height: 44px;
-  border-style: dashed;
-  opacity: 0.75;
-}
 .case-file-group {
   border: 1px solid var(--el-border-color);
   border-radius: 4px;

@@ -477,12 +477,12 @@ onBeforeUnmount(() => {
             class="text-input"
             data-test="defendant-add-kind"
           >
-            <option value="PERSON">个人</option>
-            <option value="ORGANIZATION">组织</option>
+            <option value="PERSON">自然人</option>
+            <option value="ORGANIZATION">法人/个体</option>
           </select>
         </label>
         <label class="form-field">
-          被告名称
+          {{ addDraft.kind === 'PERSON' ? '姓名' : '单位名称' }}
           <input
             v-model="addDraft.name"
             class="text-input"
@@ -490,40 +490,72 @@ onBeforeUnmount(() => {
           />
         </label>
       </div>
-      <div class="form-row">
+      <template v-if="addDraft.kind === 'PERSON'">
+        <div class="form-row">
+          <label class="form-field">
+            联系电话
+            <input
+              v-model="addDraft.phone"
+              class="text-input"
+              data-test="defendant-add-phone"
+            />
+          </label>
+          <label class="form-field">
+            证件号码
+            <input
+              v-model="addDraft.idNo"
+              class="text-input"
+              data-test="defendant-add-id-no"
+            />
+          </label>
+        </div>
         <label class="form-field">
-          证件号码
+          户籍地址
           <input
-            v-model="addDraft.idNo"
+            v-model="addDraft.address"
             class="text-input"
-            data-test="defendant-add-id-no"
+            data-test="defendant-add-address"
           />
         </label>
-        <label class="form-field">
-          联系电话
-          <input
-            v-model="addDraft.phone"
-            class="text-input"
-            data-test="defendant-add-phone"
-          />
-        </label>
-      </div>
-      <label class="form-field">
-        联系地址
-        <input
-          v-model="addDraft.address"
-          class="text-input"
-          data-test="defendant-add-address"
-        />
-      </label>
-      <label v-if="addDraft.kind === 'ORGANIZATION'" class="form-field">
-        法定代表人
-        <input
-          v-model="addDraft.legalRepresentative"
-          class="text-input"
-          data-test="defendant-add-legal-representative"
-        />
-      </label>
+      </template>
+      <template v-else>
+        <div class="form-row">
+          <label class="form-field">
+            证件号码
+            <input
+              v-model="addDraft.idNo"
+              class="text-input"
+              data-test="defendant-add-id-no"
+            />
+          </label>
+          <label class="form-field">
+            住所地
+            <input
+              v-model="addDraft.address"
+              class="text-input"
+              data-test="defendant-add-address"
+            />
+          </label>
+        </div>
+        <div class="form-row">
+          <label class="form-field">
+            联系电话
+            <input
+              v-model="addDraft.phone"
+              class="text-input"
+              data-test="defendant-add-phone"
+            />
+          </label>
+          <label class="form-field">
+            法定代表人姓名
+            <input
+              v-model="addDraft.legalRepresentative"
+              class="text-input"
+              data-test="defendant-add-legal-representative"
+            />
+          </label>
+        </div>
+      </template>
       <p class="field-help">
         新增被告会写入案件资料并记录操作人，不影响已有被告。
       </p>

@@ -330,7 +330,12 @@ describe('CaseWorkspaceFiles', () => {
     });
     wrappers.push(wrapper);
     await flushPromises();
-    expect(wrapper.findAll('.case-file-group')).toHaveLength(16);
+    expect(wrapper.findAll('.case-file-group')).toHaveLength(1);
+    expect(wrapper.find('[data-test="file-group-GROUP_0"]').exists()).toBe(
+      false,
+    );
+    expect(wrapper.find('h2').exists()).toBe(false);
+    expect(wrapper.find('[data-test="open-upload"]').exists()).toBe(false);
     expect(
       wrapper.get('[data-test="export-selected-files"]').attributes('disabled'),
     ).toBeDefined();
@@ -407,10 +412,17 @@ describe('CaseWorkspaceFiles', () => {
     });
     wrappers.push(wrapper);
     await flushPromises();
-    expect(wrapper.find('[data-test="select-all-files"]').exists()).toBe(false);
+    const selectAll = wrapper.get('[data-test="select-all-files"] input');
+    expect(wrapper.find('[data-test="select-all-files"]').exists()).toBe(true);
     await wrapper
       .get('[data-test="legacy-file"] input[type="checkbox"]')
       .setValue(true);
+    expect((selectAll.element as HTMLInputElement).checked).toBe(true);
+    await selectAll.setValue(false);
+    expect(wrapper.get('[data-test="export-selected-files"]').text()).toContain(
+      '0',
+    );
+    await selectAll.setValue(true);
     expect(wrapper.get('[data-test="export-selected-files"]').text()).toContain(
       '1',
     );
@@ -826,10 +838,11 @@ describe('CaseWorkspaceFiles', () => {
     await flushPromises();
   });
 
-  it('only requests an existing material editor with a matching stage and capability', async () => {
+  it('omits the 案件文件 header and 进入本阶段材料表单 button even when workflow actions exist', async () => {
     const { wrapper } = render();
     await flushPromises();
     expect(wrapper.find('[data-test="open-upload"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain('进入本阶段材料表单');
     await wrapper.setProps({
       item: {
         ...baseItem,
@@ -837,21 +850,8 @@ describe('CaseWorkspaceFiles', () => {
         canSubmitComplaint: true,
       },
     });
-    await wrapper.get('[data-test="open-upload"]').trigger('click');
-    expect(wrapper.emitted('open-upload')).toEqual([[]]);
-    expect(wrapper.find('input[type="file"]').exists()).toBe(false);
-    await wrapper.setProps({
-      item: { ...baseItem, stage: 'ARCHIVED', canSubmitComplaint: true },
-    });
     expect(wrapper.find('[data-test="open-upload"]').exists()).toBe(false);
-    await wrapper.setProps({
-      item: {
-        ...baseItem,
-        stage: 'WAITING_COMPLAINT',
-        canSubmitComplaint: false,
-      },
-    });
-    expect(wrapper.find('[data-test="open-upload"]').exists()).toBe(false);
+    expect(wrapper.find('h2').exists()).toBe(false);
   });
 
   it('shows migrated attachments inside the matching card instead of 暂无文件', async () => {
@@ -915,7 +915,7 @@ describe('CaseWorkspaceFiles', () => {
     ).toContain('历史');
   });
 
-  it('keeps 暂无文件 for cards without system or migrated files', async () => {
+  it('hides empty group cards and shows 暂无文件 when all groups are empty', async () => {
     const listFileCatalog = vi.fn().mockResolvedValue({
       caseId: baseItem.id,
       businessNo: baseItem.businessNo,
@@ -941,9 +941,8 @@ describe('CaseWorkspaceFiles', () => {
     });
     wrappers.push(wrapper);
     await flushPromises();
-    expect(wrapper.get('[data-test="file-group-GROUP_0"]').text()).toContain(
-      '暂无文件',
-    );
+    expect(wrapper.findAll('.case-file-group')).toHaveLength(0);
+    expect(wrapper.get('[data-test="no-case-files"]').text()).toBe('暂无文件');
   });
 
   it('lists unmapped migrated attachments under the other materials section', async () => {
@@ -987,6 +986,17 @@ describe('CaseWorkspaceFiles', () => {
     const other = wrapper.get('[data-test="legacy-other-group"]');
     expect(other.text()).toContain('拆箱照片');
     expect(other.findAll('[data-test="legacy-file"]')).toHaveLength(1);
+    const groupSelectAll = other.get(
+      '[data-test="select-all-legacy-group-拆箱照片"] input',
+    );
+    await groupSelectAll.setValue(true);
+    expect(wrapper.get('[data-test="export-selected-files"]').text()).toContain(
+      '1',
+    );
+    await groupSelectAll.setValue(false);
+    expect(wrapper.get('[data-test="export-selected-files"]').text()).toContain(
+      '0',
+    );
   });
 
   it('offers material upload for a direct execution-confirmation entry only with capability', async () => {
@@ -1030,13 +1040,6 @@ describe('CaseWorkspaceFiles', () => {
     await wrapper.setProps({ item: directItem(true) });
     await flushPromises();
 
-    expect(wrapper.find('[data-test="open-upload"]').exists()).toBe(true);
-    await wrapper.get('[data-test="open-upload"]').trigger('click');
-    expect(wrapper.emitted('open-upload')).toEqual([[]]);
-
-    await wrapper.setProps({ item: directItem(false) });
-    expect(wrapper.find('[data-test="open-upload"]').exists()).toBe(false);
-    await wrapper.setProps({ item: directItem(undefined) });
     expect(wrapper.find('[data-test="open-upload"]').exists()).toBe(false);
   });
 

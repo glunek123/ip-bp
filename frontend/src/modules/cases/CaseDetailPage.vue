@@ -424,6 +424,7 @@ const caseEditFields = computed(() => {
       kind: 'text' | 'textarea' | 'select' | 'multi' | 'date';
       value: string | string[];
       options?: Array<{ value: string; label: string }>;
+      displayLabel?: string;
     }
   > = {};
   // 被告身份信息：key 用 字段名@被告ID，避免多被告同名字段冲突；证件号/地址键名与只读字段标签保持一致。
@@ -431,21 +432,21 @@ const caseEditFields = computed(() => {
     const id = defendant.id;
     const draft = defendantProfileDrafts[id];
     const kind = draft?.kind ?? defendant.kind;
-    fields[`姓名／名称@${id}`] = {
+    const savedNameKey = defendant.kind === 'PERSON' ? '姓名' : '单位名称';
+    fields[`${savedNameKey}@${id}`] = {
       kind: 'text',
       value: draft?.name ?? defendant.name,
+      displayLabel: kind === 'PERSON' ? '姓名' : '单位名称',
     };
-    fields[`类型@${id}`] = {
+    fields[`被告类型@${id}`] = {
       kind: 'select',
       value: kind,
       options: [
         { value: 'PERSON', label: '自然人' },
-        { value: 'ORGANIZATION', label: '法人／个体' },
+        { value: 'ORGANIZATION', label: '法人/个体' },
       ],
     };
-    fields[
-      `${defendant.kind === 'PERSON' ? '身份证号码' : '统一社会信用代码'}@${id}`
-    ] = {
+    fields[`证件号码@${id}`] = {
       kind: 'text',
       value: draft?.idNo ?? defendant.idNo ?? '',
     };
@@ -453,12 +454,14 @@ const caseEditFields = computed(() => {
       kind: 'text',
       value: draft?.phone ?? defendant.phone ?? '',
     };
-    fields[`${defendant.kind === 'PERSON' ? '户籍地址' : '住所地'}@${id}`] = {
+    const savedAddressKey = defendant.kind === 'PERSON' ? '户籍地址' : '住所地';
+    fields[`${savedAddressKey}@${id}`] = {
       kind: 'textarea',
       value: draft?.address ?? defendant.address ?? '',
+      displayLabel: kind === 'PERSON' ? '户籍地址' : '住所地',
     };
     if (defendant.kind === 'ORGANIZATION') {
-      fields[`法定代表人@${id}`] = {
+      fields[`法定代表人姓名@${id}`] = {
         kind: 'text',
         value:
           draft?.legalRepresentative ?? defendant.legalRepresentative ?? '',
@@ -504,13 +507,12 @@ function updateCaseField(label: string, value: string | string[]): void {
       defendantProfileDrafts[defendantId] ??
       (defendantProfileDrafts[defendantId] = {});
     const text = String(value);
-    if (field === '姓名／名称') draft.name = text;
-    else if (field === '类型')
+    if (field === '姓名' || field === '单位名称') draft.name = text;
+    else if (field === '被告类型')
       draft.kind = text === 'ORGANIZATION' ? 'ORGANIZATION' : 'PERSON';
-    else if (field === '身份证号码' || field === '统一社会信用代码')
-      draft.idNo = text;
+    else if (field === '证件号码') draft.idNo = text;
     else if (field === '联系电话') draft.phone = text;
-    else if (field === '法定代表人') draft.legalRepresentative = text;
+    else if (field === '法定代表人姓名') draft.legalRepresentative = text;
     else if (field === '户籍地址' || field === '住所地') draft.address = text;
     return;
   }
@@ -988,7 +990,9 @@ async function confirmRemove(): Promise<void> {
 const moreCommands = computed(() =>
   businessCommands.value.filter(
     (entry) =>
-      entry.id !== primaryCommand.value?.id && entry.id !== 'assign-lawyer',
+      entry.id !== primaryCommand.value?.id &&
+      entry.id !== 'assign-lawyer' &&
+      entry.id !== 'hearing',
   ),
 );
 const sectionEdits = ref<CaseSectionEditRecord[]>([]);
@@ -1022,23 +1026,12 @@ const timelineEvents = computed(() =>
 );
 /** 顶栏「更多操作」下拉统一处理。 */
 async function onWorkspaceCommand(command: string): Promise<void> {
-  if (command === 'refresh') {
-    await load();
-    return;
-  }
   if (command === 'delete') {
     removeOpen.value = true;
     return;
   }
   if (command === 'handling-groups') {
     await router.push(handlingGroupsTo.value);
-    return;
-  }
-  if (command === 'evidence') {
-    await router.push({
-      path: '/evidence',
-      query: { entrySourceKind: 'CASE', entrySourceId: item.value?.id },
-    });
     return;
   }
   if (command.startsWith('recover:')) {
@@ -1136,7 +1129,6 @@ function editSection(section: SectionKey): void {
     }
     // 迁入案件没有原生子记录时，补充字段仍在同一张卡片内原位更正。
     if (
-      section === 'case-info' ||
       section === 'first-instance' ||
       section === 'second-instance' ||
       section === 'judgment' ||
@@ -1262,32 +1254,6 @@ function openLawyerAssign(): void {
 }
 // 让费用管理里的结算卡片能直接发起指派，不必让运营自己找按钮。
 provide<(() => void) | null>('case:open-lawyer-assign', openLawyerAssign);
-function openUpload(): void {
-  const stage = item.value?.stage;
-  const uploadCommands: Partial<Record<CaseDetail['stage'], string>> = {
-    WAITING_COMPLAINT: 'complaint',
-    WAITING_COMPLAINT_STAMP: 'mail-complaint',
-    WAITING_FILING: 'filing',
-    WAITING_FORMAL_ACCEPTANCE: 'acceptance',
-    WAITING_JUDGMENT: 'judgment',
-    SECOND_INSTANCE: 'second-instance',
-    WAITING_EXECUTION_DOCUMENTS: 'execution-submission',
-    WAITING_EXECUTION_CONFIRMATION:
-      item.value?.origin?.kind === 'EXTERNAL_ENTRY' &&
-      item.value.origin.initialStage === 'WAITING_EXECUTION_CONFIRMATION' &&
-      item.value.executionSubmission.current === null
-        ? 'execution-upload'
-        : 'execution-submission',
-    WAITING_EXECUTION_STAMP: 'execution-mailing',
-    WAITING_EXECUTION_FILING: 'execution-filing',
-    EXECUTING: 'finish',
-    WAITING_ARCHIVE: 'closure',
-  };
-  const command = commands.value.find(
-    (entry) => stage && entry.id === uploadCommands[stage],
-  );
-  if (command) openCommand(command);
-}
 function listCaseMaterials(caseId: string, options?: RequestOptions) {
   return listOwnerMaterials('CASE', caseId, options);
 }
@@ -3589,6 +3555,7 @@ onBeforeUnmount(() => {
   readRevision += 1;
   request?.abort();
 });
+defineExpose({ load });
 </script>
 
 <template>
@@ -3690,21 +3657,11 @@ onBeforeUnmount(() => {
                   </ElDropdownItem>
                 </template>
                 <ElDropdownItem
-                  command="evidence"
-                  divided
-                  data-test="open-case-evidence-entry"
-                >
-                  登记或编辑证物
-                </ElDropdownItem>
-                <ElDropdownItem
                   command="handling-groups"
                   divided
                   data-test="case-handling-groups-entry"
                 >
                   案件系列
-                </ElDropdownItem>
-                <ElDropdownItem command="refresh" data-test="case-refresh">
-                  刷新
                 </ElDropdownItem>
                 <ElDropdownItem
                   command="delete"
@@ -4381,7 +4338,7 @@ onBeforeUnmount(() => {
                 :key="`legal:${defendant.id}`"
                 class="form-field"
               >
-                法定代表人（{{ defendant.name }}）
+                法定代表人姓名（{{ defendant.name }}）
                 <input
                   :value="
                     defendantProfileDrafts[defendant.id]?.legalRepresentative ??
@@ -4389,10 +4346,10 @@ onBeforeUnmount(() => {
                     ''
                   "
                   class="text-input"
-                  data-test="edit-field-法定代表人"
+                  data-test="edit-field-法定代表人姓名"
                   @input="
                     updateCaseField(
-                      `法定代表人@${defendant.id}`,
+                      `法定代表人姓名@${defendant.id}`,
                       inputTargetValue($event),
                     )
                   "
@@ -4433,15 +4390,6 @@ onBeforeUnmount(() => {
                 @changed="changedInlineEdit"
               />
             </section>
-            <CaseLegacyFactsInlineEditor
-              v-if="legacyInlineSection === 'case-info'"
-              section="case-info"
-              :initial="legacyFactsInitial"
-              :saving="legacySaving"
-              :error="legacyError"
-              @save="saveLegacyFacts"
-              @cancel="closeLegacyFactsInline"
-            />
           </template>
           <template #edit-judgment>
             <section
@@ -4747,7 +4695,6 @@ onBeforeUnmount(() => {
           :export-selected="exportCaseFiles"
           :list-case-materials="listCaseMaterials"
           :download-version="downloadMaterialVersion"
-          @open-upload="openUpload"
         />
         <!-- 历史迁移附件已按分类并入 16 张文件卡片，此处不再重复展示；
              涉案商品明细的附件关联仍由上面的历史附件读取提供。 -->

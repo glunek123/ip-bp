@@ -984,19 +984,23 @@ export function buildCaseWorkspaceSections(
       ...item.defendants.map((value) => ({
         id: `defendant:${value.id}`,
         title: '被告',
-        fields: [
-          field('姓名／名称', value.name),
-          field('类型', value.kind === 'PERSON' ? '自然人' : '法人／个体'),
-          ...(value.kind === 'ORGANIZATION'
-            ? [field('法定代表人', value.legalRepresentative)]
-            : []),
-          field(
-            value.kind === 'PERSON' ? '身份证号码' : '统一社会信用代码',
-            value.idNo,
-          ),
-          field('联系电话', value.phone),
-          field(value.kind === 'PERSON' ? '户籍地址' : '住所地', value.address),
-        ],
+        fields:
+          value.kind === 'PERSON'
+            ? [
+                field('姓名', value.name),
+                field('被告类型', '自然人'),
+                field('联系电话', value.phone),
+                field('证件号码', value.idNo),
+                field('户籍地址', value.address),
+              ]
+            : [
+                field('单位名称', value.name),
+                field('被告类型', '法人/个体'),
+                field('证件号码', value.idNo),
+                field('住所地', value.address),
+                field('联系电话', value.phone),
+                field('法定代表人姓名', value.legalRepresentative),
+              ],
       })),
       ...item.lawyers.map((value) => ({
         id: `lawyer:${value.id}`,

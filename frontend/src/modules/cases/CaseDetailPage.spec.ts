@@ -373,20 +373,16 @@ it('keeps the case-series resource discoverable from a readable case detail', as
   expect(filtered?.closest('li')).not.toBeNull();
 });
 
-it('opens the evidence source editor for the case shown in the detail page', async () => {
-  // 证物入口收进「更多操作」，不再单独占一张底部卡片。
+it('keeps 案件系列 and 删除 in 更多操作 while omitting 改变开庭时间, 登记或编辑证物, and 刷新', async () => {
   expect(wrapper!.find('[data-test="case-evidence-entry"]').exists()).toBe(
     false,
   );
   await openMoreActions(wrapper!);
-  const entry = wrapper!.get('[data-test="open-case-evidence-entry"]');
-  expect(entry.text()).toBe('登记或编辑证物');
-  await entry.trigger('click');
-  await vi.dynamicImportSettled();
-  await flushPromises();
-  expect(router.currentRoute.value.path).toBe('/evidence');
-  expect(router.currentRoute.value.query.entrySourceKind).toBe('CASE');
-  expect(router.currentRoute.value.query.entrySourceId).toBe(detail.id);
+  expect(moreActionExists(wrapper!, 'case-handling-groups-entry')).toBe(true);
+  expect(moreActionExists(wrapper!, 'case-delete')).toBe(true);
+  expect(moreActionExists(wrapper!, 'open-case-evidence-entry')).toBe(false);
+  expect(moreActionExists(wrapper!, 'case-refresh')).toBe(false);
+  expect(moreActionExists(wrapper!, 'more-action-hearing')).toBe(false);
 });
 
 it('does not expose the retired early-archive action even with a legacy capability', async () => {
@@ -996,12 +992,19 @@ it('renders 2-field disclosure card and dialog, shortens product links, and lets
   await flushPromises();
 
   expect(wrapper!.find('[data-test="case-info-reason"]').exists()).toBe(false);
-  const kindSelect = caseInfoSection.get('[data-test="edit-field-类型"]');
+  expect(
+    caseInfoSection.find('[data-test="case-legacy-inline-editor"]').exists(),
+  ).toBe(false);
+  const kindSelect = caseInfoSection.get('[data-test="edit-field-被告类型"]');
   expect(kindSelect.element.tagName).toBe('SELECT');
+  expect(kindSelect.findAll('option').map((option) => option.text())).toEqual([
+    '自然人',
+    '法人/个体',
+  ]);
   await kindSelect.setValue('ORGANIZATION');
   await flushPromises();
   expect(
-    caseInfoSection.find('[data-test="edit-field-法定代表人"]').exists(),
+    caseInfoSection.find('[data-test="edit-field-法定代表人姓名"]').exists(),
   ).toBe(true);
 });
 

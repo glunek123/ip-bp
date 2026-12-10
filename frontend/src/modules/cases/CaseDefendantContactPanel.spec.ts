@@ -75,6 +75,24 @@ describe('CaseDefendantContactPanel add defendant', () => {
       props: { item, contextKey: 'ctx' },
     });
     await wrapper.get('[data-test="defendant-add-toggle"]').trigger('click');
+    const kindSelect = wrapper.get('[data-test="defendant-add-kind"]');
+    expect(kindSelect.findAll('option').map((option) => option.text())).toEqual(
+      ['自然人', '法人/个体'],
+    );
+    const form = wrapper.get('[data-test="defendant-add-form"]');
+    expect(form.text()).toContain('姓名');
+    expect(form.text()).toContain('户籍地址');
+    expect(
+      wrapper.find('[data-test="defendant-add-legal-representative"]').exists(),
+    ).toBe(false);
+    await kindSelect.setValue('ORGANIZATION');
+    expect(form.text()).toContain('单位名称');
+    expect(form.text()).toContain('住所地');
+    expect(form.text()).toContain('法定代表人姓名');
+    expect(
+      wrapper.find('[data-test="defendant-add-legal-representative"]').exists(),
+    ).toBe(true);
+    await kindSelect.setValue('PERSON');
     await wrapper.get('[data-test="defendant-add-name"]').setValue(' 李四 ');
     await wrapper.get('[data-test="defendant-add-phone"]').setValue(' 139 ');
     await wrapper.get('[data-test="defendant-add-save"]').trigger('click');

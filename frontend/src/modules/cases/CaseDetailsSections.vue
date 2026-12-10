@@ -63,6 +63,7 @@ const props = defineProps<{
       kind: 'text' | 'textarea' | 'select' | 'multi' | 'date';
       value: string | string[];
       options?: Array<{ value: string; label: string }>;
+      displayLabel?: string;
     }
   > | null;
   supplementActorKey: string;
@@ -540,7 +541,9 @@ function edit(key: SectionKey): void {
               :class="{ 'case-workspace-field--wide': field.wide }"
             >
               <dt class="case-workspace-field__label">
-                {{ field.label }}
+                {{
+                  editField(field.label, group.id)?.displayLabel ?? field.label
+                }}
               </dt>
               <dd
                 class="case-workspace-field__value"
