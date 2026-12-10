@@ -371,8 +371,8 @@ async function saveGroup() {
       ),
     );
     group.value = result.group;
+    closeGroupEditor();
     if (result.changed) {
-      closeGroupEditor();
       await load();
     }
   } catch (cause) {
@@ -607,6 +607,14 @@ function paperIdentity(
         </ElButton>
       </div>
       <div class="filter-grid">
+        <label
+          >店铺名<input
+            :value="filter.shopQuery ?? ''"
+            placeholder="搜索店铺名…"
+            @input="
+              setFilter('shopQuery', ($event.target as HTMLInputElement).value)
+            "
+        /></label>
         <label
           >办案律师<input
             :value="filter.lawyerQuery ?? ''"
@@ -1136,7 +1144,7 @@ h3 {
   gap: 6px;
 }
 .filter-grid {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 .stage-filter {
   display: grid;

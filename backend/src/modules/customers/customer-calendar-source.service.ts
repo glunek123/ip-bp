@@ -112,6 +112,7 @@ export class CustomerCalendarSourceService {
         departmentId: actor.departmentId,
         customerId: { in: customers.map((customer) => customer.id) },
         currentVersionId: { not: null },
+        deletedAt: null,
       },
       select: { id: true, customerId: true, currentVersionId: true },
     });
@@ -244,6 +245,7 @@ export class CustomerCalendarSourceService {
         departmentId: actor.departmentId,
         customerId: { in: customerIds },
         currentVersionId: { not: null },
+        deletedAt: null,
       },
       select: { id: true, customerId: true, currentVersionId: true },
     });

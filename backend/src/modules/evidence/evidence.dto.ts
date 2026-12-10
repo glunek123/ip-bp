@@ -84,6 +84,12 @@ export class EvidenceListQueryDto {
   @IsString()
   @MaxLength(100)
   lawyerQuery?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  shopQuery?: string;
 }
 
 export class EvidenceDraftRowDto {

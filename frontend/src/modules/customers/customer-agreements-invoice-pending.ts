@@ -18,6 +18,7 @@ export type PendingCustomerDocumentCommand = {
   customerId: string;
   kind: CustomerDocumentKind;
   action: 'create' | 'revise';
+  agreementId?: string;
   body: CustomerDocumentCommandBody;
   key: string;
 };
@@ -181,7 +182,16 @@ function decodePendingCommand(
     !isRecord(value) ||
     !hasExactKeys(
       value,
-      ['userId', 'departmentId', 'customerId', 'kind', 'action', 'body', 'key'],
+      [
+        'userId',
+        'departmentId',
+        'customerId',
+        'kind',
+        'action',
+        'agreementId',
+        'body',
+        'key',
+      ],
       ['userId', 'departmentId', 'customerId', 'kind', 'action', 'body', 'key'],
     ) ||
     value.userId !== identity.userId ||
@@ -189,6 +199,9 @@ function decodePendingCommand(
     value.customerId !== identity.customerId ||
     value.kind !== identity.kind ||
     (value.action !== 'create' && value.action !== 'revise') ||
+    (value.agreementId !== undefined &&
+      (typeof value.agreementId !== 'string' ||
+        value.agreementId.length === 0)) ||
     typeof value.key !== 'string' ||
     value.key.length < 1 ||
     value.key.length > 200

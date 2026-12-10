@@ -135,6 +135,7 @@ describe('evidence rules', () => {
       secondHearingOn: '2026-10-12',
       closedOn: '2026-10-15',
       lawyerName: 'Chen',
+      shopName: 'Alpha Shop',
     },
   ];
 
@@ -175,8 +176,10 @@ describe('evidence rules', () => {
         hearFrom: '2026-10-12',
         hearTo: '2026-10-12',
         lawyerQuery: 'cHe',
+        shopQuery: 'aLpHa',
       }),
     ).toBe(true);
+    expect(matchesEvidenceFilter(rows[2], { shopQuery: 'Beta' })).toBe(false);
     expect(matchesEvidenceFilter(rows[0], { closeFrom: '2026-10-01' })).toBe(
       false,
     );

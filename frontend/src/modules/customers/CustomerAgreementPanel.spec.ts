@@ -9,6 +9,7 @@ import {
 
 const api = vi.hoisted(() => ({
   createCustomerAgreement: vi.fn(),
+  deleteCustomerAgreement: vi.fn(),
   getCustomerAgreement: vi.fn(),
   listCustomerAgreementVersions: vi.fn(),
   reviseCustomerAgreement: vi.fn(),
@@ -384,7 +385,7 @@ describe('CustomerAgreementPanel', () => {
     const wrapper = mountPanel({ customerVersion: 1 });
     await flushPromises();
 
-    await wrapper.get('[data-test="agreement-edit"]').trigger('click');
+    await wrapper.get('[data-test="agreement-add"]').trigger('click');
     await wrapper.get('input[required]').setValue('提交时第一版');
     await wrapper.get('[data-test="agreement-form"]').trigger('submit');
     await flushPromises();
@@ -416,7 +417,7 @@ describe('CustomerAgreementPanel', () => {
       randomUUID: () => 'original-key',
     });
 
-    await wrapper.get('[data-test="agreement-edit"]').trigger('click');
+    await wrapper.get('[data-test="agreement-add"]').trigger('click');
     await wrapper.get('input[required]').setValue('待恢复协议');
     await wrapper.get('[data-test="agreement-form"]').trigger('submit');
     await flushPromises();
@@ -594,5 +595,80 @@ describe('CustomerAgreementPanel', () => {
     );
     expect(globalThis.sessionStorage.length).toBe(0);
     expect(materialApi.uploadMaterialFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('supports adding another agreement alongside existing ones and deleting a specific agreement', async () => {
+    const secondAgreement = {
+      id: 'agreement-2',
+      version: 1,
+      currentVersion: {
+        ...baseVersion,
+        id: 'agreement-2-v1',
+        agreementId: 'agreement-2',
+        version: 1,
+        title: '第二份补充协议',
+      },
+    };
+    const twoAgreementsResponse = {
+      agreement: secondAgreement,
+      agreements: [secondAgreement, currentAgreement.agreement],
+      canEdit: true,
+      customerVersion: 5,
+    };
+    api.getCustomerAgreement
+      .mockResolvedValueOnce({
+        ...currentAgreement,
+        agreements: [currentAgreement.agreement],
+      })
+      .mockResolvedValueOnce(twoAgreementsResponse)
+      .mockResolvedValueOnce({
+        agreement: currentAgreement.agreement,
+        agreements: [currentAgreement.agreement],
+        canEdit: true,
+        customerVersion: 6,
+      });
+    api.createCustomerAgreement.mockResolvedValue(twoAgreementsResponse);
+    api.deleteCustomerAgreement.mockResolvedValue({
+      agreement: currentAgreement.agreement,
+      agreements: [currentAgreement.agreement],
+      canEdit: true,
+      customerVersion: 6,
+    });
+    vi.spyOn(globalThis.window, 'confirm').mockReturnValue(true);
+
+    const wrapper = mountPanel();
+    await flushPromises();
+    expect(wrapper.findAll('[data-test="agreement-item"]')).toHaveLength(1);
+
+    await wrapper.get('[data-test="agreement-add"]').trigger('click');
+    await wrapper.get('input[required]').setValue('第二份补充协议');
+    await wrapper.get('[data-test="agreement-form"]').trigger('submit');
+    await flushPromises();
+
+    expect(api.createCustomerAgreement).toHaveBeenCalledTimes(1);
+    expect(wrapper.findAll('[data-test="agreement-item"]')).toHaveLength(2);
+    expect(wrapper.text()).toContain('当前协议第三版');
+    expect(wrapper.text()).toContain('第二份补充协议');
+
+    await wrapper
+      .get('[data-test="agreement-delete-agreement-2"]')
+      .trigger('click');
+    await flushPromises();
+
+    expect(api.deleteCustomerAgreement).toHaveBeenCalledWith(
+      'customer-1',
+      'agreement-2',
+      { expectedCustomerVersion: 4, expectedAgreementVersion: 1 },
+      expect.any(String),
+    );
+    expect(workflow.notifyWorkflowChanged).toHaveBeenCalledTimes(2);
+    expect(wrapper.findAll('[data-test="agreement-item"]')).toHaveLength(1);
+    expect(wrapper.get('.agreement-list').text()).not.toContain(
+      '第二份补充协议',
+    );
+    expect(wrapper.get('[role="status"]').text()).toContain(
+      '已删除合作协议“第二份补充协议”。',
+    );
+    expect(wrapper.text()).toContain('当前协议第三版');
   });
 });

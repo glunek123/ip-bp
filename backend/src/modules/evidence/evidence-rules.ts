@@ -79,6 +79,7 @@ export type EvidenceListRow = {
   secondHearingOn: string | null;
   closedOn: string | null;
   lawyerName: string | null;
+  shopName?: string | null;
 };
 
 /** Use the hearing date for the current stage; missing dates stay unknown. */
@@ -96,6 +97,7 @@ export type EvidenceFilter = {
   closeFrom?: string;
   closeTo?: string;
   lawyerQuery?: string;
+  shopQuery?: string;
 };
 
 export function assertEvidenceFilter(filter: EvidenceFilter): void {
@@ -149,7 +151,12 @@ export function matchesEvidenceFilter(
   )
     return false;
   const query = filter.lawyerQuery?.trim().toLocaleLowerCase() ?? '';
-  return !query || (row.lawyerName ?? '').toLocaleLowerCase().includes(query);
+  if (query && !(row.lawyerName ?? '').toLocaleLowerCase().includes(query))
+    return false;
+  const shopQuery = filter.shopQuery?.trim().toLocaleLowerCase() ?? '';
+  return (
+    !shopQuery || (row.shopName ?? '').toLocaleLowerCase().includes(shopQuery)
+  );
 }
 
 /** Stage counts apply all active dimensions except the selected stage set. */

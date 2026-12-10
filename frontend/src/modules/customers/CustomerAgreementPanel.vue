@@ -6,10 +6,12 @@ import { notifyWorkflowChanged } from '../../app/workflow-events';
 import MaterialPreviewDialog from '../../app/MaterialPreviewDialog.vue';
 import {
   createCustomerAgreement,
+  deleteCustomerAgreement,
   getCustomerAgreement,
   listCustomerAgreementVersions,
   reviseCustomerAgreement,
   type AgreementValidityMode,
+  type CustomerAgreement,
   type CustomerAgreementFile,
   type CustomerAgreementResponse,
   type CustomerAgreementVersion,
@@ -86,6 +88,8 @@ const state = ref<'loading' | 'ready' | 'failed'>('loading');
 const data = ref<CustomerAgreementResponse>();
 const form = ref<AgreementForm>(emptyForm());
 const editing = ref(false);
+const editingAgreementId = ref<string | null>(null);
+const deletingId = ref<string | null>(null);
 const submitting = ref(false);
 const uploading = ref(false);
 const status = ref<'idle' | 'unknown' | 'conflict' | 'refresh-needed'>('idle');
@@ -99,6 +103,7 @@ const historyPage = ref(1);
 const historyTotal = ref(0);
 const historyLoading = ref(false);
 const historyOpen = ref(false);
+const historyAgreementId = ref<string | null>(null);
 const filePreview = ref<FilePreview>();
 const versionCount = 20;
 let generation = 0;
@@ -117,8 +122,14 @@ function emptyForm(): AgreementForm {
   };
 }
 
-const hasAgreement = computed(
-  () => data.value?.agreement !== null && data.value?.agreement !== undefined,
+const agreements = computed<CustomerAgreement[]>(() => {
+  if (Array.isArray(data.value?.agreements)) return data.value.agreements;
+  return data.value?.agreement ? [data.value.agreement] : [];
+});
+const activeEditingAgreement = computed(() =>
+  editingAgreementId.value
+    ? agreements.value.find((item) => item.id === editingAgreementId.value)
+    : undefined,
 );
 const canSubmit = computed(
   () =>
@@ -191,10 +202,13 @@ function clearSensitiveProjection(): void {
   history.value = [];
   historyTotal.value = 0;
   historyOpen.value = false;
+  historyAgreementId.value = null;
   recoveryFiles.value = [];
   verifiedRecoveryFiles.value.clear();
   form.value = emptyForm();
   editing.value = false;
+  editingAgreementId.value = null;
+  deletingId.value = null;
   message.value = '';
 }
 function closeFilePreview(): void {
@@ -255,6 +269,7 @@ function restorePending(): void {
     const body = pending.body;
     status.value = 'unknown';
     editing.value = true;
+    editingAgreementId.value = pending.agreementId ?? null;
     if ('title' in body) {
       form.value = {
         title: body.title ?? '',
@@ -293,10 +308,15 @@ async function refreshCurrent(): Promise<void> {
     data.value = latest;
     state.value = 'ready';
     if (!pending && status.value !== 'refresh-needed') {
-      form.value = formFromVersion(latest.agreement?.currentVersion);
+      editingAgreementId.value = null;
+      form.value = emptyForm();
       editing.value = uploadUnknown.value;
     }
-    const currentVersion = latest.agreement?.currentVersion;
+    const currentVersion =
+      (pending?.agreementId
+        ? latest.agreements?.find((item) => item.id === pending?.agreementId)
+            ?.currentVersion
+        : undefined) ?? latest.agreement?.currentVersion;
     if (
       pending?.action === 'revise' &&
       'title' in pending.body &&
@@ -308,10 +328,11 @@ async function refreshCurrent(): Promise<void> {
         form.value.settlementMethod = currentVersion.settlementMethod ?? '';
     }
     if (status.value === 'refresh-needed') {
-      form.value = formFromVersion(latest.agreement?.currentVersion);
+      editingAgreementId.value = null;
+      form.value = emptyForm();
       editing.value = false;
       status.value = 'idle';
-      message.value = '合作协议当前版已刷新。';
+      message.value = '合作协议列表已刷新。';
     }
     setField('stale', false);
     emit('refresh-requested', customerId, actorKey);
@@ -335,9 +356,8 @@ async function refreshCurrent(): Promise<void> {
   }
 }
 
-async function loadHistory(page = 1): Promise<void> {
-  const agreement = data.value?.agreement;
-  if (!props.canRead || !agreement) return;
+async function loadHistory(agreementId: string, page = 1): Promise<void> {
+  if (!props.canRead) return;
   const ownGeneration = generation;
   const customerId = props.customerId;
   const actorKey = props.actorKey;
@@ -345,7 +365,7 @@ async function loadHistory(page = 1): Promise<void> {
   try {
     const result = await listCustomerAgreementVersions(
       customerId,
-      agreement.id,
+      agreementId,
       page,
       versionCount,
     );
@@ -353,6 +373,7 @@ async function loadHistory(page = 1): Promise<void> {
     history.value = result.items;
     historyPage.value = result.page;
     historyTotal.value = result.total;
+    historyAgreementId.value = agreementId;
     historyOpen.value = true;
   } catch (error) {
     if (!current(ownGeneration, customerId, actorKey)) return;
@@ -372,9 +393,19 @@ async function loadHistory(page = 1): Promise<void> {
   }
 }
 
-function startEditing(): void {
+function startCreate(): void {
   if (!canSubmit.value || pending || status.value === 'refresh-needed') return;
-  form.value = formFromVersion(data.value?.agreement?.currentVersion);
+  editingAgreementId.value = null;
+  form.value = emptyForm();
+  editing.value = true;
+  status.value = 'idle';
+  message.value = '';
+}
+
+function startEditing(agreement: CustomerAgreement): void {
+  if (!canSubmit.value || pending || status.value === 'refresh-needed') return;
+  editingAgreementId.value = agreement.id;
+  form.value = formFromVersion(agreement.currentVersion);
   editing.value = true;
   status.value = 'idle';
   message.value = '';
@@ -383,12 +414,13 @@ function startEditing(): void {
 function cancelEditing(): void {
   if (!canCancel.value || pending) return;
   editing.value = false;
-  form.value = formFromVersion(data.value?.agreement?.currentVersion);
+  editingAgreementId.value = null;
+  form.value = emptyForm();
   message.value = '';
 }
 
 const legacyModel = computed(() =>
-  [form.value.model, data.value?.agreement?.currentVersion.model].find(
+  [form.value.model, activeEditingAgreement.value?.currentVersion.model].find(
     (value) =>
       value &&
       !customerCooperationModelOptions.some((option) => option === value),
@@ -397,7 +429,7 @@ const legacyModel = computed(() =>
 const legacySettlementMethod = computed(() =>
   [
     form.value.settlementMethod,
-    data.value?.agreement?.currentVersion.settlementMethod,
+    activeEditingAgreement.value?.currentVersion.settlementMethod,
   ].find(
     (value) =>
       value &&
@@ -408,7 +440,11 @@ const legacySettlementMethod = computed(() =>
 function makeBody(): PendingCustomerDocumentCommand['body'] {
   const latest = data.value;
   if (!latest) throw new Error('合作协议资料尚未读取');
-  const currentVersion = latest.agreement?.currentVersion;
+  const target = activeEditingAgreement.value;
+  if (editingAgreementId.value && !target) {
+    throw new Error('目标合作协议不存在或已更新');
+  }
+  const currentVersion = target?.currentVersion;
   const model = form.value.model || null;
   const settlementMethod = form.value.settlementMethod || null;
   const fields = {
@@ -417,8 +453,7 @@ function makeBody(): PendingCustomerDocumentCommand['body'] {
     ...(currentVersion && settlementMethod === currentVersion.settlementMethod
       ? {}
       : { settlementMethod }),
-    ...(form.value.settlementFormula.trim() ||
-    latest.agreement?.currentVersion.settlementFormula
+    ...(form.value.settlementFormula.trim() || currentVersion?.settlementFormula
       ? { settlementFormula: form.value.settlementFormula.trim() || null }
       : {}),
     validityMode: form.value.effectiveTo ? 'FIXED' : 'LONG_TERM',
@@ -426,10 +461,10 @@ function makeBody(): PendingCustomerDocumentCommand['body'] {
     effectiveTo: form.value.effectiveTo || null,
     contentVersionIds: form.value.files.map((file) => file.contentVersionId),
   };
-  return latest.agreement
+  return target
     ? {
         expectedCustomerVersion: props.customerVersion,
-        expectedAgreementVersion: latest.agreement.version,
+        expectedAgreementVersion: target.version,
         ...fields,
       }
     : {
@@ -455,12 +490,14 @@ async function submit(): Promise<void> {
   let command = pending;
   if (!command) {
     try {
+      const targetAgreementId = editingAgreementId.value;
       command = {
         userId: props.actor!.userId,
         departmentId: props.actor!.departmentId,
         customerId: props.customerId,
         kind: 'agreement',
-        action: hasAgreement.value ? 'revise' : 'create',
+        action: targetAgreementId ? 'revise' : 'create',
+        ...(targetAgreementId ? { agreementId: targetAgreementId } : {}),
         body: makeBody(),
         key: globalThis.crypto.randomUUID(),
       } as PendingCustomerDocumentCommand;
@@ -488,7 +525,7 @@ async function submit(): Promise<void> {
           )
         : await reviseCustomerAgreement(
             customerId,
-            data.value!.agreement!.id,
+            command.agreementId ?? editingAgreementId.value ?? '',
             command.body as ReviseCustomerAgreementInput,
             command.key,
           );
@@ -544,6 +581,69 @@ async function submit(): Promise<void> {
     }
   } finally {
     if (current(ownGeneration, customerId, actorKey)) submitting.value = false;
+  }
+}
+
+async function removeAgreement(agreement: CustomerAgreement): Promise<void> {
+  if (
+    deletingId.value ||
+    submitting.value ||
+    uploadUnknown.value ||
+    !canSubmit.value
+  )
+    return;
+  if (
+    !globalThis.window.confirm(
+      `确认删除合作协议“${agreement.currentVersion.title}”吗？`,
+    )
+  )
+    return;
+  const ownGeneration = generation;
+  const customerId = props.customerId;
+  const actorKey = props.actorKey;
+  deletingId.value = agreement.id;
+  message.value = '';
+  try {
+    const result = await deleteCustomerAgreement(
+      customerId,
+      agreement.id,
+      {
+        expectedCustomerVersion: props.customerVersion,
+        expectedAgreementVersion: agreement.version,
+      },
+      globalThis.crypto.randomUUID(),
+    );
+    if (!current(ownGeneration, customerId, actorKey)) return;
+    if (historyAgreementId.value === agreement.id) {
+      historyOpen.value = false;
+      historyAgreementId.value = null;
+    }
+    emit('version-updated', customerId, actorKey, result.customerVersion);
+    notifyWorkflowChanged();
+    await refreshCurrent();
+    if (current(ownGeneration, customerId, actorKey)) {
+      message.value = `已删除合作协议“${agreement.currentVersion.title}”。`;
+    }
+  } catch (error) {
+    if (!current(ownGeneration, customerId, actorKey)) return;
+    if (error instanceof ApiError && error.status === 409) {
+      message.value = '合作协议已在其他位置更新，请刷新后重试删除。';
+      await refreshCurrent();
+    } else if (
+      error instanceof ApiError &&
+      (error.status === 403 || error.status === 404)
+    ) {
+      clearSensitiveProjection();
+      setField('stale', true);
+      emit('unavailable', customerId, actorKey);
+    } else {
+      message.value =
+        error instanceof ApiError
+          ? error.message
+          : '合作协议删除失败，请重试。';
+    }
+  } finally {
+    if (current(ownGeneration, customerId, actorKey)) deletingId.value = null;
   }
 }
 
@@ -845,11 +945,11 @@ onBeforeUnmount(() => {
           canEdit
         "
         native-type="button"
-        data-test="agreement-edit"
-        :disabled="blockedByOtherMaintenance"
-        @click="startEditing"
+        data-test="agreement-add"
+        :disabled="blockedByOtherMaintenance || deletingId !== null"
+        @click="startCreate"
       >
-        {{ hasAgreement ? '编辑新版本' : '建立合作协议' }}
+        新增合作协议
       </ElButton>
     </header>
 
@@ -872,73 +972,192 @@ onBeforeUnmount(() => {
     </div>
     <template v-else-if="data">
       <template v-if="!editing">
-        <p v-if="!data.agreement" data-test="agreement-not-created">
+        <p v-if="agreements.length === 0" data-test="agreement-not-created">
           尚未建立合作协议。
         </p>
-        <template v-else>
-          <p data-test="agreement-version">
-            当前第 {{ data.agreement.version }} 版
-          </p>
-          <h3>{{ data.agreement.currentVersion.title }}</h3>
-          <dl class="detail-grid">
-            <div>
-              <dt>合作模式</dt>
-              <dd>{{ data.agreement.currentVersion.model || '未填写' }}</dd>
-            </div>
-            <div>
-              <dt>结算方式</dt>
-              <dd>
-                {{ data.agreement.currentVersion.settlementMethod || '未填写' }}
-              </dd>
-            </div>
-            <div>
-              <dt>结算条件（公式）</dt>
-              <dd>
-                {{
-                  data.agreement.currentVersion.settlementFormula || '未填写'
-                }}
-              </dd>
-            </div>
-            <div>
-              <dt>合作期限</dt>
-              <dd>
-                {{
-                  data.agreement.currentVersion.effectiveFrom || '起始日未知'
-                }}
-                至
-                {{ data.agreement.currentVersion.effectiveTo || '未填截止日' }}
-              </dd>
-            </div>
-          </dl>
-          <div class="customer-document-files">
-            <p v-if="data.agreement.currentVersion.files.length === 0">
-              未附合作协议文件
-            </p>
-            <ul v-else>
-              <li
-                v-for="file in data.agreement.currentVersion.files"
-                :key="file.contentVersionId"
+        <div v-else class="agreement-list">
+          <article
+            v-for="item in agreements"
+            :key="item.id"
+            class="agreement-item"
+            data-test="agreement-item"
+          >
+            <div class="agreement-item-header">
+              <div>
+                <p class="agreement-version-tag" data-test="agreement-version">
+                  当前第 {{ item.version }} 版
+                </p>
+                <h3>{{ item.currentVersion.title }}</h3>
+              </div>
+              <div
+                v-if="data?.canEdit && canEdit"
+                class="customer-document-actions"
               >
-                <span>{{ file.originalFilename }}</span>
                 <ElButton
                   native-type="button"
-                  :data-test="`agreement-preview-${file.contentVersionId}`"
-                  @click="previewFile(file)"
+                  data-test="agreement-edit"
+                  :data-agreement-id="item.id"
+                  :disabled="blockedByOtherMaintenance || deletingId !== null"
+                  @click="startEditing(item)"
                 >
-                  预览
+                  编辑
                 </ElButton>
                 <ElButton
                   native-type="button"
-                  :data-test="`agreement-download-${file.contentVersionId}`"
-                  @click="downloadFile(file)"
+                  type="danger"
+                  plain
+                  :data-test="`agreement-delete-${item.id}`"
+                  :disabled="blockedByOtherMaintenance || deletingId !== null"
+                  @click="removeAgreement(item)"
                 >
-                  下载此版本
+                  {{ deletingId === item.id ? '删除中…' : '删除' }}
                 </ElButton>
-              </li>
-            </ul>
-          </div>
+              </div>
+            </div>
+            <dl class="detail-grid">
+              <div>
+                <dt>合作模式</dt>
+                <dd>{{ item.currentVersion.model || '未填写' }}</dd>
+              </div>
+              <div>
+                <dt>结算方式</dt>
+                <dd>
+                  {{ item.currentVersion.settlementMethod || '未填写' }}
+                </dd>
+              </div>
+              <div>
+                <dt>结算条件（公式）</dt>
+                <dd>
+                  {{ item.currentVersion.settlementFormula || '未填写' }}
+                </dd>
+              </div>
+              <div>
+                <dt>合作期限</dt>
+                <dd>
+                  {{ item.currentVersion.effectiveFrom || '起始日未知' }}
+                  至
+                  {{ item.currentVersion.effectiveTo || '未填截止日' }}
+                </dd>
+              </div>
+            </dl>
+            <div class="customer-document-files">
+              <p v-if="item.currentVersion.files.length === 0">
+                未附合作协议文件
+              </p>
+              <ul v-else>
+                <li
+                  v-for="file in item.currentVersion.files"
+                  :key="file.contentVersionId"
+                >
+                  <span>{{ file.originalFilename }}</span>
+                  <ElButton
+                    native-type="button"
+                    :data-test="`agreement-preview-${file.contentVersionId}`"
+                    @click="previewFile(file)"
+                  >
+                    预览
+                  </ElButton>
+                  <ElButton
+                    native-type="button"
+                    :data-test="`agreement-download-${file.contentVersionId}`"
+                    @click="downloadFile(file)"
+                  >
+                    下载此版本
+                  </ElButton>
+                </li>
+              </ul>
+            </div>
+            <div v-if="canRead" class="customer-document-history">
+              <ElButton
+                native-type="button"
+                data-test="agreement-history-toggle"
+                :disabled="historyLoading"
+                @click="
+                  historyOpen && historyAgreementId === item.id
+                    ? (historyOpen = false)
+                    : loadHistory(item.id, 1)
+                "
+              >
+                {{
+                  historyOpen && historyAgreementId === item.id
+                    ? '收起版本历史'
+                    : '查看版本历史'
+                }}
+              </ElButton>
+              <section
+                v-if="historyOpen && historyAgreementId === item.id"
+                aria-label="合作协议版本历史"
+              >
+                <ol>
+                  <li v-for="hist in history" :key="hist.id">
+                    <h4>第 {{ hist.version }} 版 · {{ hist.title }}</h4>
+                    <time
+                      >{{ hist.recordedAt }} · {{ hist.recordedByUserId }}</time
+                    >
+                    <p>合作模式：{{ hist.model || '未填写' }}</p>
+                    <p>结算方式：{{ hist.settlementMethod || '未填写' }}</p>
+                    <p>
+                      结算条件（公式）：{{ hist.settlementFormula || '未填写' }}
+                    </p>
+                    <p>
+                      期限：{{
+                        hist.validityMode === 'FIXED'
+                          ? `${hist.effectiveFrom || '起始日未知'} 至 ${hist.effectiveTo}`
+                          : hist.validityMode === 'LONG_TERM'
+                            ? '长期'
+                            : '期限未知'
+                      }}
+                    </p>
+                    <p v-if="hist.files.length === 0">未附合作协议文件</p>
+                    <ul v-else>
+                      <li
+                        v-for="file in hist.files"
+                        :key="file.contentVersionId"
+                      >
+                        {{ file.originalFilename }}
+                        <ElButton
+                          native-type="button"
+                          :data-test="`history-preview-${file.contentVersionId}`"
+                          @click="previewFile(file)"
+                        >
+                          预览
+                        </ElButton>
+                        <ElButton
+                          native-type="button"
+                          :data-test="`history-download-${file.contentVersionId}`"
+                          @click="downloadFile(file)"
+                        >
+                          下载此历史版本
+                        </ElButton>
+                      </li>
+                    </ul>
+                  </li>
+                </ol>
+                <div class="customer-document-actions">
+                  <ElButton
+                    native-type="button"
+                    :disabled="historyLoading || historyPage <= 1"
+                    @click="loadHistory(item.id, historyPage - 1)"
+                  >
+                    上一页
+                  </ElButton>
+                  <span>第 {{ historyPage }} 页，共 {{ historyTotal }} 条</span>
+                  <ElButton
+                    native-type="button"
+                    :disabled="
+                      historyLoading ||
+                      historyPage * versionCount >= historyTotal
+                    "
+                    @click="loadHistory(item.id, historyPage + 1)"
+                  >
+                    下一页
+                  </ElButton>
+                </div>
+              </section>
+            </div>
+          </article>
           <p class="draft-note">仅记录资料，不判断协议效力。</p>
-        </template>
+        </div>
       </template>
 
       <form
@@ -947,6 +1166,7 @@ onBeforeUnmount(() => {
         data-test="agreement-form"
         @submit.prevent="submit"
       >
+        <h3>{{ editingAgreementId ? '编辑合作协议' : '新增合作协议' }}</h3>
         <label
           >合作协议名称<input
             v-model="form.title"
@@ -1094,7 +1314,13 @@ onBeforeUnmount(() => {
               (form.validityMode === 'FIXED' && !form.effectiveTo)
             "
           >
-            {{ status === 'unknown' ? '按原请求重试' : '保存新版本' }}
+            {{
+              status === 'unknown'
+                ? '按原请求重试'
+                : editingAgreementId
+                  ? '保存修改'
+                  : '保存合作协议'
+            }}
           </ElButton>
           <ElButton
             v-if="status === 'refresh-needed'"
@@ -1160,75 +1386,6 @@ onBeforeUnmount(() => {
         </ul>
       </div>
 
-      <div v-if="data.agreement && canRead" class="customer-document-history">
-        <ElButton
-          native-type="button"
-          data-test="agreement-history-toggle"
-          :disabled="historyLoading"
-          @click="historyOpen ? (historyOpen = false) : loadHistory(1)"
-        >
-          {{ historyOpen ? '收起版本历史' : '查看版本历史' }}
-        </ElButton>
-        <section v-if="historyOpen" aria-label="合作协议版本历史">
-          <ol>
-            <li v-for="item in history" :key="item.id">
-              <h4>第 {{ item.version }} 版 · {{ item.title }}</h4>
-              <time>{{ item.recordedAt }} · {{ item.recordedByUserId }}</time>
-              <p>合作模式：{{ item.model || '未填写' }}</p>
-              <p>结算方式：{{ item.settlementMethod || '未填写' }}</p>
-              <p>结算条件（公式）：{{ item.settlementFormula || '未填写' }}</p>
-              <p>
-                期限：{{
-                  item.validityMode === 'FIXED'
-                    ? `${item.effectiveFrom || '起始日未知'} 至 ${item.effectiveTo}`
-                    : item.validityMode === 'LONG_TERM'
-                      ? '长期'
-                      : '期限未知'
-                }}
-              </p>
-              <p v-if="item.files.length === 0">未附合作协议文件</p>
-              <ul v-else>
-                <li v-for="file in item.files" :key="file.contentVersionId">
-                  {{ file.originalFilename }}
-                  <ElButton
-                    native-type="button"
-                    :data-test="`history-preview-${file.contentVersionId}`"
-                    @click="previewFile(file)"
-                  >
-                    预览
-                  </ElButton>
-                  <ElButton
-                    native-type="button"
-                    :data-test="`history-download-${file.contentVersionId}`"
-                    @click="downloadFile(file)"
-                  >
-                    下载此历史版本
-                  </ElButton>
-                </li>
-              </ul>
-            </li>
-          </ol>
-          <div class="customer-document-actions">
-            <ElButton
-              native-type="button"
-              :disabled="historyLoading || historyPage <= 1"
-              @click="loadHistory(historyPage - 1)"
-            >
-              上一页
-            </ElButton>
-            <span>第 {{ historyPage }} 页，共 {{ historyTotal }} 条</span>
-            <ElButton
-              native-type="button"
-              :disabled="
-                historyLoading || historyPage * versionCount >= historyTotal
-              "
-              @click="loadHistory(historyPage + 1)"
-            >
-              下一页
-            </ElButton>
-          </div>
-        </section>
-      </div>
       <p v-if="message && !editing" role="status">{{ message }}</p>
     </template>
     <MaterialPreviewDialog
@@ -1261,6 +1418,27 @@ onBeforeUnmount(() => {
 .customer-document-card h3 {
   margin: 0 0 var(--s-3);
   font-size: 16px;
+}
+.agreement-list {
+  display: grid;
+  gap: var(--s-4);
+}
+.agreement-item {
+  border: 1px solid var(--color-hairline);
+  border-radius: 8px;
+  padding: var(--s-4);
+}
+.agreement-item-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-3);
+  margin-bottom: var(--s-2);
+}
+.agreement-version-tag {
+  margin: 0 0 var(--s-1);
+  color: var(--color-ink-muted);
+  font-size: 12px;
 }
 .customer-document-form {
   display: grid;

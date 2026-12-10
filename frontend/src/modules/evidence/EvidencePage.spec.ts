@@ -826,9 +826,8 @@ describe('EvidencePage', () => {
     expect(api.saveEvidenceGroup.mock.calls[0][2]).toBe(
       api.saveEvidenceGroup.mock.calls[1][2],
     );
-    expect(wrapper.find('[role="dialog"] [role="status"]').text()).toBe(
-      '未做任何修改',
-    );
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+    expect(wrapper.find('[role="status"]').text()).toBe('未做任何修改');
   });
 
   it('changes only the explicitly selected second paper record', async () => {
@@ -935,5 +934,25 @@ describe('EvidencePage', () => {
     await flushPromises();
     await wrapper.get('.overlay').trigger('click');
     expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
+  });
+
+  it('filters evidence list by shopQuery', async () => {
+    const wrapper = mount(EvidencePage);
+    await flushPromises();
+    api.listEvidence.mockClear();
+    api.matchingEvidenceIds.mockClear();
+
+    const shopInput = wrapper.get('input[placeholder="搜索店铺名…"]');
+    await shopInput.setValue('物也奇语');
+    await flushPromises();
+
+    expect(api.listEvidence).toHaveBeenCalledWith(
+      expect.objectContaining({ shopQuery: '物也奇语', page: 1 }),
+      expect.any(Object),
+    );
+    expect(api.matchingEvidenceIds).toHaveBeenCalledWith(
+      expect.objectContaining({ shopQuery: '物也奇语', page: 1 }),
+      expect.any(Object),
+    );
   });
 });

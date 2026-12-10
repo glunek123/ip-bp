@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Headers,
   HttpCode,
@@ -29,6 +30,7 @@ import {
   CreateAgreementDto,
   CreateInvoiceProfileDto,
   CustomerDocumentVersionQueryDto,
+  DeleteAgreementDto,
   InvoiceResponseDto,
   InvoiceVersionListResponseDto,
   ReviseAgreementDto,
@@ -115,6 +117,26 @@ export class CustomerAgreementInvoiceController {
     @Body() input: ReviseAgreementDto,
   ) {
     return this.service.reviseAgreement(
+      actor,
+      customerId,
+      agreementId,
+      this.key(key),
+      input,
+    );
+  }
+
+  @Delete('agreements/:agreementId')
+  @HttpCode(200)
+  @ApiHeader({ name: 'Idempotency-Key', required: true })
+  @ApiOkResponse({ type: AgreementResponseDto })
+  deleteAgreement(
+    @CurrentActor() actor: ActorContext,
+    @Param('customerId', new ParseUUIDPipe()) customerId: string,
+    @Param('agreementId', new ParseUUIDPipe()) agreementId: string,
+    @Headers('idempotency-key') key: string | undefined,
+    @Body() input: DeleteAgreementDto,
+  ) {
+    return this.service.deleteAgreement(
       actor,
       customerId,
       agreementId,

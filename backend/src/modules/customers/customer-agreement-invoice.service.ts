@@ -23,15 +23,21 @@ import { MaterialService } from '../materials';
 import type {
   CreateAgreementDto,
   ReviseAgreementDto,
+  DeleteAgreementDto,
   CreateInvoiceProfileDto,
   ReviseInvoiceProfileDto,
   CustomerDocumentVersionQueryDto,
 } from './customer-agreement-invoice.dto';
 
-type AgreementInput = CreateAgreementDto | ReviseAgreementDto;
+type AgreementInput =
+  CreateAgreementDto | ReviseAgreementDto | DeleteAgreementDto;
 type InvoiceInput = CreateInvoiceProfileDto | ReviseInvoiceProfileDto;
 type CommandAction =
-  'AGREEMENT_CREATE' | 'AGREEMENT_REVISE' | 'INVOICE_CREATE' | 'INVOICE_REVISE';
+  | 'AGREEMENT_CREATE'
+  | 'AGREEMENT_REVISE'
+  | 'AGREEMENT_DELETE'
+  | 'INVOICE_CREATE'
+  | 'INVOICE_REVISE';
 type CustomerReader = Prisma.TransactionClient | DatabaseService;
 
 function fail(code: string, message: string): ConflictException {
@@ -270,6 +276,41 @@ export class CustomerAgreementInvoiceService {
     };
   }
 
+  private async listActiveAgreements(
+    reader: CustomerReader,
+    customerId: string,
+    departmentId: string,
+  ) {
+    const agreements = await reader.customerAgreement.findMany({
+      where: { customerId, departmentId, deletedAt: null },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+    if (agreements.length === 0) return [];
+    const versionIds = agreements.flatMap((item) =>
+      item.currentVersionId ? [item.currentVersionId] : [],
+    );
+    const versions =
+      versionIds.length === 0
+        ? []
+        : await reader.customerAgreementVersion.findMany({
+            where: { id: { in: versionIds } },
+          });
+    const byVersionId = new Map(versions.map((v) => [v.id, v]));
+    const result = [];
+    for (const item of agreements) {
+      const currentVersion = item.currentVersionId
+        ? byVersionId.get(item.currentVersionId)
+        : undefined;
+      if (!currentVersion) continue;
+      result.push({
+        id: item.id,
+        version: item.version,
+        currentVersion: await this.agreementVersion(reader, currentVersion),
+      });
+    }
+    return result;
+  }
+
   async getAgreement(
     actor: ActorContext,
     customerId: string,
@@ -282,22 +323,29 @@ export class CustomerAgreementInvoiceService {
       'agreement',
       false,
     );
-    const agreement = await this.database.customerAgreement.findFirst({
-      where: {
-        customerId,
-        departmentId: actor.departmentId,
-        ...(agreementId ? { id: agreementId } : {}),
-      },
-    });
-    if (agreementId && !agreement) throw this.notFound();
-    const currentVersion = agreement?.currentVersionId
-      ? await this.database.customerAgreementVersion.findUnique({
-          where: { id: agreement.currentVersionId },
-        })
-      : null;
-    return {
-      agreement:
-        agreement && currentVersion
+    const canEdit = await this.canEdit(
+      actor,
+      customer,
+      'agreement',
+      this.database,
+    );
+    if (agreementId) {
+      const agreement = await this.database.customerAgreement.findFirst({
+        where: {
+          id: agreementId,
+          customerId,
+          departmentId: actor.departmentId,
+          deletedAt: null,
+        },
+      });
+      if (!agreement) throw this.notFound();
+      const currentVersion = agreement.currentVersionId
+        ? await this.database.customerAgreementVersion.findUnique({
+            where: { id: agreement.currentVersionId },
+          })
+        : null;
+      return {
+        agreement: currentVersion
           ? {
               id: agreement.id,
               version: agreement.version,
@@ -307,7 +355,19 @@ export class CustomerAgreementInvoiceService {
               ),
             }
           : null,
-      canEdit: await this.canEdit(actor, customer, 'agreement', this.database),
+        canEdit,
+        customerVersion: customer.version,
+      };
+    }
+    const agreements = await this.listActiveAgreements(
+      this.database,
+      customerId,
+      actor.departmentId,
+    );
+    return {
+      agreement: agreements[0] ?? null,
+      agreements,
+      canEdit,
       customerVersion: customer.version,
     };
   }
@@ -326,7 +386,12 @@ export class CustomerAgreementInvoiceService {
       false,
     );
     const agreement = await this.database.customerAgreement.findFirst({
-      where: { id: agreementId, customerId, departmentId: actor.departmentId },
+      where: {
+        id: agreementId,
+        customerId,
+        departmentId: actor.departmentId,
+        deletedAt: null,
+      },
       select: { id: true },
     });
     if (!agreement) throw this.notFound();
@@ -533,7 +598,7 @@ export class CustomerAgreementInvoiceService {
     agreementId: string | null,
     key: string,
     action: 'AGREEMENT_CREATE' | 'AGREEMENT_REVISE',
-    input: AgreementInput,
+    input: CreateAgreementDto | ReviseAgreementDto,
     transaction?: Prisma.TransactionClient,
   ) {
     const hash = fingerprint(action, customerId, agreementId, input);
@@ -555,11 +620,17 @@ export class CustomerAgreementInvoiceService {
       if (previousResult !== null) return previousResult;
       if (customer.version !== input.expectedCustomerVersion)
         throw fail('CUSTOMER_VERSION_CONFLICT', '客户版本已变化');
-      const agreement = await tx.customerAgreement.findFirst({
-        where: { customerId, departmentId: actor.departmentId },
-      });
-      if (action === 'AGREEMENT_CREATE' && agreement)
-        throw fail('AGREEMENT_EXISTS', '客户合作协议已存在');
+      const agreement =
+        action === 'AGREEMENT_REVISE'
+          ? await tx.customerAgreement.findFirst({
+              where: {
+                id: agreementId ?? '',
+                customerId,
+                departmentId: actor.departmentId,
+                deletedAt: null,
+              },
+            })
+          : null;
       if (
         action === 'AGREEMENT_REVISE' &&
         (!agreement ||
@@ -697,12 +768,18 @@ export class CustomerAgreementInvoiceService {
       });
       if (updated.count !== 1)
         throw fail('AGREEMENT_VERSION_CONFLICT', '合作协议版本已变化');
+      const agreements = await this.listActiveAgreements(
+        tx,
+        customerId,
+        actor.departmentId,
+      );
       const result = {
         agreement: {
           id: stableId,
           version: versionNumber,
           currentVersion: await this.agreementVersion(tx, created),
         },
+        agreements,
         canEdit: true,
         customerVersion: customer.version + 1,
       };
@@ -720,6 +797,105 @@ export class CustomerAgreementInvoiceService {
       return result;
     };
     return transaction ? work(transaction) : this.runCommand(work);
+  }
+
+  async deleteAgreement(
+    actor: ActorContext,
+    customerId: string,
+    agreementId: string,
+    key: string,
+    input: DeleteAgreementDto,
+  ) {
+    const hash = fingerprint(
+      'AGREEMENT_DELETE',
+      customerId,
+      agreementId,
+      input,
+    );
+    return this.runCommand(async (tx) => {
+      const customer = await this.lockedCustomer(
+        tx,
+        actor,
+        customerId,
+        'agreement',
+      );
+      const previousResult = await this.receipt(
+        tx,
+        actor,
+        customerId,
+        'AGREEMENT_DELETE',
+        key,
+        hash,
+      );
+      if (previousResult !== null) return previousResult;
+      if (customer.version !== input.expectedCustomerVersion)
+        throw fail('CUSTOMER_VERSION_CONFLICT', '客户版本已变化');
+      const agreement = await tx.customerAgreement.findFirst({
+        where: {
+          id: agreementId,
+          customerId,
+          departmentId: actor.departmentId,
+          deletedAt: null,
+        },
+      });
+      if (!agreement || agreement.version !== input.expectedAgreementVersion)
+        throw fail('AGREEMENT_VERSION_CONFLICT', '合作协议版本已变化');
+      const changed = await tx.customer.updateMany({
+        where: {
+          id: customerId,
+          version: input.expectedCustomerVersion,
+          deletedAt: null,
+        },
+        data: { version: { increment: 1 } },
+      });
+      if (changed.count !== 1)
+        throw fail('CUSTOMER_VERSION_CONFLICT', '客户版本已变化');
+      const deleted = await tx.customerAgreement.updateMany({
+        where: {
+          id: agreementId,
+          customerId,
+          departmentId: actor.departmentId,
+          version: input.expectedAgreementVersion,
+          deletedAt: null,
+        },
+        data: { deletedAt: new Date() },
+      });
+      if (deleted.count !== 1)
+        throw fail('AGREEMENT_VERSION_CONFLICT', '合作协议版本已变化');
+      await tx.auditEvent.create({
+        data: {
+          departmentId: actor.departmentId,
+          actorUserId: actor.userId,
+          resourceType: 'customer_agreement',
+          resourceId: agreementId,
+          action: 'customer.agreement.deleted',
+          details: { version: agreement.version },
+        },
+      });
+      const agreements = await this.listActiveAgreements(
+        tx,
+        customerId,
+        actor.departmentId,
+      );
+      const result = {
+        agreement: agreements[0] ?? null,
+        agreements,
+        canEdit: true,
+        customerVersion: customer.version + 1,
+      };
+      await tx.customerAgreementInvoiceReceipt.create({
+        data: {
+          departmentId: actor.departmentId,
+          actorUserId: actor.userId,
+          action: 'AGREEMENT_DELETE',
+          idempotencyKey: key,
+          requestFingerprint: hash,
+          customerId,
+          resultSnapshot: result as Prisma.InputJsonObject,
+        },
+      });
+      return result;
+    });
   }
 
   private async invoiceCommand(

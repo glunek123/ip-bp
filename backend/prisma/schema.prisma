@@ -1680,15 +1680,16 @@ enum CustomerAgreementValidityMode {
 }
 
 model CustomerAgreement {
-  id               String   @id @default(uuid()) @db.Uuid
-  customerId       String   @map("customer_id") @db.Uuid
-  departmentId     String   @map("department_id") @db.Uuid
-  currentVersionId String?  @map("current_version_id") @db.Uuid
-  version          Int      @default(1)
-  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id               String    @id @default(uuid()) @db.Uuid
+  customerId       String    @map("customer_id") @db.Uuid
+  departmentId     String    @map("department_id") @db.Uuid
+  currentVersionId String?   @map("current_version_id") @db.Uuid
+  version          Int       @default(1)
+  deletedAt        DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  @@unique([customerId, departmentId])
+  @@index([customerId, departmentId])
   @@unique([id, customerId, departmentId])
   @@map("customer_agreements")
 }

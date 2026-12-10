@@ -105,6 +105,16 @@ export class ReviseAgreementDto extends AgreementFieldsDto {
   @Min(1)
   expectedAgreementVersion!: number;
 }
+export class DeleteAgreementDto {
+  @ApiProperty({ minimum: 1 })
+  @IsInt()
+  @Min(1)
+  expectedCustomerVersion!: number;
+  @ApiProperty({ minimum: 1 })
+  @IsInt()
+  @Min(1)
+  expectedAgreementVersion!: number;
+}
 
 class InvoiceFieldsDto {
   @ApiPropertyOptional({ type: String, nullable: true, maxLength: 100 })
@@ -206,6 +216,8 @@ export class InvoiceProfileEntityResponseDto {
 export class AgreementResponseDto {
   @ApiProperty({ type: () => AgreementEntityResponseDto, nullable: true })
   agreement!: AgreementEntityResponseDto | null;
+  @ApiPropertyOptional({ type: () => [AgreementEntityResponseDto] })
+  agreements?: AgreementEntityResponseDto[];
   @ApiProperty() canEdit!: boolean;
   @ApiProperty() customerVersion!: number;
 }

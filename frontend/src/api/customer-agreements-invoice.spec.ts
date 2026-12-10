@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createCustomerAgreement,
   createCustomerInvoiceProfile,
+  deleteCustomerAgreement,
   getCustomerAgreement,
   getCustomerInvoiceProfile,
   listCustomerAgreementVersions,
@@ -226,6 +227,57 @@ describe('customer agreements and invoice API', () => {
     expect(fetch).toHaveBeenCalledWith(
       '/api/v1/customers/customer-1/agreements/agreement-1/revisions',
       expect.objectContaining({ body: JSON.stringify(body) }),
+    );
+  });
+
+  it('decodes multiple agreements and deletes a target agreement with idempotency key', async () => {
+    const multiResponse = {
+      ...agreementResponse,
+      agreements: [
+        agreementResponse.agreement,
+        {
+          id: 'agreement-2',
+          version: 1,
+          currentVersion: {
+            ...agreementVersion,
+            id: 'agreement-version-2',
+            agreementId: 'agreement-2',
+            title: '补充协议',
+          },
+        },
+      ],
+    };
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify(multiResponse)))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(agreementResponse), { status: 200 }),
+      );
+    vi.stubGlobal('fetch', fetch);
+
+    await expect(getCustomerAgreement('customer-1')).resolves.toEqual(
+      multiResponse,
+    );
+    const deleteBody = {
+      expectedCustomerVersion: 2,
+      expectedAgreementVersion: 1,
+    };
+    await expect(
+      deleteCustomerAgreement(
+        'customer-1',
+        'agreement-2',
+        deleteBody,
+        'delete-key',
+      ),
+    ).resolves.toEqual(agreementResponse);
+    expect(fetch).toHaveBeenNthCalledWith(
+      2,
+      '/api/v1/customers/customer-1/agreements/agreement-2',
+      expect.objectContaining({
+        method: 'DELETE',
+        body: JSON.stringify(deleteBody),
+        headers: expect.objectContaining({ 'Idempotency-Key': 'delete-key' }),
+      }),
     );
   });
 

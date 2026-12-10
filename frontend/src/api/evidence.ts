@@ -56,6 +56,7 @@ export type EvidenceFilter = {
   closeFrom?: string;
   closeTo?: string;
   lawyerQuery?: string;
+  shopQuery?: string;
 };
 
 export type EvidencePage = {

@@ -37,6 +37,7 @@ export type CustomerAgreement = {
 
 export type CustomerAgreementResponse = {
   agreement: CustomerAgreement | null;
+  agreements?: CustomerAgreement[];
   canEdit: boolean;
   customerVersion: number;
 };
@@ -100,6 +101,11 @@ export type CreateCustomerAgreementInput = AgreementFields & {
 };
 
 export type ReviseCustomerAgreementInput = AgreementFields & {
+  expectedCustomerVersion: number;
+  expectedAgreementVersion: number;
+};
+
+export type DeleteCustomerAgreementInput = {
   expectedCustomerVersion: number;
   expectedAgreementVersion: number;
 };
@@ -330,10 +336,20 @@ function decodeAgreementResponse(
 ): CustomerAgreementResponse {
   if (
     !isRecord(value) ||
-    !hasExactKeys(value, ['agreement', 'canEdit', 'customerVersion']) ||
+    !hasExactKeys(value, [
+      'agreement',
+      ...(Object.hasOwn(value, 'agreements') ? ['agreements'] : []),
+      'canEdit',
+      'customerVersion',
+    ]) ||
     !(
       value.agreement === null || isAgreementEntity(value.agreement, customerId)
     ) ||
+    (value.agreements !== undefined &&
+      (!Array.isArray(value.agreements) ||
+        !value.agreements.every((item) =>
+          isAgreementEntity(item, customerId),
+        ))) ||
     typeof value.canEdit !== 'boolean' ||
     !isPositiveInteger(value.customerVersion)
   ) {
@@ -469,6 +485,28 @@ export async function reviseCustomerAgreement(
       {
         ...options,
         method: 'POST',
+        body: input,
+        headers: { ...options.headers, 'Idempotency-Key': idempotencyKey },
+      },
+    ),
+    customerId,
+  );
+}
+
+export async function deleteCustomerAgreement(
+  customerId: string,
+  agreementId: string,
+  input: DeleteCustomerAgreementInput,
+  idempotencyKey: string,
+  options: RequestOptions = {},
+): Promise<CustomerAgreementResponse> {
+  validateKey(idempotencyKey);
+  return decodeAgreementResponse(
+    await requestJson(
+      `/customers/${encodeURIComponent(customerId)}/agreements/${encodeURIComponent(agreementId)}`,
+      {
+        ...options,
+        method: 'DELETE',
         body: input,
         headers: { ...options.headers, 'Idempotency-Key': idempotencyKey },
       },

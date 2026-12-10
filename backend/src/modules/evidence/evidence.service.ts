@@ -430,6 +430,7 @@ export class EvidenceService {
                 secondHearingOn: source.secondHearingOn,
                 closedOn: source.closedOn,
                 lawyerName: source.case.lawyerName,
+                shopName: source.case.shopName,
               },
               query,
             );
