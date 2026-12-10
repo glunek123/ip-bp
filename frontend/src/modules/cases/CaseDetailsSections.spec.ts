@@ -230,6 +230,21 @@ function mountSections(overrides: Partial<CaseDetail> = {}) {
 }
 
 describe('CaseDetailsSections with the real A2 section shell', () => {
+  it('shows a card count equal to the fields actually rendered in the expanded card', async () => {
+    const wrapper = mountSections({ stage: 'WAITING_HEARING' });
+    await wrapper.get('[data-test="locator-expand-all"]').trigger('click');
+    for (const section of wrapper.findAll('[data-section]')) {
+      const badge = section.find('.case-workspace-section__count');
+      if (!badge.exists()) continue;
+      const match = /已填\s*(\d+)\/(\d+)/u.exec(badge.text());
+      expect(match, section.attributes('data-section')).not.toBeNull();
+      const rendered = section.findAll('.case-workspace-main-summary dt');
+      expect(Number(match![2]), section.attributes('data-section')).toBe(
+        rendered.length,
+      );
+    }
+  });
+
   it('moves litigation date fields to first-instance without a file jump entry and hides retired case-info fields', async () => {
     const wrapper = mountSections({ stage: 'WAITING_HEARING' });
     const caseInfo = wrapper.get('[data-section="case-info"]');

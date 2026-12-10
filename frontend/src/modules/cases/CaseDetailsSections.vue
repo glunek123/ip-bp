@@ -206,11 +206,9 @@ function onSupplementCommand(kind: string): void {
   supplementKind.value = kind as CaseSupplementKind;
 }
 
+/** 卡片角标只统计展开后真正展示的字段，与 summaryGroups 渲染口径一致。 */
 function sectionFields(section: WorkspaceSection): WorkspaceField[] {
-  return [
-    ...section.summary,
-    ...section.groups.flatMap((group) => group.fields),
-  ];
+  return summaryGroups(section).flatMap((group) => group.fields);
 }
 
 function sectionFilledCount(section: WorkspaceSection): number {
