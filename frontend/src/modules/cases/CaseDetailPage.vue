@@ -19,7 +19,11 @@ import CaseSectionRecordCorrectionPanel, {
   readCaseSectionRecordRequests,
 } from './CaseSectionRecordCorrectionPanel.vue';
 import ElDialog from 'element-plus/es/components/dialog/index';
-import { legacyDisclosureTypeLabels, translateLegacy } from '../leads';
+import {
+  legacyDisclosureTypeLabels,
+  resolveProductLink,
+  translateLegacy,
+} from '../leads';
 import CaseAdditionalActions from './CaseAdditionalActions.vue';
 import CasePreservationDialog from './CasePreservationDialog.vue';
 
@@ -1347,6 +1351,18 @@ const disclosureAttachmentFiles = computed<DisclosureDisplayFile[]>(() => {
 });
 function truncateProductLink(url: string): string {
   return url.length > 26 ? `${url.slice(0, 26)}…` : url;
+}
+/** 历史商品的「链接」字段可能是真网址，也可能是地址等文本，需先判断再渲染。 */
+function productLinkOf(product: { url?: string | null }) {
+  return resolveProductLink(product.url);
+}
+function productLinkHref(product: { url?: string | null }): string {
+  const resolved = resolveProductLink(product.url);
+  return resolved.kind === 'link' ? resolved.href : '';
+}
+function productLinkText(product: { url?: string | null }): string {
+  const resolved = resolveProductLink(product.url);
+  return resolved.kind === 'text' ? resolved.text : '';
 }
 const legacyProductsEditing = ref(false);
 const legacyProductsSaving = ref(false);
@@ -4040,13 +4056,22 @@ defineExpose({ load });
                     <td>{{ product.title || '未登记' }}</td>
                     <td>
                       <a
-                        v-if="product.url"
+                        v-if="productLinkOf(product).kind === 'link'"
                         class="product-link-ellipsis"
-                        :href="product.url"
-                        :title="product.url"
+                        :href="productLinkHref(product)"
+                        :title="productLinkHref(product)"
                         target="_blank"
                         rel="noopener noreferrer"
-                        >{{ truncateProductLink(product.url) }}</a
+                        >{{ truncateProductLink(productLinkHref(product)) }}</a
+                      >
+                      <span
+                        v-else-if="productLinkOf(product).kind === 'text'"
+                        class="product-link-ellipsis"
+                        data-test="product-link-text"
+                        :title="productLinkText(product)"
+                        >{{
+                          truncateProductLink(productLinkText(product))
+                        }}</span
                       >
                       <span v-else>未登记</span>
                     </td>

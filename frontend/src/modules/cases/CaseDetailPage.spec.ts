@@ -939,6 +939,15 @@ it('renders 2-field disclosure card and dialog, shortens product links, and lets
         commentCount: '5',
         estimatedAmount: '199.00',
       },
+      {
+        legacyTortId: 'tort-2',
+        title: '线下门店商品',
+        url: '济阳区济北街道富阳街 24 号',
+        quantity: '0',
+        unitPrice: '40.00',
+        commentCount: '0',
+        estimatedAmount: '0.00',
+      },
     ],
     disclosure: {
       id: 'disc-1',
@@ -972,6 +981,11 @@ it('renders 2-field disclosure card and dialog, shortens product links, and lets
   const link = wrapper!.get('a.product-link-ellipsis');
   expect(link.text().length).toBeLessThanOrEqual(27);
   expect(link.attributes('href')).toContain('goods_id=672930765691');
+  // 非 http(s) 的地址文本不能渲染成链接。
+  expect(wrapper!.findAll('a.product-link-ellipsis')).toHaveLength(1);
+  expect(wrapper!.get('[data-test="product-link-text"]').text()).toContain(
+    '济阳区济北街道',
+  );
 
   const editBtn = wrapper!
     .findAll('button')
