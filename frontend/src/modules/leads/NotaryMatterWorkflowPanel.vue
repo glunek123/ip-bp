@@ -1172,31 +1172,6 @@ onBeforeUnmount(() => {
       @draft-saved="emit('draft-saved')"
     />
   </section>
-  <section
-    v-if="
-      matter.opening &&
-      matter.stage !== 'UNBOX_REVIEW' &&
-      matter.stage !== 'ISSUANCE_DECISION'
-    "
-    class="workflow-card"
-    aria-label="本事项已提交开箱资料"
-    data-test="workflow-saved-opening"
-  >
-    <h2>开箱照片</h2>
-    <NotaryOpeningPhotoGallery
-      :photos="matter.opening.photos"
-      :scope-key="`${session.context.actorKey}:${matter.id}`"
-      @download="downloadOpeningPhoto"
-      @preview="
-        (photo) =>
-          (previewPhoto = {
-            materialId: photo.materialId,
-            contentVersionId: photo.contentVersionId,
-            filename: photo.originalFilename,
-          })
-      "
-    />
-  </section>
   <p v-if="message" role="alert">{{ message }}</p>
   <p v-if="downloadError" role="alert">{{ downloadError }}</p>
   <MaterialPreviewDialog

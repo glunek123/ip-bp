@@ -536,7 +536,6 @@ function edit(key: SectionKey): void {
               "
               :key="`${field.label}:${index}`"
               class="case-workspace-field"
-              :class="{ 'case-workspace-field--wide': field.wide }"
             >
               <dt class="case-workspace-field__label">
                 {{
@@ -871,7 +870,6 @@ function edit(key: SectionKey): void {
                 )"
                 :key="`${field.label}:${index}`"
                 class="case-workspace-field"
-                :class="{ 'case-workspace-field--wide': field.wide }"
               >
                 <dt class="case-workspace-field__label">{{ field.label }}</dt>
                 <dd

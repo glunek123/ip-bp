@@ -1401,4 +1401,12 @@ describe('LeadDetailPage', () => {
     expect(wrapper.text()).not.toContain('原始来源');
     expect(wrapper.text()).not.toContain('买样日期');
   });
+
+  it('places status pill inside detail actions and flows basic info fields inline without wide span', async () => {
+    const wrapper = await mountPage();
+    expect(wrapper.find('.detail-actions .pill').exists()).toBe(true);
+    expect(
+      wrapper.find('[data-test="lead-facts"] .detail-grid__wide').exists(),
+    ).toBe(false);
+  });
 });

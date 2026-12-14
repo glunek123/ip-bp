@@ -6,7 +6,6 @@ import {
   ElDropdownItem,
   ElDropdownMenu,
 } from 'element-plus/es/components/dropdown/index.mjs';
-import { displayValue, isEmptyDisplay } from '../../utils/display-value';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import {
   RouterLink,
@@ -23,7 +22,6 @@ import {
   labelLeadPlatform,
   leadCaseTypeLabels,
   leadInfringementTypeLabels,
-  leadSourceLabels,
 } from './lead-options';
 import { useAuthStore } from '../../stores/auth';
 import { listReturnPath } from '../../app/list-row-navigation';
@@ -152,44 +150,6 @@ const hasProcurementColumns = computed(() =>
       Boolean(product.tortNotes),
   ),
 );
-
-const glance = computed(() => {
-  const current = matter.value;
-  if (!current) return [];
-  const legacy = current.legacyNotarization;
-  const certificate = current.certificateSummary;
-  const confirmedTotal = current.detailFacts
-    ? current.detailFacts.feeTotals.confirmedTotal === null
-      ? '尚未完整确认'
-      : `${current.detailFacts.feeTotals.confirmedTotal} 元`
-    : null;
-  return [
-    { key: 'shop', label: '店铺名', value: current.sourceSummary.shopName },
-    {
-      key: 'type',
-      label: '公证类型／平台',
-      value: legacy
-        ? `${legacy.type ? (legacyNotarizationTypeLabels[legacy.type] ?? legacy.type) : '—'}／${
-            legacy.platform
-              ? (legacyNotarizationPlatformLabels[legacy.platform] ??
-                legacy.platform)
-              : '—'
-          }`
-        : '—',
-    },
-    {
-      key: 'number',
-      label: '公证书编号',
-      value: certificate?.certificateNo ?? legacy?.number ?? null,
-    },
-    {
-      key: 'issued',
-      label: '出证日期',
-      value: certificate?.certificateDate ?? legacy?.issueOn ?? null,
-    },
-    { key: 'fees', label: '已确认费用总额', value: confirmedTotal ?? null },
-  ];
-});
 
 const disclosureFiles = computed(() =>
   (matter.value?.certificateFiles ?? []).filter(
@@ -955,6 +915,9 @@ async function saveLegacyFields() {
         </p>
         <div class="page-head">
           <div>
+            <h1>{{ matter.businessNo }}</h1>
+          </div>
+          <div class="detail-actions">
             <span class="pill">{{
               matter.stage === 'UNBOX_REVIEW'
                 ? '开箱审核中'
@@ -970,100 +933,73 @@ async function saveLegacyFields() {
                           ? '等待开箱'
                           : '待公证处取证'
             }}</span>
-            <h1>{{ matter.businessNo }}</h1>
-          </div>
-          <div
-            class="case-workspace-glance"
-            data-test="notary-glance"
-            style="flex: 1"
-          >
-            <div
-              v-for="entry in glance"
-              :key="entry.key"
-              class="case-workspace-glance__cell"
+            <ElButton
+              v-if="
+                matter.routineRevision !== undefined ||
+                Boolean(matter.legacyNotarization)
+              "
+              data-test="edit-notary-routine"
+              :disabled="
+                routineSaving ||
+                legacySaving ||
+                routineUnknown ||
+                correctionLocked ||
+                correctionRefreshing ||
+                workflowState.requestState !== 'idle'
+              "
+              @click="openEditDrawer"
+              >编辑资料</ElButton
             >
-              <span class="case-workspace-glance__label">{{
-                entry.label
-              }}</span>
-              <span
-                class="case-workspace-glance__value"
-                :class="{ 'field-value--empty': isEmptyDisplay(entry.value) }"
+            <ElDropdown
+              trigger="click"
+              :teleported="false"
+              :disabled="
+                routineEditing ||
+                routineSaving ||
+                legacySaving ||
+                workflowState.requestState !== 'idle' ||
+                (correctionPanel && !correctionPanel.canLeave())
+              "
+              @command="onNotaryCommand"
+            >
+              <ElButton plain data-test="notary-more-actions"
+                >更多操作</ElButton
               >
-                {{ displayValue(entry.value) }}
-              </span>
-            </div>
+              <template #dropdown>
+                <ElDropdownMenu>
+                  <ElDropdownItem
+                    v-if="
+                      matter.recordEdits?.evidence?.canCorrect ||
+                      matter.recordEdits?.openingSender?.canCorrect
+                    "
+                    command="record-edit"
+                    data-test="edit-notary-record"
+                  >
+                    更正取证资料
+                  </ElDropdownItem>
+                  <ElDropdownItem command="refresh" data-test="refresh-matter">
+                    刷新
+                  </ElDropdownItem>
+                  <ElDropdownItem
+                    v-if="auth.session?.principalType === 'INTERNAL'"
+                    command="delete"
+                    divided
+                    class="case-workspace-danger"
+                    data-test="notary-delete"
+                  >
+                    删除
+                  </ElDropdownItem>
+                </ElDropdownMenu>
+              </template>
+            </ElDropdown>
           </div>
-          <ElButton
-            v-if="
-              matter.routineRevision !== undefined ||
-              Boolean(matter.legacyNotarization)
-            "
-            data-test="edit-notary-routine"
-            :disabled="
-              routineSaving ||
-              legacySaving ||
-              routineUnknown ||
-              correctionLocked ||
-              correctionRefreshing ||
-              workflowState.requestState !== 'idle'
-            "
-            @click="openEditDrawer"
-            >编辑资料</ElButton
-          >
-          <ElDropdown
-            trigger="click"
-            :teleported="false"
-            :disabled="
-              routineEditing ||
-              routineSaving ||
-              legacySaving ||
-              workflowState.requestState !== 'idle' ||
-              (correctionPanel && !correctionPanel.canLeave())
-            "
-            @command="onNotaryCommand"
-          >
-            <ElButton plain data-test="notary-more-actions">更多操作</ElButton>
-            <template #dropdown>
-              <ElDropdownMenu>
-                <ElDropdownItem
-                  v-if="
-                    matter.recordEdits?.evidence?.canCorrect ||
-                    matter.recordEdits?.openingSender?.canCorrect
-                  "
-                  command="record-edit"
-                  data-test="edit-notary-record"
-                >
-                  更正取证资料
-                </ElDropdownItem>
-                <ElDropdownItem command="refresh" data-test="refresh-matter">
-                  刷新
-                </ElDropdownItem>
-                <ElDropdownItem
-                  v-if="auth.session?.principalType === 'INTERNAL'"
-                  command="delete"
-                  divided
-                  class="case-workspace-danger"
-                  data-test="notary-delete"
-                >
-                  删除
-                </ElDropdownItem>
-              </ElDropdownMenu>
-            </template>
-          </ElDropdown>
         </div>
-        <div class="notary-head-links" data-test="notary-workflow">
-          <span class="notary-head-links__text">{{
-            workflowGuidance.text
-          }}</span>
+        <div
+          v-if="matter.linkedCase"
+          class="notary-head-links"
+          data-test="notary-workflow"
+        >
           <RouterLink
-            v-if="workflowGuidance.anchor"
-            class="button-link"
-            data-test="notary-workflow-action"
-            :to="{ hash: `#${workflowGuidance.anchor}` }"
-            >{{ workflowGuidance.action }}</RouterLink
-          >
-          <RouterLink
-            v-if="matter.linkedCase"
             class="button-link"
             data-test="linked-case"
             :to="`/cases/${matter.linkedCase.id}`"
@@ -1167,7 +1103,7 @@ async function saveLegacyFields() {
                 </select></label
               >
               <label
-                >材料上传日<input v-model="legacyForm.uploadOn" type="date"
+                >材料上传日期<input v-model="legacyForm.uploadOn" type="date"
               /></label>
               <label
                 >取证开箱日<input
@@ -1275,27 +1211,53 @@ async function saveLegacyFields() {
           </header>
           <div class="notary-card__body">
             <div data-test="notary-matter-detail">
+              <p
+                v-if="
+                  matter.detailFacts?.source.snapshotState === 'UNKNOWN_LEGACY'
+                "
+              >
+                旧记录缺少完整的转入来源快照；未能确认的字段显示为未记录。
+              </p>
               <dl class="demo-detail-grid notary-facts-grid">
                 <div>
-                  <dt>客户（当前姓名）</dt>
+                  <dt>客户</dt>
                   <dd>{{ matter.sourceSummary.customer.name }}</dd>
                 </div>
                 <div>
-                  <dt>权利主体（当前姓名）</dt>
+                  <dt>权利主体</dt>
                   <dd>{{ matter.sourceSummary.rightsHolder.name }}</dd>
                 </div>
+                <div v-if="matter.detailFacts">
+                  <dt>案件类型</dt>
+                  <dd>
+                    {{
+                      matter.detailFacts.source.caseType
+                        ? leadCaseTypeLabels[matter.detailFacts.source.caseType]
+                        : '未记录'
+                    }}
+                  </dd>
+                </div>
+                <div v-if="matter.detailFacts">
+                  <dt>运营</dt>
+                  <dd>
+                    {{
+                      matter.detailFacts.source.responsibleOperator.name ||
+                      '当前姓名不可用'
+                    }}
+                  </dd>
+                </div>
                 <div>
-                  <dt>平台（当前线索资料）</dt>
+                  <dt>平台</dt>
                   <dd>
                     {{ labelLeadPlatform(matter.sourceSummary.platform) }}
                   </dd>
                 </div>
                 <div>
-                  <dt>店铺名（当前线索资料）</dt>
+                  <dt>店铺名</dt>
                   <dd>{{ matter.sourceSummary.shopName }}</dd>
                 </div>
                 <div>
-                  <dt>店铺 ID（当前线索资料）</dt>
+                  <dt>店铺 ID</dt>
                   <dd class="mono">
                     {{
                       matter.detailFacts?.source.shopExternalId.value ??
@@ -1319,7 +1281,7 @@ async function saveLegacyFields() {
                   <dd>线上购买</dd>
                 </div>
                 <div>
-                  <dt>移交时间</dt>
+                  <dt>移交日期</dt>
                   <dd class="mono">{{ matter.transferredAt }}</dd>
                 </div>
                 <div>
@@ -1329,8 +1291,18 @@ async function saveLegacyFields() {
                   </dd>
                 </div>
                 <div>
-                  <dt>创建时间</dt>
+                  <dt>创建日期</dt>
                   <dd class="mono">{{ formatTime(matter.createdAt) }}</dd>
+                </div>
+                <div v-if="matter.detailFacts">
+                  <dt>推送客户审核日期</dt>
+                  <dd class="mono">
+                    {{
+                      matter.detailFacts.source.leadPushedAt
+                        ? formatTime(matter.detailFacts.source.leadPushedAt)
+                        : '未记录'
+                    }}
+                  </dd>
                 </div>
                 <div>
                   <dt>需要披露</dt>
@@ -1357,7 +1329,7 @@ async function saveLegacyFields() {
                     {{ matter.certificateSummary?.disclosureInfo || '—' }}
                   </dd>
                 </div>
-                <div class="detail-grid__wide">
+                <div>
                   <dt>披露文件</dt>
                   <dd>
                     <span v-if="disclosureFiles.length === 0">—</span>
@@ -1382,110 +1354,8 @@ async function saveLegacyFields() {
                     </ul>
                   </dd>
                 </div>
-                <div v-if="matter.batchPurpose" class="detail-grid__wide">
-                  <dt>本批次用途</dt>
-                  <dd>{{ matter.batchPurpose }}</dd>
-                </div>
-              </dl>
-            </div>
-            <div
-              v-if="matter.detailFacts"
-              class="notary-subsection notary-fact-card"
-              data-test="notary-source-facts"
-            >
-              <h3 class="notary-subsection__title">来源线索事实</h3>
-              <p
-                v-if="
-                  matter.detailFacts.source.snapshotState === 'UNKNOWN_LEGACY'
-                "
-              >
-                旧记录缺少完整的转入来源快照；未能确认的字段显示为未记录。
-              </p>
-              <dl class="demo-detail-grid notary-facts-grid">
-                <div>
-                  <dt>案件类型（转入快照）</dt>
-                  <dd>
-                    {{
-                      matter.detailFacts.source.caseType
-                        ? leadCaseTypeLabels[matter.detailFacts.source.caseType]
-                        : '未记录'
-                    }}
-                  </dd>
-                </div>
-                <div>
-                  <dt>来源（转入快照）</dt>
-                  <dd>
-                    {{
-                      matter.detailFacts.source.source
-                        ? (leadSourceLabels[matter.detailFacts.source.source] ??
-                          matter.detailFacts.source.source)
-                        : '未记录'
-                    }}
-                  </dd>
-                </div>
-                <div>
-                  <dt>平台（转入快照）</dt>
-                  <dd>
-                    {{
-                      matter.detailFacts.source.platform
-                        ? labelLeadPlatform(matter.detailFacts.source.platform)
-                        : '未记录'
-                    }}
-                  </dd>
-                </div>
-                <div>
-                  <dt>店铺名（转入快照）</dt>
-                  <dd>{{ matter.detailFacts.source.shopName || '未记录' }}</dd>
-                </div>
-                <div>
-                  <dt>店铺 ID（当前线索资料）</dt>
-                  <dd class="mono">
-                    {{ matter.detailFacts.source.shopExternalId.value || '—' }}
-                  </dd>
-                </div>
-                <div>
-                  <dt>披露标记（当前线索资料）</dt>
-                  <dd>
-                    {{
-                      matter.detailFacts.source.needDisclose.value === null
-                        ? '未记录'
-                        : matter.detailFacts.source.needDisclose.value
-                          ? '需要披露'
-                          : '无需披露'
-                    }}
-                  </dd>
-                </div>
-                <div>
-                  <dt>发现时间（转入快照）</dt>
-                  <dd class="mono">
-                    {{
-                      matter.detailFacts.source.foundAt
-                        ? formatTime(matter.detailFacts.source.foundAt)
-                        : '未记录'
-                    }}
-                  </dd>
-                </div>
-                <div>
-                  <dt>运营</dt>
-                  <dd>
-                    {{
-                      matter.detailFacts.source.responsibleOperator.name ||
-                      '当前姓名不可用'
-                    }}
-                  </dd>
-                </div>
-                <div>
-                  <dt>推送客户审核时间</dt>
-                  <dd class="mono">
-                    {{
-                      matter.detailFacts.source.leadPushedAt
-                        ? formatTime(matter.detailFacts.source.leadPushedAt)
-                        : '未记录'
-                    }}
-                  </dd>
-                </div>
-                <div class="detail-grid__wide">
-                  <dt>侵权类型（当前线索资料）</dt>
+                <div v-if="matter.detailFacts">
+                  <dt>侵权类型</dt>
                   <dd>
                     {{
                       matter.detailFacts.source.infringements.values
@@ -1494,41 +1364,17 @@ async function saveLegacyFields() {
                     }}
                   </dd>
                 </div>
-                <div class="detail-grid__wide">
-                  <dt>备注（当前线索资料）</dt>
+                <div v-if="matter.detailFacts">
+                  <dt>备注</dt>
                   <dd>
                     {{ matter.detailFacts.source.remark.value || '未填写' }}
                   </dd>
                 </div>
+                <div v-if="matter.batchPurpose">
+                  <dt>本批次用途</dt>
+                  <dd>{{ matter.batchPurpose }}</dd>
+                </div>
               </dl>
-              <section
-                class="notary-subsection lead-attachments"
-                data-test="source-snapshot-materials"
-              >
-                <h4 class="notary-subsection__title">转入时截图</h4>
-                <p v-if="matter.detailFacts.source.screenshots.length === 0">
-                  转入时未选择截图。
-                </p>
-                <ul v-else>
-                  <li
-                    v-for="photo in matter.detailFacts.source.screenshots"
-                    :key="photo.contentVersionId"
-                  >
-                    {{ photo.originalFilename }}
-                    <ElButton
-                      text
-                      :data-test="`download-source-snapshot-${photo.contentVersionId}`"
-                      @click="
-                        downloadMaterial(
-                          photo.materialId,
-                          photo.contentVersionId,
-                        )
-                      "
-                      >下载</ElButton
-                    >
-                  </li>
-                </ul>
-              </section>
             </div>
           </div>
         </section>
@@ -1579,7 +1425,7 @@ async function saveLegacyFields() {
                 </dd>
               </div>
               <div>
-                <dt>采买时间</dt>
+                <dt>采买日期</dt>
                 <dd class="mono">
                   <FieldValue
                     :value="
@@ -1589,7 +1435,7 @@ async function saveLegacyFields() {
                 </dd>
               </div>
               <div>
-                <dt>开箱时间</dt>
+                <dt>开箱日期</dt>
                 <dd class="mono">
                   <FieldValue
                     :value="matter.legacyNotarization?.openOn || '—'"
@@ -1597,7 +1443,7 @@ async function saveLegacyFields() {
                 </dd>
               </div>
               <div>
-                <dt>开箱审核时间</dt>
+                <dt>开箱审核日期</dt>
                 <dd class="mono">
                   <FieldValue
                     :value="
@@ -1610,7 +1456,7 @@ async function saveLegacyFields() {
                 </dd>
               </div>
               <div>
-                <dt>开箱确认时间</dt>
+                <dt>开箱确认日期</dt>
                 <dd class="mono">
                   <FieldValue
                     :value="matter.legacyNotarization?.confirmOn || '—'"
@@ -1618,21 +1464,11 @@ async function saveLegacyFields() {
                 </dd>
               </div>
               <div>
-                <dt>材料上传日</dt>
+                <dt>材料上传日期</dt>
                 <dd class="mono">
                   <FieldValue
                     :value="matter.legacyNotarization?.uploadOn || '—'"
                   />
-                </dd>
-              </div>
-              <div>
-                <dt>开箱照片</dt>
-                <dd>
-                  {{
-                    matter.openingSummary
-                      ? `${matter.openingSummary.photoCount} 张`
-                      : '—'
-                  }}
                 </dd>
               </div>
               <div>
@@ -1667,7 +1503,7 @@ async function saveLegacyFields() {
                   />
                 </dd>
               </div>
-              <div class="detail-grid__wide">
+              <div>
                 <dt>发货地址</dt>
                 <dd>
                   <FieldValue
@@ -1716,7 +1552,7 @@ async function saveLegacyFields() {
                   }}
                 </dd>
               </div>
-              <div class="detail-grid__wide">
+              <div>
                 <dt>取证审核说明</dt>
                 <dd>
                   {{ matter.legacyNotarization?.checkInfo || '未填写' }}
@@ -1799,7 +1635,7 @@ async function saveLegacyFields() {
                     </dd>
                   </div>
                   <div>
-                    <dt>出证登记时间</dt>
+                    <dt>出证登记日期</dt>
                     <dd class="mono">
                       {{ formatTime(matter.certificateSummary.issuedAt) }}
                     </dd>

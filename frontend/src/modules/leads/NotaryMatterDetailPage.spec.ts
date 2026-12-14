@@ -176,26 +176,25 @@ const matter = {
 
 describe('notary workflow handoff guidance', () => {
   it.each([
-    ['PENDING_EVIDENCE', '运营', 'recordEvidence', '#evidence-form'],
-    ['WAITING_UNBOX', '公证处', 'recordOpening', '#opening-form'],
-    ['UNBOX_REVIEW', '客户', 'reviewOpening', '#review-form'],
-    ['ISSUANCE_DECISION', '运营', 'decideIssuance', '#issuance-form'],
-    ['WAITING_RETURN', '不出证', 'archiveReturn', '#return-archive-form'],
+    ['PENDING_EVIDENCE', 'recordEvidence', '#evidence-form'],
+    ['WAITING_UNBOX', 'recordOpening', '#opening-form'],
+    ['UNBOX_REVIEW', 'reviewOpening', '#review-form'],
+    ['ISSUANCE_DECISION', 'decideIssuance', '#issuance-form'],
+    ['WAITING_RETURN', 'archiveReturn', '#return-archive-form'],
   ])(
-    'shows the real %s responsibility and existing form only when offered',
-    async (stage, responsible, capability, anchor) => {
+    'shows the existing %s form only when offered without top guidance banner',
+    async (stage, capability, anchor) => {
       api.getNotaryMatter.mockResolvedValue({
         ...matter,
         stage,
         capabilities: { [capability!]: true },
       });
       const wrapper = await mountPage();
-      expect(wrapper.get('[data-test="notary-workflow"]').text()).toContain(
-        responsible,
-      );
+      expect(wrapper.find('[data-test="notary-glance"]').exists()).toBe(false);
       expect(
-        wrapper.get('[data-test="notary-workflow-action"]').attributes('href'),
-      ).toContain(anchor);
+        wrapper.find('[data-test="notary-workflow-action"]').exists(),
+      ).toBe(false);
+      expect(wrapper.find(anchor!).exists()).toBe(true);
       api.getNotaryMatter.mockResolvedValue({
         ...matter,
         stage,
@@ -203,9 +202,7 @@ describe('notary workflow handoff guidance', () => {
       });
       await clickMoreAction(wrapper, 'refresh-matter');
       await flushPromises();
-      expect(
-        wrapper.find('[data-test="notary-workflow-action"]').exists(),
-      ).toBe(false);
+      expect(wrapper.find(anchor!).exists()).toBe(false);
     },
   );
 
@@ -216,9 +213,7 @@ describe('notary workflow handoff guidance', () => {
       capabilities: {},
     });
     const wrapper = await mountPage();
-    expect(wrapper.get('[data-test="notary-workflow"]').text()).toContain(
-      '下一步登记真实公证书',
-    );
+    expect(wrapper.find('[data-test="notary-workflow"]').exists()).toBe(false);
     expect(wrapper.find('[data-test="notary-workflow-action"]').exists()).toBe(
       false,
     );
@@ -236,9 +231,6 @@ describe('notary workflow handoff guidance', () => {
     });
     const wrapper = await mountPage();
     expect(
-      wrapper.get('[data-test="notary-workflow-action"]').attributes('href'),
-    ).toContain('#certificate');
-    expect(
       wrapper.find('#certificate [data-test="certificate-form"]').exists(),
     ).toBe(true);
     expect(wrapper.find('[data-test="certificate-number"]').exists()).toBe(
@@ -246,7 +238,7 @@ describe('notary workflow handoff guidance', () => {
     );
   });
 
-  it('hides the linked case entry and keeps the workflow guidance', async () => {
+  it('places the status pill inside detail actions and toggles linked case entry', async () => {
     api.getNotaryMatter.mockResolvedValue({
       ...matter,
       stage: 'ARCHIVED',
@@ -258,12 +250,9 @@ describe('notary workflow handoff guidance', () => {
       capabilities: {},
     });
     const wrapper = await mountPage();
-    // 关联案件链接并入顶部摘要区。
+    expect(wrapper.get('.detail-actions .pill').text()).toBe('已归档');
     const linked = wrapper.get('[data-test="linked-case"]');
     expect(linked.attributes('href')).toContain('/cases/exact-case');
-    expect(wrapper.get('[data-test="notary-workflow"]').text()).toContain(
-      '下一步由运营',
-    );
     api.getNotaryMatter.mockResolvedValue({
       ...matter,
       stage: 'ARCHIVED',
@@ -273,9 +262,7 @@ describe('notary workflow handoff guidance', () => {
     await clickMoreAction(wrapper, 'refresh-matter');
     await flushPromises();
     expect(wrapper.find('[data-test="linked-case"]').exists()).toBe(false);
-    expect(wrapper.get('[data-test="notary-workflow"]').text()).not.toContain(
-      '已出证',
-    );
+    expect(wrapper.find('[data-test="notary-workflow"]').exists()).toBe(false);
   });
 });
 
@@ -417,20 +404,36 @@ describe('NotaryMatterDetailPage', () => {
       '/notary-matters?stage=ARCHIVED&page=2',
     );
   });
-  it('separates transfer snapshots from current lead facts and preserves pending money state', async () => {
+  it('merges non-duplicate source lead facts into basic info and uses date field labels', async () => {
     const wrapper = await mountPage();
-    const facts = wrapper.get('[data-test="notary-source-facts"]').text();
-    expect(facts).toContain('案件类型（转入快照）');
-    expect(facts).toContain('民事');
-    expect(facts).toContain('运营');
-    expect(facts).toContain('当前运营姓名');
-    expect(facts).toContain('当前线索备注');
-    expect(facts).toContain('转入店铺名');
-    expect(facts).toContain('SHOP-CURRENT');
-    expect(facts).toContain('需要披露');
+    expect(wrapper.find('[data-test="notary-source-facts"]').exists()).toBe(
+      false,
+    );
     expect(
-      wrapper.get('[data-test="source-snapshot-materials"]').text(),
-    ).toContain('转入截图.png');
+      wrapper.find('[data-test="source-snapshot-materials"]').exists(),
+    ).toBe(false);
+    const basic = wrapper.get('[data-test="notary-matter-detail"]').text();
+    expect(basic).not.toContain('当前姓名');
+    expect(basic).not.toContain('当前线索资料');
+    expect(basic).toContain('案件类型');
+    expect(basic).toContain('民事');
+    expect(basic).toContain('运营');
+    expect(basic).toContain('当前运营姓名');
+    expect(basic).toContain('推送客户审核日期');
+    expect(basic).toContain('当前线索备注');
+    expect(basic).toContain('SHOP-CURRENT');
+    expect(basic).toContain('需要披露');
+    const notaryCard = wrapper.get('[data-test="notary-card-notary"]').text();
+    expect(notaryCard).toContain('采买日期');
+    expect(notaryCard).toContain('开箱审核日期');
+    expect(notaryCard).toContain('开箱确认日期');
+    expect(notaryCard).toContain('材料上传日期');
+    expect(
+      wrapper
+        .get('[data-test="notary-card-notary"] > .notary-card__body > dl')
+        .findAll('dt')
+        .some((el) => el.text() === '开箱照片'),
+    ).toBe(false);
     const reviews = wrapper.get('[data-test="source-lead-review-record"]');
     expect(reviews.text()).toContain('未记录客户决定；决定日期未记录。');
     const fees = wrapper.get('[data-test="notary-fee-summary"]').text();
@@ -1285,16 +1288,14 @@ describe('NotaryMatterDetailPage', () => {
       expect(
         wrapper.get('[data-test="notary-certificate-summary"]').text(),
       ).toContain('披露材料：披露.pdf');
-      expect(wrapper.get('[data-test="notary-glance"]').text()).toContain(
-        '2026-09-26',
-      );
-      expect(wrapper.get('[data-test="notary-glance"]').text()).not.toContain(
-        '2026-09-26T01:00:00.000Z',
-      );
-      expect(wrapper.get('[data-test="notary-workflow"]').text()).not.toContain(
-        '已流转诉讼',
-      );
-      // 关联案件链接已并入顶部摘要区。
+      expect(
+        wrapper.get('[data-test="notary-certificate-summary"]').text(),
+      ).toContain('2026-09-26');
+      expect(
+        wrapper.get('[data-test="notary-certificate-summary"]').text(),
+      ).toContain('出证登记日期');
+      expect(wrapper.find('[data-test="notary-glance"]').exists()).toBe(false);
+      // 关联案件链接保留在顶部条中。
       expect(wrapper.find('[data-test="linked-case"]').exists()).toBe(true);
       await wrapper
         .get('[data-test="download-certificate-certificate-frozen"]')

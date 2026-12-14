@@ -1062,10 +1062,10 @@ async function confirmRemove(): Promise<void> {
       <template v-else-if="lead">
         <div class="page-head">
           <div>
-            <span class="pill">{{ leadStatusLabels[lead.status] }}</span>
             <h1>{{ lead.businessNo }}</h1>
           </div>
           <div class="detail-actions">
+            <span class="pill">{{ leadStatusLabels[lead.status] }}</span>
             <ElButton
               v-if="lead.capabilities.push"
               type="primary"
@@ -1312,7 +1312,7 @@ async function confirmRemove(): Promise<void> {
                 <FieldValue :value="lead.legacyConfirmedOn || '—'" />
               </dd>
             </div>
-            <div class="detail-grid__wide">
+            <div>
               <dt>审核意见</dt>
               <dd>
                 {{
@@ -1323,13 +1323,13 @@ async function confirmRemove(): Promise<void> {
                 }}
               </dd>
             </div>
-            <div class="detail-grid__wide">
+            <div>
               <dt>审核备注</dt>
               <dd>
                 {{ lead.legacyReviewNote || '未填写' }}
               </dd>
             </div>
-            <div class="detail-grid__wide">
+            <div>
               <dt>备注</dt>
               <dd>{{ lead.remark || '未填写' }}</dd>
             </div>
@@ -1718,7 +1718,7 @@ async function confirmRemove(): Promise<void> {
                   <FieldValue :value="lead.legacyConfirmedOn || '—'" />
                 </dd>
               </div>
-              <div class="detail-grid__wide">
+              <div>
                 <dt>审核备注</dt>
                 <dd>{{ lead.legacyReviewNote || '未填写' }}</dd>
               </div>
